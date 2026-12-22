@@ -1,58 +1,58 @@
 # LLMInside
 
-**从一层模型，追到一条真正有源码依据的算子路径。**
+本地交互式模型架构浏览器。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有六个文本主干、268 个解码层，以及 DeepSeek-V4.1-Flash 独立的三个 DSpark 阶段。
 
-LLMInside 是面向模型研究和推理开发者的交互式架构浏览器。首版只支持 [DeepSeek-V4.1-Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)。计划通过 GitHub Pages 提供静态网页，访问者无需 Python、模型权重或加速卡。
+![多模型联动演示](docs/figures/multi.gif)
 
-> 当前阶段为 **v0.1 设计评审**。已经初始化 Git、pnpm 依赖和文档检查。包含可操作的 Layer 14 整层交互原型与 mHC 单项样例，完整应用、模型编译器与发布工作流尚未实现，仓库尚未发布。
+[Layer 14](docs/figures/main14.png) · [L26 算子图](docs/figures/ops26.png) · [手机布局](docs/figures/qmobile.png)
 
-## 先看哪一份
+## 本地运行
 
-| 文档 | 可以决定什么 |
-| --- | --- |
-| [01 · 产品与交互](docs/01-product.md) | 第一版具体展示什么，Layer 14、Layer 26 和 DSpark 如何操作 |
-| [组件设计与组合示例](docs/05-components.md) | 从网格、矩阵和多流连线到 SWA、DSA、CSA、HCA、CSA2、mHC 和 DSpark |
-| [02 · 技术设计](docs/02-architecture.md) | Solid 2、Tailwind、Kobalte、ELK、D3 各自负责什么，如何独立生成模型图 |
-| [03 · 模型与融合依据](docs/03-deepseek-v41.md) | 官方模型、vLLM 和 Ascend 的实现差异，条件与例外如何判定 |
-| [04 · 开发与发布](docs/04-plan.md) | 任务、依赖、验收、测试矩阵和 GitHub Pages 回滚 |
-| [来源清单](docs/sources.json) | 待实现的模型生成器和源码跳转共同使用的版本基线 |
-
-## 第一版的三个验收问题
-
-1. 打开 Layer 14，能否解释 Engram 把哪些 Token 信息注入四条残差流，以及为什么 13 → 14 的跨层融合会受阻？
-2. 打开 Layer 26，能否分别追到 Layer 20 的压缩 KV 和 Layer 24 的 Top-K，并说明候选块的间接来源？
-3. 从主干跳转 DSpark，能否看到第 37、38、39 层在哪个位置取值，以及最后如何进入 Markov 和置信度分支？
-
-## 设计原型
-
-![Layer 14 联动演示](docs/figures/layer14.gif)
-
-[静态截图](docs/figures/layer14.png) · [mHC 独立视图](docs/figures/mhc.png)
-
-默认进入 Layer 14。点「逐步演示」沿七步计算路径查看 Engram、两次 mHC 读写、CSA2 和 MoE。可以直接选中间的 N-gram、混合矩阵列、注意力窗口和专家格，右边切换机制、张量与融合说明。窄屏上点节点打开详情。
-
-原型使用手工标注的层事实和固定示例 Token，未接入图生成器，未测量路由、注意力权重或设备性能。构建后直接打开 `dist/layer14.html`，原先的独立视图仍可通过 `dist/mhc.html` 打开。
-
-配色和字体集中在 [theme.css](prototype/theme.css)。离线版内嵌 Inter 与 JetBrains Mono 的拉丁字符集和授权声明，中文使用系统字体。
-
-## 本地检查
-
-使用 `.node-version` 对应的 Node.js 和 `package.json` 指定的 pnpm。当前锁定 Node.js 26.13.0、pnpm 12.18.0。在 WSL 中应使用 Linux 工具链，避免调用 Windows 的 pnpm 脚本。
+使用 Node 26.13.0 和 pnpm 12.18.0。若本机 WSL 项目下已有 `.tools/bin`，可先在仓库根目录执行 `export PATH="$PWD/.tools/bin:$PATH"`。这个目录仅在当前机器提供，不提交到 Git。
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check
 pnpm dev
-# 或者生成两个离线页面
-pnpm build:preview
-# 使用已安装的 Playwright Chromium 做浏览器回归
-pnpm test:preview
 ```
 
-当前 `check` 检查原型类型、文档引用、来源清单与条件示例的基本一致性，不会运行模型或访问远端。后续命令见开发计划。
+默认打开 [本地站点](http://127.0.0.1:5173/)。浏览器无需 Python、权重、网络推理服务或加速卡。`pnpm build` 同时生成普通静态站和可双击的 `dist/LLMInside.html`。旧入口 `dist/layer14.html` 也会进入新应用，`dist/mhc.html` 保留独立的四流样例。离线入口不用依赖开发服务器。
 
-## 仓库边界
+## 模型覆盖
 
-- 独立编写领域模型、图生成、融合判定和视图。llm.arch 与 HuggingArch 仅供设计比较，不引入其代码、YAML、快照、导出图、子模块或服务。
-- 采用成熟框架解决通用 UI、布局和交互。以官方配置和推理源码为依据，保留固定版本与出处。生产构建只读取仓库内复核过的事实数据。
-- 默认分支 `main`，提交 `pnpm-lock.yaml`。生成产物、模型文件、密钥、本地工具缓存不入库。当前为私有开发包，公开发布前再确认本项目许可证及第三方声明。
+| 已接入模型 | 解码层 | 建议先看 |
+| --- | ---: | --- |
+| [DeepSeek-V4.1-Flash](http://127.0.0.1:5173/#/dsv41/layer/14/memory) | 40 | L1 / L14 的 Engram、延迟 mHC、SWA、CSA2、MoE、DSpark |
+| [DeepSeek-V4-Flash](http://127.0.0.1:5173/#/dsv4/layer/2/attn) | 43 | L0–2 的哈希路由，L2 的 CSA 与 L3 的 HCA |
+| [DeepSeek-V3.2](http://127.0.0.1:5173/#/dsv32/layer/3/attn) | 61 | DSA 与 MLA，L2 的稠密前馈和 L3 的 MoE |
+| [Qwen3-8B](http://127.0.0.1:5173/#/qwen3-8b/layer/0/attn) | 36 | GQA、单流残差、稠密 SwiGLU |
+| [Qwen3-30B-A3B](http://127.0.0.1:5173/#/qwen3-moe/layer/0/ffn) | 48 | 128 选 8，不带共享专家 |
+| [Qwen3.5-35B-A3B](http://127.0.0.1:5173/#/qwen35-moe/layer/0/attn) | 40 | L0 的 Gated DeltaNet、L3 的门控 GQA 和共享专家 |
+
+层号从 0 开始。点击层标题可按机制过滤。点小图选择 N-gram、混合矩阵列、注意力路径或专家。点「算子图」查看端口和上下游，点跨层输入可跳转，浏览器后退可还原原来的图。右侧可切换机制、张量和融合，手机点节点打开详情抽屉。复制链接保留位置、阶段、选择和融合假设。共享链接需要对方能访问相同的站点或本地文件。
+
+- [L26 的 Top-K 从哪里来](http://127.0.0.1:5173/#/dsv41/layer/26/attn?path=1&op=topk)　直接读取 L24 的索引，L20 提供 KV，候选块通过 L24 间接影响 L26。
+- [13 → 14 能否融合](http://127.0.0.1:5173/#/dsv41/layer/14/memory?tab=2&device=A5)　打开判断条件，比较跨层与层内的 Mega-mHC，再从融合页进入算子图。
+- [DSpark 草稿头](http://127.0.0.1:5173/#/dsv41/dspark/2/head)　对照 Prefill 写缓存与 Decode 草稿生成，点阶段 0 可追到 37、38、39 的输入。
+
+## 数据边界
+
+结构和维度来自[固定配置摘录](models/facts.json)与[实现基线](docs/sources.json)。逻辑图按机制展开，省略并行通信、内核细节和部分变换。哈希颜色、稀疏命中、路由 ID 都是确定性示例，参数计数只覆盖标注的逻辑矩阵。当前只对 V4.1 主干的 Engram Gate 和 Mega-mHC 提供条件判定，未覆盖路径会明确提示。没有真实推理、Profiling、视觉塔展开或自动发布。
+
+## 开发与校验
+
+```sh
+pnpm generate          # 从本地配置生成目录与布局
+pnpm check             # 生成、文档、类型、Vitest
+pnpm build             # 静态站和离线文件
+pnpm exec playwright install chromium firefox webkit
+pnpm test:e2e          # Chromium 检查离线文件
+ENGINE=firefox APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
+ENGINE=webkit APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
+pnpm check:sources     # 可选联网检查，只下载固定版本的 config.json
+```
+
+需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型事实、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
+
+[产品路径](docs/01-product.md) · [技术设计](docs/02-architecture.md) · [DeepSeek 源码对照](docs/03-deepseek-v41.md) · [阶段计划和验收](docs/04-plan.md) · [组件组合](docs/05-components.md)
+
+本项目独立实现。llm.arch、HuggingArch 仅用于设计比较，不读取它们的代码、YAML、快照或服务。Solid 2 与 Tailwind 负责页面和交互，ELK 在构建期排版。配色和字体见 [theme.css](src/theme.css)。Inter 与 JetBrains Mono 的拉丁字符及字体授权声明随页面打包，中文沿用系统字体。

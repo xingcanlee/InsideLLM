@@ -16,7 +16,7 @@
 | --- | --- |
 | [Solid 2](https://docs.solidjs.com/getting-started/manual-setup/) + Vite + TypeScript | 细粒度更新，`@solidjs/web` 提供 render 和 JSX 类型，`@solidjs/vite-plugin` 编译。无 SSR 和全栈路由需求。 |
 | [Tailwind CSS 4](https://tailwindcss.com/docs/installation/using-vite) + [Kobalte](https://kobalte.dev/docs/core/overview/introduction/) | Tailwind 负责布局和样式，原生控件优先。复杂弹窗、标签页、浮层再按需引入 Kobalte。[Base UI](https://base-ui.com/react/overview/quick-start) 面向 React，首版不引入第二套运行时。 |
-| [ELK.js](https://github.com/kieler/elkjs) + [D3 Zoom](https://d3js.org/d3-zoom) | ELK layered 给多端口 DAG 排版，Worker 延迟加载，D3 处理视口变换。Solid 持有 SVG 节点。固定构图的小图直接计算坐标。 |
+| [ELK.js](https://github.com/kieler/elkjs) + [D3 Zoom](https://d3js.org/d3-zoom) | ELK layered 给多端口 DAG 排版，构建期按拓扑排版，浏览器用原生滚动和 CSS 缩放，暂未加载 D3。Solid 持有 SVG 节点。固定构图的小图直接计算坐标。 |
 | Node + Zod | 复核配置、编译模型、校验静态文件。首版数据量由结构和机制数决定，没有通用 Python 后端、WASM 解析器或数据库依赖。 |
 
 ## 从模型事实到页面
@@ -27,32 +27,32 @@ flowchart LR
   B --> C[层计划和逻辑图]
   C --> D[形状与依赖校验]
   C --> E[实现映射与条件规则]
-  D --> F[分片 JSON]
+  D --> F[静态模型索引]
   E --> F
   F --> G[Solid 结构卡片]
   F --> H[局部算子图]
   F --> I[条件与出处面板]
 ```
 
-预生成的是 **层实例、张量流向、跨层引用和证据索引**，不包含推理结果、真实注意力矩阵或屏幕坐标。构建时生成一次，访问者切换层时不再解析模型源码。宽度、缩放、临时选取与条件求值留给客户端。
+当前生成器将 **层实例、跨层引用和去重后的布局坐标** 写入同一份静态 JSON。生成时遍历所有层和阶段，验证逻辑图，运行时只实例化当前层查看的子图。交互不会下载 Python、权重或远程定义。小图为可解释的图形示意，不包含模型真实注意力矩阵。
 
-### 计划目录
+## 当前模块
 
-```text
-models/deepseek-v41-flash/   facts.ts、plan.ts、build.ts、evidence.ts
-src/graph/                   节点端口、形状表达式、通用校验
-src/implementations/         vllm、ascend 的映射、派发规则与证据
-src/ui/                      原生控件与 Kobalte 封装
-src/visuals/                 图元、机制视图、选择与图例
-src/explorer/                哈希路由、加载、检查器、布局 Worker
-scripts/                     事实更新、编译与站点检查
-public/generated/            构建生成，忽略提交
-tests/                       模型断言、反例、交互与视觉回归
-```
+| 入口 | 职责 |
+| --- | --- |
+| [模型事实](../models/facts.json) · [校验与适配器](../scripts/models.ts) | 固定上游版本，提取文本配置，校验结构、路由、层号与共享关系 |
+| [构建器](../scripts/generate.ts) | Node 读取模型，逐阶段生成局部图，通过 ELK layered 布局后写入忽略提交的 `src/generated/catalog.json` |
+| [层数据](../src/domain/model.ts) · [步骤](../src/domain/steps.ts) | 区分稠密、MoE、单流、多流和草稿阶段，生成检查器内容与参数口径 |
+| [算子图](../src/domain/graph.ts) · [条件](../src/domain/fusion.ts) | 按场景构造算子，检查上游端口与形状，独立计算硬件条件 |
+| [控制器](../src/controller.ts) · [路由](../src/domain/navigation.ts) | Solid 2 的 createStore 草稿写入、createMemo 派生模型、层、阶段和选择，双参数 createEffect 同步 URL 和标题 |
+| [页面](../src/explorer.tsx) · [小图](../src/visuals.tsx) · [组件](../src/ui) | Show keyed 按上下文切换，For、Repeat 更新列表与专家网格，细粒度刷新避免整页重绘 |
+| [样式](../src/studio.css) · [主题](../src/theme.css) | CSS 自定义属性、嵌套、容器查询、Grid、滚动吸附与 dvh。详情页进入前将背景设为 inert，原生 dialog 管理算子图和选层 |
 
-当前 `prototype/` 验证 Layer 14 的整层交互和 mHC 的独立视图。进入主应用时保留测试用例和可用图元，将固定输入移到模型适配器。
+当前节点由模型、层、步骤作用域和局部 ID 标识。输入端口记录上游节点、输出口和逻辑形状，图按拓扑序校验。数据源层用独立引用跳转。布局 key 只依赖局部 ID 和边，模型实例的显示名称和维度在运行时填入。因果缓存跨步状态作为图入口呈现。当前类型无法证明任意算子的数学正确性或物理 dtype 一致性。
 
-### 数据契约
+## 后续契约设计
+
+以下为更细粒度的目标接口，当前版本的真实类型以代码为准。
 
 ```ts
 type Ref = { node: string, port: string }
@@ -85,7 +85,7 @@ type Mapping = {
 
 ### 数据加载与更新
 
-初次加载只取目录和层表。按 `import.meta.env.BASE_URL` 解析资源，相对路径不越过站点根。按版本和实例缓存图，取消过时请求，Worker 结果必须匹配当前请求编号。布局失败保留端口列表。切换视图不重新执行模型生成。详情见[组合规范](05-components.md)。
+如后续数据需要分片，初次加载只取目录和层表。按 `import.meta.env.BASE_URL` 解析资源，相对路径不越过站点根。按版本和实例缓存图，取消过时请求，Worker 结果必须匹配当前请求编号。布局失败保留端口列表。切换视图不重新执行模型生成。详情见[组合规范](05-components.md)。
 
 更新分三类。已有模型新 revision 先核对 config 和推理代码差异，修改白名单事实及出处后重跑快照。新变体复用已有模板并补层断言。新机制补显式生成函数、来源与反例，通用图可先显示。新增设备只扩展实现规则。禁止仅靠配置键或模型名称自动声称完整支持。
 

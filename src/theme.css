@@ -11,7 +11,8 @@
   font-style: normal;
   font-weight: 100 800;
   font-display: swap;
-  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?inline") format("woff2");
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?inline")
+    format("woff2");
 }
 
 :root {
@@ -32,7 +33,27 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.explorer .engram { --accent: #6846b8; --wash: #f4f0fd; --pale: #d4c7f5; --mark: #8663cf }
-.explorer .mhc    { --accent: #096e67; --wash: #e8f6f2; --pale: #a3d8ce; --mark: #168980 }
-.explorer .csa    { --accent: #245ca7; --wash: #edf4fe; --pale: #bfd5f4; --mark: #477fcd }
-.explorer .moe    { --accent: #9c395e; --wash: #fcf0f4; --pale: #edc6d4; --mark: #bf5b80 }
+.explorer .engram {
+  --accent: #6846b8;
+  --wash: #f4f0fd;
+  --pale: #d4c7f5;
+  --mark: #8663cf;
+}
+.explorer .mhc {
+  --accent: #096e67;
+  --wash: #e8f6f2;
+  --pale: #a3d8ce;
+  --mark: #168980;
+}
+.explorer .csa {
+  --accent: #245ca7;
+  --wash: #edf4fe;
+  --pale: #bfd5f4;
+  --mark: #477fcd;
+}
+.explorer .moe {
+  --accent: #9c395e;
+  --wash: #fcf0f4;
+  --pale: #edc6d4;
+  --mark: #bf5b80;
+}

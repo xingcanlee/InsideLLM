@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { access, readFile, readdir } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 
-const files = ["README.md", ...(await readdir("docs")).filter(file => file.endsWith(".md")).map(file => "docs/" + file)]
+const files = [
+  "README.md",
+  ...(await readdir("docs")).filter((file) => file.endsWith(".md")).map((file) => "docs/" + file),
+]
 const { sources, examples, version } = JSON.parse(await readFile("docs/sources.json", "utf8"))
 assert.equal(version, 1)
 for (const key of ["model", "vllm", "ascend"]) {
@@ -13,11 +16,20 @@ for (const file of ["config.json", "inference/model.py"]) {
   assert.match(sources.model.sha256[file], /^[a-f0-9]{64}$/)
 }
 
+const facts = JSON.parse(await readFile("models/facts.json", "utf8"))
 let count = 0
 for (const file of files) {
   const md = await readFile(file, "utf8")
-  for (const [,href] of md.matchAll(/\]\(([^)]+)\)/g)) {
-    if (href.startsWith("https://")) {
+  for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) {
+    if (href.startsWith("http://127.0.0.1:5173/")) {
+      const { hash } = new URL(href)
+      if (hash) {
+        const [, id, kind, index] = hash.split("/")
+        const { config } = facts.find((f) => f.id === id)
+        const limit = kind === "dspark" ? config.num_nextn_predict_layers : config.num_hidden_layers
+        assert(/^\d+$/.test(index) && Number(index) < limit, href)
+      }
+    } else if (href.startsWith("https://")) {
       for (const source of Object.values(sources)) {
         const prefix = source.url + "/blob/"
         if (href.startsWith(prefix)) assert(href.startsWith(prefix + source.revision + "/"), href)
@@ -29,18 +41,18 @@ for (const file of files) {
   }
 }
 
-const engram = new Set([1,14])
+const engram = new Set([1, 14])
 assert(examples.layers.length && examples.megaMhc.length)
 for (const { layer, kv, index, filtered, engram: hasEngram } of examples.layers) {
   assert(Number.isInteger(layer) && layer >= 0 && layer < 40)
   assert.equal(hasEngram, engram.has(layer))
-  for (const id of [kv,index]) {
+  for (const id of [kv, index]) {
     assert(layer < 2 ? id === null : Number.isInteger(id) && id >= 2 && id <= layer)
   }
   assert.equal(filtered, index !== null && index > 20)
 }
 for (const { from, to, guards, expected } of examples.megaMhc) {
-  assert([from, to].every(i => Number.isInteger(i) && i >= 0 && i < 40))
+  assert([from, to].every((i) => Number.isInteger(i) && i >= 0 && i < 40))
   assert(to === from || to === from + 1)
   assert(["pass", "fail", "unknown"].includes(guards))
   const blocked = (from !== to && engram.has(to)) || guards === "fail"

@@ -65,10 +65,10 @@ type AttentionPlan = {
 
 | 机制或变体 | 可组合的路径 | 展开后的关键交互 | v0.1 |
 | --- | --- | --- | --- |
-| 全因果 / SWA | 全部可见 token / 最近 W 个 token | 移动 query，对照逻辑位置与环形缓存 | SWA 实现，全因果作测试 |
-| [DSA · V3.2](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) | 原始 token + Indexer 选 Top-K | 点击选中位置看索引分数与主注意力的区别 | 扩展样例 |
-| [CSA · V4](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/main/inference/model.py) | 窗口 + 压缩槽 + Indexer | 槽映射回覆盖的原始区间，可表示重叠 | 扩展样例 |
-| [HCA · V4](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash) | 窗口 + 重压缩槽，遍历可见槽 | 对照槽覆盖范围与窗口，不画 Top-K | 扩展样例 |
+| 全因果 / SWA | 全部可见 token / 最近 W 个 token | 移动 query，对照逻辑位置与环形缓存 | 已接入 |
+| [DSA · V3.2](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) | 原始 token + Indexer 选 Top-K | 通过算子图比较索引分数与主注意力 | 已接入 |
+| [CSA · V4](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash/blob/main/inference/model.py) | 窗口 + 压缩槽 + Indexer | 区分重叠压缩、索引和本地窗口 | 已接入 |
+| [HCA · V4](https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash) | 窗口 + 重压缩槽，遍历可见槽 | 对照槽覆盖范围与窗口，不画 Top-K | 已接入 |
 | CSA2 · L14 | 窗口 + 本层生成槽 + 本层选取 | 点开压缩、索引、写缓存的分叉 | 实现 |
 | CSA2 · L24 | 窗口 + 读取 L20 槽 + 在候选块内重新选取 | 点候选回 L20，点结果停留在 L24 | 实现 |
 | CSA2 · L26 | 窗口 + L20 槽 + 复用 L24 结果 | 显示两个直接来源和一条间接链 | 实现 |

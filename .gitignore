@@ -36,3 +36,6 @@ __pycache__/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local compiled model index
+/src/generated/
