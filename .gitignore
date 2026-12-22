@@ -1,0 +1,38 @@
+# Local dependencies, build and test output
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+dist/
+.vite/
+.cache/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+# Model sources and local toolchains
+/.local/
+/.tools/
+/upstream/
+/artifacts/
+/public/generated/
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+.venv/
+__pycache__/
+# Machine-specific settings and credentials
+.env
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

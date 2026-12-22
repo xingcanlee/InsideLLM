@@ -1,0 +1,48 @@
+@import "tailwindcss";
+:root {
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #14213d;
+  --blue: #265bdf;
+  --rule: #e4e9f2;
+}
+body { margin:0; }
+header { height:74px; border-bottom:1px solid var(--rule); }
+.brand { font-size:21px; letter-spacing:-.8px; }
+.model, .term, .eyebrow, .equation { font-family: "Cascadia Mono", Consolas, monospace; }
+.model { font-size:14px; color:#4c5c78; }
+.model span { color:#b2bed1; margin:0 9px; }
+.heading { margin:36px 0 24px; }
+.eyebrow { color:var(--blue); letter-spacing:1.9px; font-size:12px; font-weight:600; }
+h1 { font-size:44px; font-weight:650; line-height:1.2; letter-spacing:-1.6px; margin-top:4px; }
+h1 span { font-size:23px; font-weight:500; letter-spacing:1px; margin-left:6px; vertical-align:4px; }
+button { cursor:pointer; }
+nav button { padding:10px 0; color:#65718a; border-bottom:2px solid transparent; font-size:15px; }
+nav button[aria-pressed=true] { color:var(--blue); font-weight:600; border-color:currentColor; }
+nav button:hover, a:hover {color:var(--blue);}
+.diagram { background:#f8fafe; border-radius:16px; overflow:auto; }
+.diagram svg { display:block; width:100%; min-width:640px; }
+.term { fill:#586c8c; font-size:14px; letter-spacing:1px; }
+.verb { fill:#1f50b9; font-size:16px; font-weight:600; }
+.math { font-family:Cambria,serif; font-style:italic; font-size:21px; }
+.detail { margin:28px 4px; min-height:100px; }
+h2 { font-size:18px; font-weight:600; }
+p { font-size:15px; color:#52617a; margin:7px 0; line-height:1.7; }
+.equation { font-size:16px; color:#244ba4; }
+.switch button { font:italic 19px Cambria,serif; background:#f3f6fc; width:44px; height:38px; border-radius:9px; }
+.switch button[aria-pressed=true] { color:white; background:var(--blue); }
+.switch button:hover { box-shadow:0 0 0 2px #b1c9ff; }
+i { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--blue); margin-right:4px; vertical-align:2px; }
+.stop { background:#c56420; }
+footer { border-top:1px solid var(--rule); padding:18px 0 24px; font-size:13px; color:#63728c; }
+a { color:#2852af; }
+@media(max-width:700px){
+  header { height:58px; }
+  .brand {font-size:17px;}
+  .model {font-size:11px;}
+  .model span {margin:0;}
+  .heading {margin:20px 0 14px;}
+  h1 { font-size:36px; }
+  h1 span {font-size:19px;}
+  .equation { font-size:13px; }
+  .detail { margin:20px 0; }
+}

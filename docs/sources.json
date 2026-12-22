@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "sources": {
+    "model": {
+      "url": "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash",
+      "revision": "314113f8a7dadb388215396ba5fbee2c610a04d6",
+      "sha256": {
+        "config.json": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
+        "inference/model.py": "e5decd76fe70fd56ef2f10124d245c6f64fb6a0003cc9068a1d3182a168b8d2d"
+      }
+    },
+    "vllm": {
+      "url": "https://github.com/vllm-project/vllm",
+      "revision": "9991f6d7a9b0428ed5cb12333b34d72ce546b07f"
+    },
+    "ascend": {
+      "url": "https://github.com/vllm-project/vllm-ascend",
+      "revision": "24b8321c5c08f495538513a1e410ffbbaa7f6cf2"
+    }
+  },
+  "examples": {
+    "layers": [
+      {
+        "layer": 1,
+        "engram": true,
+        "kv": null,
+        "index": null,
+        "filtered": false
+      },
+      {
+        "layer": 3,
+        "engram": false,
+        "kv": 2,
+        "index": 2,
+        "filtered": false
+      },
+      {
+        "layer": 14,
+        "engram": true,
+        "kv": 14,
+        "index": 14,
+        "filtered": false
+      },
+      {
+        "layer": 21,
+        "engram": false,
+        "kv": 20,
+        "index": 20,
+        "filtered": false
+      },
+      {
+        "layer": 24,
+        "engram": false,
+        "kv": 20,
+        "index": 24,
+        "filtered": true
+      },
+      {
+        "layer": 26,
+        "engram": false,
+        "kv": 20,
+        "index": 24,
+        "filtered": true
+      },
+      {
+        "layer": 39,
+        "engram": false,
+        "kv": 20,
+        "index": 36,
+        "filtered": true
+      }
+    ],
+    "megaMhc": [
+      {
+        "from": 0,
+        "to": 1,
+        "guards": "unknown",
+        "expected": "blocked"
+      },
+      {
+        "from": 13,
+        "to": 14,
+        "guards": "pass",
+        "expected": "blocked"
+      },
+      {
+        "from": 14,
+        "to": 14,
+        "guards": "unknown",
+        "expected": "unknown"
+      },
+      {
+        "from": 14,
+        "to": 15,
+        "guards": "pass",
+        "expected": "eligible"
+      },
+      {
+        "from": 14,
+        "to": 15,
+        "guards": "fail",
+        "expected": "blocked"
+      }
+    ]
+  }
+}
