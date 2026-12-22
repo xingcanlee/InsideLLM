@@ -15,6 +15,12 @@ try {
   const detail = () => page.locator(".reading").innerText()
   await page.clock.install()
   await load("layer14")
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready
+    return Array.from(document.fonts).filter(font => font.status === "loaded").map(font => font.family)
+  })
+  assert(fonts.includes("Inter") && fonts.includes("JetBrains Mono"))
+  assert.match(await page.locator("#font-licenses").textContent(), /SIL Open Font License/)
   assert.equal(await page.locator(".experts button").count(),384)
   assert.equal(await page.locator(".experts .routed").count(),6)
   await click(".hashBank button:last-child")

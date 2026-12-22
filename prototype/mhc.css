@@ -1,15 +1,15 @@
 @import "tailwindcss";
 @scope (.legacy) {
 :scope {
-  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
-  color: #14213d;
-  --blue: #265bdf;
-  --rule: #e4e9f2;
+  font-family: var(--sans);
+  color: var(--ink);
+  --blue: var(--primary);
+  --rule: var(--line);
 }
 body { margin:0; }
 header { height:74px; border-bottom:1px solid var(--rule); }
 .brand { font-size:21px; letter-spacing:-.8px; }
-.model, .term, .eyebrow, .equation { font-family: "Cascadia Mono", Consolas, monospace; }
+.model, .term, .eyebrow, .equation { font-family: var(--mono); }
 .model { font-size:14px; color:#4c5c78; }
 .model span { color:#b2bed1; margin:0 9px; }
 .heading { margin:36px 0 24px; }

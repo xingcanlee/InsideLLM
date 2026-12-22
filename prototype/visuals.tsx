@@ -67,9 +67,9 @@ export function AttentionGrid(p:{sample:number,kind:number,choose:(kind:number)=
           const chosen = () => r===4+p.sample
           const visible = () => i===0 ? c<=r+8 && c>r+3 : c<=r+8 && (r*11+c*7)%13<4
           return <rect x={c*8.75+1} y={r*8.75+1} width="7.4" height="7.4" rx="1.2"
-            fill={!visible()?"#e6ecf6":chosen()?"#d78014":i?"#5786da":"#85aef2"}/>
+            fill={!visible()?"var(--blank)":chosen()?"var(--hit)":i?"var(--mark)":"var(--window)"}/>
         }))}
-        <rect x=".5" y={.5+(4+p.sample)*8.75} width="140" height="8.8" rx="2" fill="none" stroke="#bc7017"/>
+        <rect x=".5" y={.5+(4+p.sample)*8.75} width="140" height="8.8" rx="2" fill="none" stroke="var(--hit-edge)"/>
       </svg>
       <span>{name}</span>
     </button>)}

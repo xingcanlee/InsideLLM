@@ -33,6 +33,8 @@ LLMInside 是面向模型研究和推理开发者的交互式架构浏览器。�
 
 原型使用手工标注的层事实和固定示例 Token，未接入图生成器，未测量路由、注意力权重或设备性能。构建后直接打开 `dist/layer14.html`，原先的独立视图仍可通过 `dist/mhc.html` 打开。
 
+配色和字体集中在 [theme.css](prototype/theme.css)。离线版内嵌 Inter 与 JetBrains Mono 的拉丁字符集和授权声明，中文使用系统字体。
+
 ## 本地检查
 
 使用 `.node-version` 对应的 Node.js 和 `package.json` 指定的 pnpm。当前锁定 Node.js 26.13.0、pnpm 12.18.0。在 WSL 中应使用 Linux 工具链，避免调用 Windows 的 pnpm 脚本。

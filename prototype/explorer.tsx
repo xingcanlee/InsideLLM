@@ -117,7 +117,7 @@ export function Explorer() {
       <div class="bar wrap">
         <div class="logo flex items-center gap-2">
           <svg width="28" height="30" viewBox="0 0 32 32" aria-hidden="true">{tracks.map(i=>
-            <path d={`M1 ${14+i*5}C15 ${14+i*5} 14 ${3+i*5} 31 ${3+i*5}`} stroke="#335bea" stroke-width="3" fill="none"/>)}</svg>
+            <path d={`M1 ${14+i*5}C15 ${14+i*5} 14 ${3+i*5} 31 ${3+i*5}`} stroke="var(--primary)" stroke-width="3" fill="none"/>)}</svg>
           LLMInside
         </div>
         <div class="modelName">DeepSeek-V4.1-Flash</div>
