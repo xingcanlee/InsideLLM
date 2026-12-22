@@ -1,4 +1,4 @@
-// Package the single-screen design study for local file:// viewing.
+// Package both views for local file:// viewing.
 import { readFile, writeFile } from "node:fs/promises"
 const read = path => readFile(new URL("../dist/" + path, import.meta.url), "utf8")
 let html = await read("index.html")
@@ -9,3 +9,4 @@ for (const tag of html.matchAll(/<script [^>]*src="([^"]+)"><\/script>|<link [^>
     : "<style>" + content + "</style>")
 }
 await writeFile(new URL("../dist/mhc.html",import.meta.url), html)
+await writeFile(new URL("../dist/layer14.html",import.meta.url), html)

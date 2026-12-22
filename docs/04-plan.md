@@ -1,6 +1,6 @@
 # 04 · 从设计样例到首版发布
 
-**当前交付**　Git 与 pnpm 初始化、来源基线、设计说明、静态检查，以及 Layer 14 单屏 mHC 交互样例。`pnpm dev` 可查看设计，`pnpm build:preview` 生成可直接打开的 `dist/mhc.html`。样例只使用四条流和固定场景，无真实运行数据。
+**当前交付**　Git 与 pnpm 初始化、来源基线、设计说明、静态检查，以及 Layer 14 整层交互原型与 mHC 独立样例。`pnpm dev` 可查看设计，`pnpm build:preview` 生成可直接打开的 `dist/layer14.html` 和 `dist/mhc.html`。样例只使用四条流和固定场景，无真实运行数据。
 
 ## 里程碑
 
@@ -31,7 +31,7 @@ M1 起用 Vitest 跑领域断言，M2 起用 Playwright 对照可见文本、操
 
 ## 发布方案
 
-1. 计划加入 `pnpm generate`、`pnpm test`、`pnpm build`、`pnpm test:e2e`。生产构建先校验事实、生成 JSON，再编译站点。当前 `build:preview` 仅打包单屏设计。
+1. 计划加入 `pnpm generate`、`pnpm test`、`pnpm build`、`pnpm test:e2e`。生产构建先校验事实、生成 JSON，再编译站点。当前 `build:preview` 仅打包原型。
 2. 按 [Vite 静态部署](https://vite.dev/guide/static-deploy.html) 在 Actions 中计算 base。项目站点保留仓库名大小写，用户根站或自定义根域用 `/`。使用哈希定位，静态服务器只接收首页请求。
 3. PR 使用只读权限安装锁定依赖并跑检查、单测、构建、子路径浏览器测试。只上传干净的 dist。核对第三方许可和外链。构建结果附提交和模型来源版本。
 4. 按 [Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages) 从 main 的成功产物部署，部署任务单独授权 `pages: write`、`id-token: write`，使用 github-pages 环境与串行发布。部署后检查首页、L14、L26、DSpark 和 Worker 文件。

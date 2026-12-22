@@ -14,7 +14,8 @@
     "check:docs": "node scripts/check-docs.mjs",
     "dev": "vite",
     "build:preview": "vite build && node scripts/standalone.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:preview": "node scripts/check-preview.mjs"
   },
   "dependencies": {
     "@kobalte/core": "2.1.1",

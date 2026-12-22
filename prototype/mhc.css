@@ -1,5 +1,6 @@
 @import "tailwindcss";
-:root {
+@scope (.legacy) {
+:scope {
   font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
   color: #14213d;
   --blue: #265bdf;
@@ -45,4 +46,5 @@ a { color:#2852af; }
   h1 span {font-size:19px;}
   .equation { font-size:13px; }
   .detail { margin:20px 0; }
+}
 }

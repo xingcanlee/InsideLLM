@@ -4,7 +4,7 @@
 
 LLMInside 是面向模型研究和推理开发者的交互式架构浏览器。首版只支持 [DeepSeek-V4.1-Flash](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash)。计划通过 GitHub Pages 提供静态网页，访问者无需 Python、模型权重或加速卡。
 
-> 当前阶段为 **v0.1 设计评审**。已经初始化 Git、pnpm 依赖和文档检查。包含可操作的 Layer 14 mHC 设计样例，完整应用、模型编译器与发布工作流尚未实现，仓库尚未发布。
+> 当前阶段为 **v0.1 设计评审**。已经初始化 Git、pnpm 依赖和文档检查。包含可操作的 Layer 14 整层交互原型与 mHC 单项样例，完整应用、模型编译器与发布工作流尚未实现，仓库尚未发布。
 
 ## 先看哪一份
 
@@ -25,9 +25,13 @@ LLMInside 是面向模型研究和推理开发者的交互式架构浏览器。�
 
 ## 设计原型
 
-![mHC 单屏预览](docs/figures/mhc.png)
+![Layer 14 联动演示](docs/figures/layer14.gif)
 
-点击矩阵列或输出流切换高亮和公式。三个选项分别展示数据流、混合系数和 Ascend 融合条件。原型使用手工标注的四流示意，未接入图生成器。
+[静态截图](docs/figures/layer14.png) · [mHC 独立视图](docs/figures/mhc.png)
+
+默认进入 Layer 14。点「逐步演示」沿七步计算路径查看 Engram、两次 mHC 读写、CSA2 和 MoE。可以直接选中间的 N-gram、混合矩阵列、注意力窗口和专家格，右边切换机制、张量与融合说明。窄屏上点节点打开详情。
+
+原型使用手工标注的层事实和固定示例 Token，未接入图生成器，未测量路由、注意力权重或设备性能。构建后直接打开 `dist/layer14.html`，原先的独立视图仍可通过 `dist/mhc.html` 打开。
 
 ## 本地检查
 
@@ -37,8 +41,10 @@ LLMInside 是面向模型研究和推理开发者的交互式架构浏览器。�
 pnpm install --frozen-lockfile
 pnpm check
 pnpm dev
-# 或者构建双击即可查看的 dist/mhc.html
+# 或者生成两个离线页面
 pnpm build:preview
+# 使用已安装的 Playwright Chromium 做浏览器回归
+pnpm test:preview
 ```
 
 当前 `check` 检查原型类型、文档引用、来源清单与条件示例的基本一致性，不会运行模型或访问远端。后续命令见开发计划。
