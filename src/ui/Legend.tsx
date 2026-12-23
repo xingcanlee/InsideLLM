@@ -70,7 +70,10 @@ export function Legend(p: View) {
       <dialog
         ref={dialog}
         aria-label="图例与术语"
-        class={cn(dialogStyle, "max-h-[86dvh] w-[min(520px,94vw)] overflow-y-auto text-[13px]")}
+        class={cn(
+          dialogStyle,
+          "scroll-surface max-h-[86dvh] w-[min(520px,94vw)] scroll-stable overflow-y-auto text-[13px]",
+        )}
       >
         <div class={cn(dialogHeader, "sticky top-0 z-10 justify-between bg-white")}>
           <b>图例与术语</b>
@@ -79,14 +82,6 @@ export function Legend(p: View) {
           </button>
         </div>
         <div class="px-4 py-3">
-          {m.sections?.map((section, i) => (
-            <div class="mb-1 flex justify-between gap-2">
-              <b>{section.title}</b>
-              <span class="font-mono">
-                L{section.start} - L{(m.sections?.[i + 1]?.start ?? m.layers.length) - 1}
-              </span>
-            </div>
-          ))}
           {m.checkpoint && (
             <p class="mb-2 text-soft">仅展示文本主干，未展开 {m.checkpoint.visionLayers} 层视觉编码器。</p>
           )}

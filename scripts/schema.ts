@@ -247,7 +247,6 @@ export const sourceSchema = z.object({
   rev: z.string().regex(/^[a-f0-9]{40}$/),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   modelType: z.string().min(1),
-  sections: z.array(z.object({ start: z.int().nonnegative(), title: z.string().min(1) })).optional(),
 })
 
 export const schema = sourceSchema.extend({

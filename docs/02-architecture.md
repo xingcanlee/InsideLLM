@@ -27,7 +27,7 @@
 
 ### 通用全景布局
 
-[布局计算](../src/domain/overview.ts)只读取有序层、共享关系、可选的分段标题和草稿分支。连续相同的层按可用列数换行。前馈结构变化时另起一组，跨层共享的 KV 或索引来源变化时另起一行。模型清单中的 `sections` 可标出论文中的分段边界，不包含布局坐标。[主干拓扑](../src/domain/panorama.ts)先生成从嵌入到输出的顺序边及独立的 KV、索引、候选依赖，再根据容器宽度安排等宽节点与回折线。DSpark 从层输入处取样。组件层复用[微缩图形](../src/ui/LayerGlyphs.tsx)、[主干图](../src/ui/Overview.tsx)和[层预览](../src/ui/BackbonePreview.tsx)，模型标识仅用于选择数据。
+[布局计算](../src/domain/overview.ts)只读取有序层、共享关系和草稿分支。连续相同的层按可用列数换行。前馈结构变化时另起一组，跨层共享的 KV 或索引来源变化时另起一行。分组由注意力类型、压缩比例与前馈结构决定，画布与术语表都不依赖论文分段名称。[主干拓扑](../src/domain/panorama.ts)先生成从嵌入到输出的顺序边及独立的 KV、索引、候选依赖，再根据容器宽度安排等宽节点与回折线。DSpark 从层输入处取样。组件层复用[微缩图形](../src/ui/LayerGlyphs.tsx)、[主干图](../src/ui/Overview.tsx)和[层预览](../src/ui/BackbonePreview.tsx)，模型标识仅用于选择数据。
 
 [分组注意力适配器](../scripts/adapters/grouped.ts)将上游不同字段转为统一的归一化范围、投影偏置、专家数和稠密前缀。对照 [MiniMax-M2](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/model_executor/models/minimax_m2.py#L70-L320) 和 [GLM-4.5-Air](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/model_executor/models/glm4_moe.py#L81-L405)，同一种 GQA 可以有不同的 Q/K 归一化路径。新增已有机制的模型时，先接入配置和语义校验，再用同一组布局测试检查层序与边界。新机制需要补充其计算定义与局部绘图。
 

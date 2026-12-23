@@ -38,7 +38,6 @@ export type Model = {
   indexWidth: number
   budget: number
   scale: number
-  sections?: { start: number; title: string }[]
   qkNorm?: "layer" | "head" | "none"
   qkvBias?: boolean
   router?: "sigmoid" | "softmax"

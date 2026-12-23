@@ -102,7 +102,6 @@ export function overviewBands(m: Model, capacity = 8) {
     if (
       !band ||
       !prev ||
-      m.sections?.some((s) => s.start === l.index) ||
       prev.experts !== l.experts ||
       prev.shared !== l.shared ||
       prev.top !== l.top ||

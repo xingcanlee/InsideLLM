@@ -203,7 +203,7 @@ export function Operators(p: View) {
           </DiagramCanvas>
         </div>
         <section
-          class="ports min-w-0 [scrollbar-width:thin] overflow-auto overscroll-contain border-l border-line p-5 max-md:border-t max-md:border-l-0 max-md:p-3"
+          class="ports scroll-surface min-w-0 scroll-stable overflow-auto overscroll-contain border-l border-line p-5 max-md:border-t max-md:border-l-0 max-md:p-3"
           aria-live="polite"
         >
           <div class="opFocus [&_small]:text-xs [&_small]:text-accent max-md:[&>div]:flex max-md:[&>div]:items-center max-md:[&>div]:gap-2">
@@ -221,7 +221,7 @@ export function Operators(p: View) {
               <Value text={logicalShape(active())} />
             </div>
           )}
-          <div class="opEquation overflow-auto border-b border-line [&>.formula]:my-3 [&>.formula]:block [&>.formula]:text-center">
+          <div class="opEquation scroll-surface overflow-auto border-b border-line [&>.formula]:my-3 [&>.formula]:block [&>.formula]:text-center">
             <h4 class="mt-4 text-[13px] font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
             <Formula
               tex={

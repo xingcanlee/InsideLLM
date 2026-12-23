@@ -1,5 +1,7 @@
 # 03 · DeepSeek-V4.1-Flash 模型依据和实现映射
 
+论文中的 Causal Encoder（L0 至 L19）和 Decoder（L20 至 L39）指主干内部的分段。全景按 SWA、CSA2 的压缩比例及共享关系组织，L20 是 1:1 候选池的起点。
+
 ## 版本和证据
 
 本方案锁定 [DeepSeek-V4.1-Flash 配置](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/config.json) 与 [参考推理](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/inference/model.py)，不将带其他日期后缀的版本自动视为等价。vLLM 采用工作区 main 的提交，Ascend 采用本地分支与 upstream/main 的公共基线，避免把本地 EPLB 实验当成通用行为。精确 revision 和文件摘要见[来源清单](sources.json)。这些快照用于静态对照，未验证两仓组合安装或端到端推理。

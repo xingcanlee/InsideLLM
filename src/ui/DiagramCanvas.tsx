@@ -18,6 +18,7 @@ export function DiagramCanvas(p: {
   scrollPage?: boolean
   padding?: number
   maxFit?: number
+  onViewport?: (availableWidth: number) => void
   controls?: (c: CanvasControls) => void
 }) {
   const [scale, setScale] = createSignal(1)
@@ -44,6 +45,8 @@ export function DiagramCanvas(p: {
     const { clientWidth: x, clientHeight: y } = surface,
       pad = p.padding ?? 6
     if (x <= 2 * pad || y <= 2 * pad) return
+    // Keep the previous frame inside the viewport while the rows reflow.
+    surface.setAttribute("viewBox", "0 0 " + x + " " + y)
     const k = Math.min((x - 2 * pad) / p.width, (y - 2 * pad) / p.height, p.maxFit ?? 1.55)
     const prev = last
     last = { x, y, k, w: p.width }
@@ -83,24 +86,34 @@ export function DiagramCanvas(p: {
     select(surface).call(behavior.scaleBy, by)
   }
   createEffect(
-    () => [p.width, p.height],
+    () => true,
     () => {
       const node = select(surface)
       node.call(behavior).on("dblclick.zoom", null)
       p.controls?.({ reveal })
       let frame = 0
       const observer = new ResizeObserver(() => {
+        // A transform does not resize the canvas. Only row layout can change
+        // its outer height, so defer that update outside the observer cycle.
+        fit(true)
+        if (!p.onViewport) return
         cancelAnimationFrame(frame)
-        frame = requestAnimationFrame(() => fit(true))
+        frame = requestAnimationFrame(() => {
+          const available = surface.clientWidth - 2 * (p.padding ?? 6)
+          if (available > 0) p.onViewport?.(available)
+        })
       })
       observer.observe(surface)
-      untrack(() => fit(true))
       return () => {
         cancelAnimationFrame(frame)
         observer.disconnect()
         node.on(".zoom", null)
       }
     },
+  )
+  createEffect(
+    () => [p.width, p.height],
+    () => untrack(() => fit(true)),
   )
   return (
     <>

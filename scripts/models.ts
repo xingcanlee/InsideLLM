@@ -10,13 +10,6 @@ export function compile(raw: unknown): Model {
   }
   check(modelType === c.model_type, "model type mismatch")
   check(c.num_attention_heads % c.num_key_value_heads === 0, "incompatible attention heads")
-  if (source.sections)
-    check(
-      source.sections.every(
-        ({ start }, i, list) => start < c.num_hidden_layers && (!i || start > list[i - 1].start),
-      ),
-      "invalid section boundaries",
-    )
   return {
     ...source,
     modelType,

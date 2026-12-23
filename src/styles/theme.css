@@ -32,6 +32,7 @@
   --cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
   --font-sans: Inter, "Segoe UI", var(--cjk), sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, var(--cjk), monospace;
+  --color-scroll-thumb: #7c8ba1;
   --color-ink: #182336;
   --color-body: #38485d;
   --color-soft: #56657a;
@@ -47,6 +48,34 @@
   --color-wash: var(--wash);
   --color-pale: var(--pale);
   --color-mark: var(--mark);
+}
+@utility scroll-stable {
+  scrollbar-gutter: stable;
+}
+@utility scroll-surface {
+  @media (forced-colors: none) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scroll-thumb) transparent;
+
+    @supports not (scrollbar-color: auto) {
+      &::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      &::-webkit-scrollbar-track {
+        background: transparent;
+      }
+      &::-webkit-scrollbar-thumb {
+        background: var(--color-scroll-thumb);
+        border: 2px solid transparent;
+        background-clip: content-box;
+        border-radius: 9999px;
+      }
+      &::-webkit-scrollbar-thumb:hover {
+        background-color: var(--color-slate-500);
+      }
+    }
+  }
 }
 @layer base {
   :root {

@@ -66,7 +66,7 @@ export function LayerPicker(p: View) {
             <Icon name="close" />
           </button>
         </div>
-        <div class="pickerBody flex h-[calc(100%-54px)] flex-col px-3.5 pb-3.5 max-sm:overflow-y-auto">
+        <div class="pickerBody flex h-[calc(100%-54px)] flex-col px-3.5 pb-3.5 max-sm:scroll-surface max-sm:scroll-stable max-sm:overflow-y-auto">
           <input
             class="mt-3.5 mb-2.5 w-full rounded-lg border border-line px-3 py-2 text-base"
             type="search"
@@ -107,7 +107,7 @@ export function LayerPicker(p: View) {
               </button>
             )}
           </div>
-          <div class="pickList min-h-0 flex-1 overflow-auto overscroll-contain max-sm:flex-none max-sm:overflow-visible">
+          <div class="pickList min-h-0 flex-1 overflow-auto overscroll-contain max-sm:flex-none max-sm:overflow-visible sm:scroll-surface sm:scroll-stable sm:pr-1">
             {!matches().length && (
               <div class="grid justify-items-center gap-3 py-4 text-soft">
                 <p>未找到对应层，请调整关键词或筛选条件。</p>

@@ -10,8 +10,8 @@ import type { View } from "../controller"
 
 export function Architecture(p: View & { overview: boolean }) {
   const { m } = p.ctx
-  let board!: HTMLDivElement
   const [width, measure] = createSignal(innerWidth)
+  const [viewportHeight, setViewportHeight] = createSignal(innerHeight)
   const [tip, setTip] = createSignal<Preview>()
   let touch = false,
     dismiss: ReturnType<typeof setTimeout>
@@ -64,19 +64,9 @@ export function Architecture(p: View & { overview: boolean }) {
   createEffect(
     () => p.overview,
     () => {
-      let frame = 0
-      const observer = new ResizeObserver(() => {
-        cancelAnimationFrame(frame)
-        frame = requestAnimationFrame(() => {
-          if (board.clientWidth > 12) measure(board.clientWidth - 12)
-        })
-      })
-      observer.observe(board)
       window.addEventListener("keydown", escape)
       return () => {
-        cancelAnimationFrame(frame)
         hold()
-        observer.disconnect()
         window.removeEventListener("keydown", escape)
       }
     },
@@ -90,7 +80,6 @@ export function Architecture(p: View & { overview: boolean }) {
   }
   return (
     <div
-      ref={board}
       onWheel={(e) => {
         if (!(e.target as Element).closest("[data-preview]")) clear()
       }}
@@ -104,10 +93,14 @@ export function Architecture(p: View & { overview: boolean }) {
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <DiagramCanvas
           grid={!p.overview}
+          onViewport={(available) => {
+            measure(available)
+            setViewportHeight(window.innerHeight)
+          }}
           width={map()?.width ?? (small() ? 412 : 1100)}
           height={map()?.height ?? (small() ? narrowHeight(p.ctx) : layerHeight(p.ctx))}
           label={p.overview ? "模型架构图" : "层结构图"}
-          scrollPage={p.overview && tall() > innerHeight - 135}
+          scrollPage={p.overview && tall() > viewportHeight() - 135}
           separateBar={map()?.compact}
           preserveView={!p.overview}
         >

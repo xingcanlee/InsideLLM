@@ -157,7 +157,7 @@ export function ModelPicker(p: { c: Controller }) {
               ref={list}
               role="listbox"
               aria-label="模型"
-              class="min-h-36 [scrollbar-width:thin] overflow-y-auto overscroll-contain p-1.5"
+              class="scroll-surface min-h-36 scroll-stable overflow-y-auto overscroll-contain p-1.5"
             >
               <For each={results()} fallback={<p class="pt-12 text-center text-soft">未找到匹配模型</p>}>
                 {(e, i) => (

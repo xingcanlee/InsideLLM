@@ -11,22 +11,27 @@ import { button, cn, iconButton } from "./styles"
 function ModuleBody(p: View) {
   const { c } = p
   return (
-    <div class="moduleBody grid min-w-0 auto-rows-max content-start gap-2.5 pb-1 sm:[scrollbar-width:thin] sm:overflow-y-auto sm:overscroll-contain @min-[860px]:grid-cols-[minmax(0,1.5fr)_minmax(330px,1fr)] @min-[860px]:items-start">
-      <div class="modulePanel grid min-w-0 gap-2.5">
-        <Cards {...p} />
-        <div class="equationPanel overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]">
-          <Formula
-            tex={
-              c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
-                ? "g_j=0 \\implies x'_j=x_j"
-                : c.step().formula
-            }
-            display
-          />
+    <div class="moduleBody min-w-0 sm:scroll-surface sm:scroll-stable sm:overflow-y-auto sm:overscroll-contain sm:pr-1 sm:[overflow-anchor:none]">
+      <div
+        data-tab-content
+        class="grid min-w-0 auto-rows-max content-start gap-2.5 pb-1 @min-[860px]:grid-cols-[minmax(0,1.5fr)_minmax(330px,1fr)] @min-[860px]:items-start"
+      >
+        <div class="modulePanel grid min-w-0 gap-2.5">
+          <Cards {...p} />
+          <div class="equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]">
+            <Formula
+              tex={
+                c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
+                  ? "g_j=0 \\implies x'_j=x_j"
+                  : c.step().formula
+              }
+              display
+            />
+          </div>
         </div>
+        <Inspector {...p} />
+        <AttentionDetails {...p} />
       </div>
-      <Inspector {...p} />
-      <AttentionDetails {...p} />
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { StableTabs } from "./StableTabs"
 import { sourcePath } from "../domain/mechanisms/sources"
 import { cn, panel, button, toggle, paragraph } from "./styles"
 import { ChoiceMenu } from "./ChoiceMenu"
@@ -458,7 +459,7 @@ function Weights(p: View & { step: Step }) {
   const data = metrics(p.ctx.m, p.ctx.l, p.step)
   if (!data) return null
   return (
-    <details class="measure overflow-auto [&>.formula]:my-3 [&>.formula]:block">
+    <details class="measure scroll-surface overflow-auto [&>.formula]:my-3 [&>.formula]:block">
       <summary class="my-3 text-[13px] font-[550] text-primary">
         {data.title}
         <span class="ml-2 font-normal text-soft">{data.total.toLocaleString("en-US")} 个参数</span>
@@ -487,17 +488,7 @@ export function Inspector(p: View) {
       )}
       aria-label="机制详情"
     >
-      <nav class="flex gap-6 border-b border-line px-5">
-        {tabs.map((tab, i) => (
-          <button
-            class="border-b-2 border-transparent py-3 text-soft hover:text-primary aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
-            aria-pressed={pressed(r.tab === i)}
-            onClick={() => c.update({ tab: i })}
-          >
-            {tab}
-          </button>
-        ))}
-      </nav>
+      <StableTabs labels={tabs} label="详情视图" active={r.tab} select={(tab) => c.update({ tab })} />
       <Show keyed when={c.step()}>
         {(step) => (
           <div class="reading min-w-0 flex-1 p-5 [overflow-wrap:anywhere] max-xl:p-3.5" aria-live="polite">

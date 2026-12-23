@@ -4,17 +4,7 @@
     "name": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
     "rev": "1589ebaad349c28fa53ee02584ff0b48c1728522",
     "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
-    "modelType": "deepseek_v41_text",
-    "sections": [
-      {
-        "start": 0,
-        "title": "Causal Encoder"
-      },
-      {
-        "start": 20,
-        "title": "Decoder"
-      }
-    ]
+    "modelType": "deepseek_v41_text"
   },
   {
     "id": "dsv4",
@@ -238,33 +228,13 @@
     "name": "deepseek-ai/DeepSeek-V4.1-Flash",
     "rev": "314113f8a7dadb388215396ba5fbee2c610a04d6",
     "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
-    "modelType": "deepseek_v41_text",
-    "sections": [
-      {
-        "start": 0,
-        "title": "Causal Encoder"
-      },
-      {
-        "start": 20,
-        "title": "Decoder"
-      }
-    ]
+    "modelType": "deepseek_v41_text"
   },
   {
     "id": "dsv41-1017",
     "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
     "rev": "08c8657f02291e11b6f6b63e0e16014f8e748518",
     "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
-    "modelType": "deepseek_v41_text",
-    "sections": [
-      {
-        "start": 0,
-        "title": "Causal Encoder"
-      },
-      {
-        "start": 20,
-        "title": "Decoder"
-      }
-    ]
+    "modelType": "deepseek_v41_text"
   }
 ]

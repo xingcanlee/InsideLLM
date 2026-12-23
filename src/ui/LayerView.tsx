@@ -34,7 +34,9 @@ export function Facts(p: { rows: Rows }) {
 
 function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Element; children?: JSX.Element }) {
   return (
-    <section class={cn(panel, "moduleCard group/card flex flex-col p-5 max-sm:p-3", p.part)}>
+    <section
+      class={cn(panel, "moduleCard group/card @container/card flex flex-col p-5 @max-[420px]:p-3", p.part)}
+    >
       <div class="blockHead flex flex-wrap items-center gap-2 max-sm:gap-1.5">
         <span class="size-2 rounded-full bg-mark" />
         <b class="text-lg font-bold tracking-tight max-sm:text-[15px]">{p.name}</b>
@@ -50,7 +52,8 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
           "picture @container flex min-w-0 items-center justify-between gap-2.5 font-mono text-[13px] leading-tight font-medium text-accent empty:hidden max-sm:text-[11px] [&_small]:text-xs [&_small]:text-soft max-sm:[&_small]:text-[10px]",
           p.preview ? "border-t border-line pt-4" : "min-h-[205px] py-5 max-sm:min-h-32 max-sm:py-3",
           p.part === "mhc" && "flex-wrap",
-          p.part === "csa" && "has-[.gqaFigure]:pb-1 max-[521px]:flex-col",
+          p.part === "csa" &&
+            "has-[.gqaFigure]:pb-1 @max-[410px]/card:flex-col @max-[410px]/card:[&>.attMaps]:w-full",
           p.part === "moe" && !p.preview && "min-h-0 pt-2 pb-0 max-sm:min-h-0",
         )}
       >
@@ -265,7 +268,7 @@ function Attention(p: View) {
           "spec text-ink [&_dl>div]:py-1.5",
           m.streams > 1 || a === "MSA"
             ? "w-full [&_dl>div]:border-0 [&>dl]:flex [&>dl]:flex-wrap [&>dl]:justify-around [&>dl]:gap-2"
-            : "w-2/5 max-[521px]:w-full",
+            : "w-2/5 @max-[410px]/card:w-full",
         )}
       >
         <Facts rows={summary()} />

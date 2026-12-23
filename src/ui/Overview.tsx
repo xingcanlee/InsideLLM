@@ -193,7 +193,7 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
         />
         <text
           class="layerNumber"
-          x={dual && !stacked ? textX - 17 : textX}
+          x={dual && !stacked ? textX - 18.5 : textX}
           y={stacked ? 14 : h / 2 + (title ? -4 : 5)}
           fill={role || memory ? tint : "#213855"}
         >
@@ -214,7 +214,7 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
           <text
             class="mid"
             fill={tint}
-            x={stacked ? textX : textX + 17}
+            x={stacked ? textX : textX + 18.5}
             y={stacked ? 30 : h / 2 - 4}
             style={{ "font-size": "11.5px" }}
           >

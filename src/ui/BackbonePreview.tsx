@@ -58,7 +58,7 @@ export function LayerPreview(p: {
       onPointerEnter={p.hold}
       onPointerLeave={p.leave}
       aria-label="层预览"
-      class="fixed z-30 max-h-[80dvh] w-[min(264px,92vw)] overflow-auto rounded-xl border border-line bg-white p-3.5 text-xs leading-5 text-body shadow-lg"
+      class="fixed z-30 scroll-surface max-h-[80dvh] w-[min(264px,92vw)] overflow-auto rounded-xl border border-line bg-white p-3.5 text-xs leading-5 text-body shadow-lg"
     >
       <div class="mb-2 flex items-center justify-between gap-1">
         <strong class="text-[14px] text-ink">

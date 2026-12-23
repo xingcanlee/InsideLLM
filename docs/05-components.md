@@ -100,7 +100,8 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 - [LayerWorkspace](../src/ui/LayerWorkspace.tsx) 保留层画布，按当前模块重建详情。路由控制选中项、标签页和算子，分栏宽度与展开状态仅用于当前工作区。横向与纵向层图分别记录缩放和平移。
 - [算子语义](../src/domain/mechanisms/operators.ts)根据节点标识、输入和上下文定义运算类型。图上使用英文算子名，说明和输入角色使用中文。显示名称不参与分类和公式选择。[OperatorParts](../src/ui/OperatorParts.tsx)复用专家组边界和上下游列表。构图时校验组成员、输出节点和跨组维度，防止单专家输出误传到加权求和。
 
-- `DiagramCanvas` 负责缩放、平移、适应视口和定位选中项。层图和算子图共享交互，依赖边取自逻辑图，排版只改变位置。
+- [StableTabs](../src/ui/StableTabs.tsx) 在切换前测量滚动容器的可视底边。已经滚动时，只保留维持当前位置所需的内容高度。改变分栏宽度、调整视口或离开模块时清除保留值。窄屏使用页面滚动。纵向滚动区域共用 `scroll-surface` 和 `scroll-stable`，只需横向滚动的公式仅用前者。
+- `DiagramCanvas` 根据 SVG 实际可用宽度通知上层重新排布，换行前通过 viewBox 保持上一帧完整可见。它负责缩放、平移、适应视口和定位选中项。层图和算子图共享交互，依赖边取自逻辑图，排版只改变位置。
 - `Glyphs` 和 `Projections` 提供连线、可选区域、投影矩阵与归一化图形。各模型共用同一套图形约定。
 - `FlashPath` 在层图与详情共用 Q、窗口、历史与草稿缓存分支。`GroupProjection` 与 `Sigmoid` 也用于算子图。`Writeback` 将键盘可聚焦的写回节点与回流线点击区分开，二者指向同一个模块。
 - `DeepSeekPaths` 组合 Engram 查表、稀疏注意力、专家路由、DSpark 主干取值与草稿头。层图与机制详情复用路径，`MultiStream` 编排多流读写，`PathPreview` 提供局部选择。

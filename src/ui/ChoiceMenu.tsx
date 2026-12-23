@@ -70,7 +70,7 @@ export function ChoiceMenu(p: {
           )}
         >
           <Select.Listbox
-            class="max-h-[min(630px,var(--kb-popper-content-available-height,70dvh)-16px)] [scrollbar-width:thin] overflow-y-auto overscroll-contain outline-none"
+            class="scroll-surface max-h-[min(630px,var(--kb-popper-content-available-height,70dvh)-16px)] scroll-stable overflow-y-auto overscroll-contain outline-none"
             aria-label={p.label}
           />
         </Select.Content>
