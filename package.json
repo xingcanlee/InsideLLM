@@ -10,7 +10,7 @@
     "pnpm": "12.18.0"
   },
   "scripts": {
-    "check": "pnpm generate && pnpm check:docs && pnpm typecheck && pnpm test",
+    "check": "pnpm generate && pnpm check:docs && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
     "check:docs": "node scripts/check-docs.mjs",
     "dev": "pnpm generate && vite",
     "preview": "vite preview",
@@ -21,7 +21,9 @@
     "test:e2e": "node scripts/check-app.mjs",
     "sync:models": "node scripts/check-sources.mjs --sync",
     "check:sources": "node scripts/check-sources.mjs",
-    "format": "prettier --write src scripts tests vite.config.ts vitest.config.ts"
+    "lint": "oxlint --deny-warnings",
+    "format": "prettier --write src scripts tests vite.config.ts vitest.config.ts",
+    "format:check": "prettier --check src scripts tests vite.config.ts vitest.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.2",
@@ -44,6 +46,7 @@
     "@types/d3-selection": "3.0.14",
     "@types/d3-zoom": "3.0.9",
     "@types/node": "26.6.12",
+    "oxlint": "^1.99.0",
     "prettier": "3.10.3",
     "prettier-plugin-tailwindcss": "0.8.1",
     "tailwindcss": "4.3.5",

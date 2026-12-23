@@ -436,7 +436,7 @@ export function CachePath(p: View) {
   )
 }
 
-export function DraftHead(p: View) {
+export function DraftHead(_p: View) {
   return (
     <>
       <SignalBars x={18} y={36} normalized scale={0.8} />

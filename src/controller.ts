@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createStore, onCleanup } from "solid-js"
 import { models } from "./domain/catalog"
-import { exampleExperts, label, nameOf, type Model, type Layer, type Phase } from "./domain/model"
+import { exampleExperts, label, nameOf, type Layer, type Phase } from "./domain/model"
 import { href, initial, parseRoute, parseScenario, type Route } from "./domain/navigation"
 import { stepsFor, type StepId } from "./domain/steps"
 

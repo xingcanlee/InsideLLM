@@ -1,5 +1,5 @@
 import { cn, toggle } from "./ui/styles"
-import { pressed, range, tracks, type Layer, type Model } from "./domain/model"
+import { pressed, range, type Layer, type Model } from "./domain/model"
 import { paths, type StepId } from "./domain/steps"
 import { clsx } from "clsx"
 import { Repeat } from "solid-js"

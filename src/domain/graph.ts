@@ -212,7 +212,7 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       if (isRead(step)) {
         let r = h
         if (m.streams > 1) {
-          const pre = !!m.flash ? add("pre", ffnSource(l, step), "4") : add("pre", "Pre-mix", "4", { h })
+          const pre = m.flash ? add("pre", ffnSource(l, step), "4") : add("pre", "Pre-mix", "4", { h })
           r = add("reduce", "Weighted sum", d, { h, pre })
         }
         add("norm", "RMSNorm", d, { x: r }, undefined, m.swigluOai ? step.formula : undefined)
@@ -235,7 +235,7 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
               m.flash ? flashMath.weight : undefined,
             ),
           })
-          if (!!m.flash) add("next", "Next pre-mix", "4", { coeff }, undefined, flashMath.next)
+          if (m.flash) add("next", "Next pre-mix", "4", { coeff }, undefined, flashMath.next)
         }
         add("sum", "Add", dimension(m), { residual: a, update: b })
       }

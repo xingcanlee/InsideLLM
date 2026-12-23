@@ -75,7 +75,10 @@ pnpm dev
 
 ```sh
 pnpm generate          # 从本地配置生成目录与布局
-pnpm check             # 生成、文档、类型、Vitest
+pnpm format            # Prettier 格式化
+pnpm format:check      # Prettier 格式校验
+pnpm lint              # Oxlint 静态检查
+pnpm check             # 生成、文档、格式、Lint、类型、Vitest
 pnpm build             # 生成 dist/ 静态站
 pnpm exec playwright install chromium firefox webkit
 pnpm test:e2e          # 自动启动 Vite 预览并用 Chromium 检查构建结果
