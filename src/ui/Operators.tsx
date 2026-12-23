@@ -1,21 +1,43 @@
-import { createEffect, createSignal, For } from "solid-js"
-import { graphFor, layoutKey, size, scope, type Layout } from "../domain/graph"
+import { cn, dialogStyle, dialogHeader, iconButton, button, paragraph } from "./styles"
+import { Formula, Value } from "./Formula"
+import { createEffect, untrack } from "solid-js"
+import { graphFor, layoutKey, size, type Layout } from "../domain/graph"
 import { label, pressed } from "../domain/model"
 import catalog from "../generated/catalog.json"
 import type { View } from "../controller"
 import { boundaries, gate } from "../domain/fusion"
+import { DiagramCanvas, type CanvasControls } from "./DiagramCanvas"
+import { Connections, GroupBoundary } from "./OperatorParts"
+import { categories, logicalShape } from "../domain/mechanisms/operators"
+import { nodeFormula } from "../domain/mechanisms/formulas"
+import { isRead } from "../domain/steps"
+import { readoutBox, ReadoutRow } from "./Readout"
+import { OperationFigure } from "./OperationFigure"
 import { Icon } from "../visuals"
 
 export function Operators(p: View) {
   const { c } = p,
     { m, l, phase } = p.ctx
-  const step = c.step()
+  const step = untrack(c.step)
   const ops = graphFor(m, l, step, phase)
   const layout = (catalog.layouts as unknown as Record<string, Layout>)[layoutKey(ops)]
-  const preferred =
-    step.id === "memory" ? "gate" : step.id === "attn" ? "q" : step.id === "ffn" ? "router" : ""
+  const readout = isRead(step) && !m.gated
+  const multi = m.streams > 1
+  const box = (i: number) =>
+    readout ? readoutBox(ops[i].id, multi) : { x: layout.nodes[i][0], y: layout.nodes[i][1], ...size }
+  const preferred = {
+    memory: "gate",
+    attn: "attn-score",
+    ffn: l.experts ? "router" : "mul",
+    read: "reduce",
+    mix: "reduce",
+    write: "sum",
+    inject: "sum",
+    taps: "cat",
+    head: "sample",
+  }[step.id]
   const status = () => {
-    if (c.route.tab !== 2 || l.draft || m.id !== "dsv41") return null
+    if (c.route.tab !== 2 || l.draft || !m.flash) return null
     if (step.part === "engram")
       return { label: "Engram Gate", text: gate(c.scenario), members: ["dot", "sqrt", "gate", "update"] }
     if (step.part !== "mhc") return null
@@ -27,55 +49,64 @@ export function Operators(p: View) {
     const verdict = found.status === "blocked" ? "已阻断" : found.status === "eligible" ? "候选" : "待确认"
     return {
       label: "Mega-mHC · " + found.title,
-      text: verdict + " · " + found.reason,
+      text: verdict + "，" + found.reason,
       members: ["reduce", "norm", "post", "sum", "mix"],
     }
   }
-  const active = () => ops.find((n) => n.id === c.route.op) ?? ops.find((n) => n.id === preferred) ?? ops[0]
+  const active = () =>
+    ops.find((n) => n.id === c.route.op) ?? ops.find((n) => n.id === preferred) ?? ops[ops.length - 1]
+  const formula = () =>
+    step.id === "memory" && !l.ple && !c.route.mask && ["gate", "update"].includes(active().id)
+      ? "g_j=0\\implies x'_j=x_j"
+      : nodeFormula(active(), multi)
+  const symbols = () => {
+    if (step.part !== "csa") return ""
+    const definitions: Record<string, string> = {
+      N: "历史位置数",
+      H: "查询头数",
+      W: "窗口内有效位置数",
+      K: "可见键数",
+      B: "候选块数",
+      k: "每个索引头选中的块数",
+    }
+    return (active().outputs.out.match(/\b[HKNWBk]\b/g) ?? [])
+      .map((key) => key + " 为" + definitions[key])
+      .join("，")
+  }
   const edges = ops.flatMap((op) => Object.values(op.inputs).map((ref) => [ref.node, op.id]))
   const adjacent = (id: string) =>
     id !== active().id && edges.some((edge) => edge.includes(active().id) && edge.includes(id))
-  const [zoom, setZoom] = createSignal(1)
-  let dialog!: HTMLDialogElement, canvas!: HTMLDivElement
-  function fit() {
-    setZoom(Math.min(1, (canvas.clientWidth - 16) / layout.width))
+  let dialog!: HTMLDialogElement, controls: CanvasControls | undefined
+  const compact = ops.length <= 5
+  const groups = [...new Set(ops.flatMap((op) => (op.repeat ? [op.repeat] : [])))]
+  const close = () => c.update({ op: "" })
+  function reveal(id: string) {
+    const { x, y, width, height } = box(ops.findIndex((n) => n.id === id))
+    controls?.reveal(x, y, width, height)
+  }
+  function select(id: string) {
+    dialog.querySelector(".ports")?.scrollTo(0, 0)
+    c.update({ op: id })
+    reveal(id)
   }
   createEffect(
     () => true,
     () => {
       dialog.showModal()
-      if (canvas.clientWidth < 510) setZoom(0.88)
-      else fit()
-      const frame = requestAnimationFrame(() => {
-        canvas
-          .querySelector<HTMLElement>("[aria-pressed=true]")
-          ?.scrollIntoView({ block: "nearest", inline: "center" })
-      })
-      return () => {
-        cancelAnimationFrame(frame)
-        dialog.close()
-      }
+      dialog.querySelector<SVGGElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
+      return () => dialog.close()
     },
   )
-  const close = () => c.update({ op: "" })
-  function resize(by: number) {
-    setZoom((z) => Math.max(0.35, Math.min(1.75, z + by)))
-    requestAnimationFrame(() =>
-      canvas
-        .querySelector<HTMLElement>("[aria-pressed=true]")
-        ?.scrollIntoView({ block: "nearest", inline: "center" }),
-    )
-  }
-  function select(id: string, move = false) {
-    c.update({ op: id })
-    if (move)
-      canvas
-        .querySelector<HTMLElement>('[data-op="' + id + '"]')
-        ?.scrollIntoView({ block: "nearest", inline: "center" })
-  }
   return (
     <dialog
-      class={`operatorDialog ${step.part}`}
+      class={cn(
+        dialogStyle,
+        "operatorDialog h-[min(93dvh,980px)] w-[min(96vw,1300px)] max-md:h-[94dvh] max-md:w-[97vw]",
+        step.part,
+        compact && "compactGraph h-[min(90dvh,558px)] w-[min(94vw,988px)] max-md:h-[min(89dvh,646px)]",
+        readout && !multi && "soloRead h-[min(90dvh,435px)]",
+        !readout && layout.height < 270 && "shortGraph h-[min(89dvh,450px)]",
+      )}
       ref={dialog}
       aria-label="算子图"
       onCancel={(e) => {
@@ -83,119 +114,145 @@ export function Operators(p: View) {
         close()
       }}
     >
-      <div class="graphBar">
+      <div class={cn(dialogHeader, "graphBar text-sm [&>span]:text-xs [&>span]:text-soft")}>
         <b>
-          {label(l)} · {step.name}
+          {label(l)} / {step.name}
         </b>
-        <button onClick={() => resize(-0.15)} aria-label="缩小">
-          −
-        </button>
-        <button onClick={fit}>适应宽度</button>
-        <button onClick={() => resize(0.15)} aria-label="放大">
-          +
-        </button>
-        <button aria-label="关闭算子图" onClick={close}>
+        <span>{ops.length} 个节点</span>
+        <button class={cn(iconButton, "ml-auto")} aria-label="关闭算子图" onClick={close}>
           <Icon name="close" />
         </button>
       </div>
-      <div class="graphBody">
-        <div class="canvas" ref={canvas}>
-          <div
-            style={{
-              width: layout.width * zoom() + "px",
-              height: layout.height * zoom() + "px",
-              margin: "auto",
-            }}
+      <div class="graphBody grid h-[calc(100%-54px)] grid-cols-[minmax(0,1fr)_318px] grid-rows-[minmax(0,1fr)] max-md:grid-cols-1 max-md:grid-rows-[minmax(0,1fr)_min(37dvh,290px)]">
+        <div class="graphSurface relative flex min-h-0 min-w-0 flex-col bg-[#fcfdff]">
+          <DiagramCanvas
+            label="算子依赖图"
+            width={readout ? 584 : layout.width}
+            height={readout ? (multi ? 382 : 210) : layout.height}
+            controls={(v) => (controls = v)}
+            padding={16}
+            maxFit={1.5}
           >
-            <div
-              class="graph"
-              style={{
-                width: layout.width + "px",
-                height: layout.height + "px",
-                transform: `scale(${zoom()})`,
-              }}
-            >
-              <svg width={layout.width} height={layout.height}>
-                <defs>
-                  <marker
-                    id="tip"
-                    viewBox="0 0 10 10"
-                    refX="9"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto"
-                  >
-                    <path fill="#627792" d="M0 0L10 5L0 10Z" />
-                  </marker>
-                </defs>
-                {layout.lines.map((line, i) => (
+            <defs>
+              {["neutral", "linked"].map((t) => (
+                <marker
+                  id={t}
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10Z" fill={t === "linked" ? "var(--accent)" : "#94a7bd"} />
+                </marker>
+              ))}
+            </defs>
+            {groups.map((group) => (
+              <GroupBoundary ops={ops} layout={layout} group={group} />
+            ))}
+            {!readout &&
+              layout.lines.map((line, i) => {
+                const related = () => edges[i].includes(active().id)
+                return (
                   <path
-                    class={edges[i].includes(active().id) ? "edge related" : "edge"}
+                    class={related() ? "edge related" : "edge"}
                     d={line}
-                    marker-end="url(#tip)"
-                    fill="none"
-                    stroke="#8193ac"
-                    stroke-width="1.5"
+                    marker-end={related() ? "url(#linked)" : "url(#neutral)"}
                   />
-                ))}
-              </svg>
-              {ops.map((op, i) => (
-                <button
+                )
+              })}
+            {ops.map((op, i) => {
+              const { x, y, width, height } = box(i)
+              return (
+                <g
+                  transform={`translate(${x} ${y})`}
+                  tabindex="0"
+                  role="button"
                   data-op={op.id}
-                  class={
-                    (adjacent(op.id) ? "related " : "") + (status()?.members.includes(op.id) ? "mapped" : "")
-                  }
+                  aria-label={op.name}
                   aria-pressed={pressed(active().id === op.id)}
+                  class={`opDrawing ${readout ? "opBand" : "flowNode"} ${adjacent(op.id) ? "related" : ""} ${status()?.members.includes(op.id) ? "mapped" : ""}`}
+                  onFocus={() => reveal(op.id)}
                   onClick={() => select(op.id)}
-                  style={{
-                    left: layout.nodes[i][0] + "px",
-                    top: layout.nodes[i][1] + "px",
-                    height: size.height + "px",
-                    width: size.width + "px",
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      select(op.id)
+                    }
                   }}
                 >
-                  <b>{op.name}</b>
-                  <span>{op.outputs.out}</span>
-                </button>
-              ))}
+                  <title>{op.name}</title>
+                  <rect width={width} height={height} class="opHotspot" />
+                  {readout && <path class="selectionLine" d={`M2 3V${height - 3}`} />}
+                  {readout ? (
+                    <ReadoutRow
+                      id={op.id}
+                      name={op.name}
+                      shape={op.outputs.out}
+                      multi={multi}
+                      unitOffset={!!m.swigluOai}
+                      local={!!op.inputs.h}
+                    />
+                  ) : (
+                    <OperationFigure {...p} op={op} />
+                  )}
+                </g>
+              )
+            })}
+          </DiagramCanvas>
+        </div>
+        <section
+          class="ports min-w-0 [scrollbar-width:thin] overflow-auto overscroll-contain border-l border-line p-5 max-md:border-t max-md:border-l-0 max-md:p-3"
+          aria-live="polite"
+        >
+          <div class="opFocus [&_small]:text-xs [&_small]:text-accent max-md:[&>div]:flex max-md:[&>div]:items-center max-md:[&>div]:gap-2">
+            <div>
+              <small>{categories[active().kind]}</small>
+              <h2 class="text-[19px] font-bold max-md:text-base">{active().name}</h2>
             </div>
           </div>
-        </div>
-        <section class="ports" aria-live="polite">
-          <small>{scope(m, l, step)}</small>
-          <h2>{active().name}</h2>
-          <span>输出 · {active().outputs.out}</span>
+          <div class="opShape flex justify-between border-b border-line py-3 text-[13px]">
+            {active().repeat ? "单专家输出维度" : "输出维度"} <Value text={active().outputs.out} />
+          </div>
+          {active().repeat?.output === active().id && (
+            <div class="flex justify-between border-b border-line py-3 text-[13px]">
+              专家组输出维度
+              <Value text={logicalShape(active())} />
+            </div>
+          )}
+          <div class="opEquation overflow-auto border-b border-line [&>.formula]:my-3 [&>.formula]:block [&>.formula]:text-center">
+            <h4 class="mt-4 text-[13px] font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
+            <Formula
+              tex={
+                formula() ??
+                (step.id === "memory" && !l.ple && !c.route.mask ? "g_j=0 \\implies x'_j=x_j" : step.formula)
+              }
+            />
+          </div>
           {active().sourceLayer !== undefined && (
             <button
+              class={cn(button, "jumpSource mt-3 text-primary")}
               onClick={() => c.jump(m.layers[active().sourceLayer!], step.id === "taps" ? "read" : "attn")}
             >
-              追到 L{active().sourceLayer} ↗
+              查看来源 L{active().sourceLayer} <Icon name="link" />
             </button>
           )}
           {status() && (
-            <div class="implementation">
+            <div class="implementation mt-3 rounded-lg bg-blue-50 p-3 text-xs text-body">
               <b>{status()!.label}</b>
-              <p>{status()!.text}</p>
-              <small>虚线为本子图中相关逻辑步骤，非内核执行记录。</small>
+              <p class={cn(paragraph, "mt-3 text-xs")}>{status()!.text}</p>
+              <small>虚线标出融合涉及的逻辑算子。</small>
             </div>
           )}
-          <h4>输入端口</h4>
-          <For each={Object.entries(active().inputs)} fallback={<p>子图入口</p>}>
-            {(pair) => (
-              <button onClick={() => select(pair[1].node, true)}>
-                {pair[0]} ← {pair[1].node} · {pair[1].shape}
-              </button>
-            )}
-          </For>
-          <h4>下游算子</h4>
-          <For
-            each={ops.filter((o) => Object.values(o.inputs).some((ref) => ref.node === active().id))}
-            fallback={<p>子图出口</p>}
-          >
-            {(op) => <button onClick={() => select(op.id, true)}>{op.name} →</button>}
-          </For>
-          <p>逻辑子图 · N 为历史位置数，H 为头数，K 为可见键数。独立专家只画一份。</p>
+          <Connections ops={ops} active={active()} select={select} />
+          {symbols() && <p class={cn(paragraph, "mt-3 text-xs")}>{symbols()}。</p>}
+          {(active().repeat || active().id === "aggregate") && (
+            <p class={cn(paragraph, "mt-3 text-xs")}>
+              每个 Token 选中 {l.top}{" "}
+              个路由专家，框内展示单个专家的计算。整组维度表示逻辑形状，执行时可融合计算。
+            </p>
+          )}
         </section>
       </div>
     </dialog>

@@ -1,16 +1,27 @@
+import { classify, logicalShape, type OperatorKind, type RepeatGroup } from "./mechanisms/operators.ts"
+import { flashAttention, flashMath } from "./mechanisms/flash.ts"
 import { dimension, label, type Model, type Layer, type Phase } from "./model.ts"
 import { isFFN, isRead, type Step } from "./steps.ts"
 
 export type Port = { node: string; port: string; shape: string }
 export type Op = {
+  kind: OperatorKind
+  repeat?: RepeatGroup
   id: string
   name: string
   inputs: Record<string, Port>
   outputs: Record<string, string>
   sourceLayer?: number
+  formula?: string
 }
-export type Layout = { width: number; height: number; nodes: [number, number][]; lines: string[] }
-export const size = { width: 166, height: 54 }
+export type Layout = {
+  paper?: boolean
+  width: number
+  height: number
+  nodes: [number, number][]
+  lines: string[]
+}
+export const size = { width: 160, height: 102 }
 
 export function validateGraph(ops: Op[]) {
   const seen = new Map<string, Op>()
@@ -22,11 +33,31 @@ export function validateGraph(ops: Op[]) {
     )
       throw Error("Invalid output " + op.id)
     for (const [name, ref] of Object.entries(op.inputs)) {
-      if (!ref.shape || seen.get(ref.node)?.outputs[ref.port] !== ref.shape)
+      const from = seen.get(ref.node)
+      const expected = from && ref.port === "out" ? logicalShape(from) : from?.outputs[ref.port]
+      if (!ref.shape || expected !== ref.shape)
         throw Error("Invalid upstream port or shape " + op.id + "." + name)
     }
     seen.set(op.id, op)
   }
+  const groups = new Set(ops.flatMap((op) => (op.repeat ? [op.repeat] : [])))
+  for (const group of groups) {
+    const members = ops.filter((op) => op.repeat === group)
+    if (
+      !Number.isInteger(group.count) ||
+      group.count < 1 ||
+      members.length !== group.members.length ||
+      !group.members.includes(group.output) ||
+      group.members.some((id) => seen.get(id)?.repeat !== group) ||
+      new Set(group.members).size !== members.length
+    )
+      throw Error("Invalid repeat group " + group.label)
+  }
+}
+
+function ffnSource(l: Layer, step: Step) {
+  if (isFFN(step)) return "Attention pre-mix"
+  return l.index ? (l.draft ? "DS" : "L") + (l.index - 1) + " FFN" : "Initial pre-mix"
 }
 
 export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
@@ -37,20 +68,29 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
     shape: string,
     inputs: Op["inputs"] = {},
     sourceLayer?: number,
+    formula?: string,
   ): Port {
-    ops.push({ id, name, inputs, outputs: { out: shape }, sourceLayer })
+    ops.push({
+      id,
+      kind: classify(step.part, id, inputs, sourceLayer),
+      name,
+      inputs,
+      outputs: { out: shape },
+      sourceLayer,
+      formula,
+    })
     return { node: id, port: "out", shape }
   }
-  const x = () => add("x", "输入", dimension(m))
+  const x = () => add("x", "Input", dimension(m))
   const d = String(m.dim),
-    raw = () => add("norm", "RMSNorm 输出", d)
+    raw = () => add("norm", m.gated ? "Gated mean" : "Normalized input", d)
   const s = m.spark
   switch (step.part) {
     case "draft": {
       if (step.id === "taps") {
         const inputs = s!.targets.map((i) =>
-          add("mean" + i, "L" + i + " · 流均值", d, {
-            x: add("tap" + i, "L" + i + " · 输入", dimension(m), {}, i),
+          add("mean" + i, "L" + i + " stream mean", d, {
+            x: add("tap" + i, "L" + i + " input", dimension(m), {}, i),
           }),
         )
         const cat = add(
@@ -61,55 +101,141 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         )
         add("main", "Main RMSNorm", d, { x: add("proj", "Main projection", d, { x: cat }) })
       } else {
-        const h = add("collapse", "最终读出", d, { x: x() })
+        const h = add("collapse", "Readout", d, { x: x() })
         const logits = add("logits", "LM head", "vocab", { h: add("norm", "RMSNorm", d, { h }) })
-        const e = add("markov", "Markov embed", String(s!.rank), { id: add("prev", "上一 Token", "1") })
+        const e = add("markov", "Markov embed", String(s!.rank), { id: add("prev", "Previous token", "1") })
         const bias = add("bias", "Markov head", "vocab", { e })
         add("sample", "Sample", "1", { logits: add("sum", "Logits + bias", "vocab", { logits, bias }) })
-        add("confidence", "Confidence", "1", {
-          x: add("concat", "Concat", String(m.dim + s!.rank), { h, e }),
-        })
+        const logit = add(
+          "confidence",
+          "Confidence logit",
+          "1",
+          {
+            x: add("concat", "Concat", String(m.dim + s!.rank), { h, e }),
+          },
+          undefined,
+          flashMath.confidence,
+        )
+        add("accept", "Sigmoid", "1", { logit }, undefined, flashMath.accept)
       }
       break
     }
     case "engram": {
+      if (l.ple && m.gated) {
+        const g = m.gated,
+          h = x()
+        const ids = add("hash", "N-gram hash", String((g.max - 1) * g.heads))
+        const e = add("table", "Embedding", String(g.pleWidth), { ids })
+        const gate = add(
+          "gate",
+          "PLE gate",
+          String(m.streams),
+          {
+            h,
+            key: add("ple-key", "Key projection", dimension(m), { e }),
+          },
+          undefined,
+          "g_i=\\sigma(\\operatorname{sgn}(s_i)\\sqrt{\\max(|s_i|,10^{-6})})",
+        )
+        const v = add("gated-value", "Gated value", dimension(m), {
+          gate,
+          value: add("ple-value", "Value projection", d, { e }),
+        })
+        const conv = add("ple-conv", "Conv1d + SiLU", dimension(m), {
+          x: add("ple-norm", "RMSNorm", dimension(m), { x: v }),
+        })
+        add("update", "Residual add", dimension(m), { h, v, conv }, undefined, step.formula)
+        break
+      }
       const h = x(),
         mem = m.memory!,
         n = mem.heads * (mem.max - 1)
       const ids = add("hash", "N-gram hash", String(n))
-      const lookup = add("table", "Embedding", n + " × " + mem.width, { ids })
+      const lookup = add("table", "Embedding", n + " \\times " + mem.width, { ids })
       const flat = add("flat", "Flatten", String(n * mem.width), { lookup })
       const kv = add("kv", "Wkv", String(5 * m.dim), { flat })
       const key = add("key", "Split K", dimension(m), { kv })
       const v = add("value", "Shared V", d, { kv })
-      const score = add("dot", "归一化点积", "4", { h, key })
-      const gate = add("gate", "σ · mask", "4", {
+      const channel = add(
+        "channel",
+        "Channel weights",
+        dimension(m),
+        {},
+        undefined,
+        "w_j=w_{q,j}\\odot w_{k,j}",
+      )
+      const score = add("dot", "Weighted dot", "4", { h, key, channel }, undefined, flashMath.dot)
+      const gate = add("gate", "Sigmoid + mask", "4", {
         x: add("sqrt", "Signed sqrt", "4", { score }),
         mask: add("mask", "Token mask", "1"),
       })
-      add("update", "残差注入", dimension(m), { h, gate, v })
+      add("update", "Residual add", dimension(m), { h, gate, v })
       break
     }
     case "mhc": {
       const h = x(),
         part = isFFN(step) ? "FFN" : l.attention
+      if (m.gated) {
+        const normalized = add(
+          "branch-norm",
+          "Branch RMSNorm",
+          dimension(m),
+          { x: h },
+          undefined,
+          "\\hat x_i=(1+\\gamma_i)\\odot x_i/\\mathrm{rms}(x_i)",
+        )
+        if (isRead(step)) {
+          const low = add(
+            "hc-down",
+            "Down + SiLU",
+            String(m.gated.rank),
+            { normalized },
+            undefined,
+            "u=\\operatorname{SiLU}(W_d\\hat x/4)",
+          )
+          const gate = add("hc-up", "Up + Sigmoid", dimension(m), { low }, undefined, "g=\\sigma(W_u u)")
+          add("reduce", "Gated mean", d, { gate, normalized }, undefined, step.formula)
+        } else {
+          const weight = add(
+            "weight",
+            "Inject gate",
+            String(m.streams),
+            { normalized },
+            undefined,
+            "q=2\\sigma(W\\hat x/4)",
+          )
+          const update = add("post", "Scale", dimension(m), { weight, z: add("block", part + " output", d) })
+          add("sum", "Add", dimension(m), { h, update }, undefined, step.formula)
+        }
+        break
+      }
       if (isRead(step)) {
         let r = h
         if (m.streams > 1) {
-          const pre = m.id === "dsv41" ? add("pre", step.sub, "4") : add("pre", "本层 pre", "4", { h })
+          const pre = !!m.flash ? add("pre", ffnSource(l, step), "4") : add("pre", "Pre-mix", "4", { h })
           r = add("reduce", "Weighted sum", d, { h, pre })
         }
-        add("norm", "RMSNorm", d, { x: r })
+        add("norm", "RMSNorm", d, { x: r }, undefined, m.swigluOai ? step.formula : undefined)
       } else {
-        const z = add("block", part + " 输出", d)
+        const z = add("block", part + " output", d)
         let a = h,
           b = z
         if (m.streams > 1) {
           const coeff = add("coeff", "Mix projection", "24", { h })
-          const comb = add("comb", "Sinkhorn", "4 × 4", { coeff })
-          a = add("mix", "残差混合", dimension(m), { h, comb })
-          b = add("post", "Post × z", dimension(m), { z, weights: add("weight", "Post", "4", { coeff }) })
-          if (m.id === "dsv41") add("next", "下一子层 pre", "4", { coeff })
+          const comb = add("comb", "Sinkhorn", "4 \\times 4", { coeff })
+          a = add("mix", "Residual mix", dimension(m), { h, comb })
+          b = add("post", "Post scaling", dimension(m), {
+            z,
+            weights: add(
+              "weight",
+              m.flash ? "Scaled sigmoid" : "Post",
+              "4",
+              { coeff },
+              undefined,
+              m.flash ? flashMath.weight : undefined,
+            ),
+          })
+          if (!!m.flash) add("next", "Next pre-mix", "4", { coeff }, undefined, flashMath.next)
         }
         add("sum", "Add", dimension(m), { residual: a, update: b })
       }
@@ -118,37 +244,120 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
     case "moe": {
       const h = raw(),
         k = String(l.intermediate)
-      let route: Record<string, Port> = {}
+      let weights: Port | undefined,
+        hidden = h
       if (l.experts) {
-        const scores = add("router", "Router", String(l.experts), { h })
+        const scores = add(
+          "router",
+          m.flash ? "Sqrt-Softplus" : m.router === "sigmoid" ? "Sigmoid router" : "Router",
+          String(l.experts),
+          { h },
+          undefined,
+          m.flash
+            ? flashMath.route
+            : m.router === "sigmoid"
+              ? "s=\\sigma(W_r h)"
+              : m.router === "softmax"
+                ? "s=W_r h"
+                : undefined,
+        )
         const indices = l.hash
-          ? add("table", "Token → Expert", String(l.top), { token: add("token", "Token ID", "1") })
-          : add("top", "Select Top-K", String(l.top), { scores })
-        route = { indices, weights: add("weights", "Normalize & scale", String(l.top), { scores, indices }) }
+          ? add("table", "Token lookup", String(l.top), { token: add("token", "Token ID", "1") })
+          : add(
+              "top",
+              m.flash || m.router === "sigmoid" ? "Biased Top-K" : "Select Top-K",
+              String(l.top),
+              { scores },
+              undefined,
+              m.flash || m.router === "sigmoid" ? flashMath.select : undefined,
+            )
+        weights = add(
+          "weights",
+          "Normalize & scale",
+          String(l.top),
+          { scores, indices },
+          undefined,
+          m.flash || m.router === "sigmoid"
+            ? String.raw`w_i=${m.scale}s_i/\sum_{j\in\mathcal I}s_j`
+            : m.router === "softmax"
+              ? String.raw`w_i=\frac{e^{s_i}}{\sum_{j\in\mathcal I}e^{s_j}}`
+              : undefined,
+        )
+        hidden = add(
+          "dispatch",
+          "Dispatch",
+          d,
+          { h, indices },
+          undefined,
+          String.raw`h_i=h,\quad i\in\mathcal I`,
+        )
       }
-      const gate = add("gate", "Gate projection", k, { h })
-      const a = add("activation", "SiLU", k, { gate })
-      const up = add("up", "Up projection", k, { h })
-      const down = add("down", "Down projection", d, { x: add("mul", "Multiply", k, { a, up }) })
-      if (l.experts) {
-        const routed = add("aggregate", "专家加权 × " + l.top, d, { ...route, expert: down })
+      const gate = add("gate", "Gate projection", k, { h: hidden })
+      const a = add(
+        "activation",
+        m.swigluOai ? "SwiGLU-OAI gate" : m.flash ? "Clamped SiLU" : "SiLU",
+        k,
+        { gate },
+        undefined,
+        m.swigluOai
+          ? `a=g'\\sigma(${m.swigluOai.alpha}g'),\\ g'=\\min(g,${m.swigluOai.limit})`
+          : m.flash
+            ? String.raw`a=\operatorname{SiLU}(\min(g,${m.flash.limit}))`
+            : undefined,
+      )
+      const up = add(
+        "up",
+        m.swigluOai ? "Shifted up" : m.flash ? "Clamped up" : "Up projection",
+        k,
+        { h: hidden },
+        undefined,
+        m.swigluOai
+          ? `u=1+\\operatorname{clip}(W_u h,-${m.swigluOai.limit},${m.swigluOai.limit})`
+          : m.flash
+            ? String.raw`u=\operatorname{clip}(W_u h,-${m.flash.limit},${m.flash.limit})`
+            : undefined,
+      )
+      const down = add("down", "Down projection", d, {
+        x: add(
+          "mul",
+          "Multiply",
+          k,
+          { a, up },
+          undefined,
+          m.flash || m.swigluOai ? "y=a\\odot u" : undefined,
+        ),
+      })
+      if (weights) {
+        const group: RepeatGroup = {
+          label: "Routed expert",
+          count: l.top,
+          members: ["gate", "activation", "up", "mul", "down"],
+          output: "down",
+        }
+        for (const op of ops) if (group.members.includes(op.id)) op.repeat = group
+        const expert = { ...down, shape: logicalShape(ops.find((op) => op.id === group.output)!) }
+        const routed = add(
+          "aggregate",
+          "Weighted sum",
+          d,
+          { weights, expert },
+          undefined,
+          String.raw`y=\sum_{i\in\mathcal I}w_i E_i(h)`,
+        )
         if (l.shared)
           add("sum", "Add", d, {
             routed,
-            shared: add("shared", m.linear ? "门控共享专家" : "共享专家", d, { h }),
+            shared: add("shared", m.linear ? "Gated shared expert" : "Shared expert", d, { h }),
           })
       }
       break
     }
     case "csa": {
-      const a = l.attention
-      const main = l.draft ? add("main", "主干投影", d) : null
-      if (main && phase === "prefill") {
-        add("cache", "写入窗口 KV", m.window + " × " + m.width, {
-          kv: add("kv", "KV + RoPE", String(m.width), { main }),
-        })
+      if (m.flash) {
+        flashAttention(m, l, phase, add)
         break
       }
+      const a = l.attention
       const h = raw()
       if (a === "GDN") {
         const g = m.linear!
@@ -157,8 +366,8 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         const conv = add("conv", "Causal Conv1d", qkv.shape, { qkv })
         const delta = add("delta", "Gated Delta", v, {
           conv,
-          state: add("state", "上一步状态", `${g.values} × ${g.kWidth} × ${g.vWidth}`),
-          gates: add("gates", "Decay / β", String(g.values * 2), { h }),
+          state: add("state", "Previous state", `${g.values} \\times ${g.kWidth} \\times ${g.vWidth}`),
+          gates: add("gates", "Decay + beta", String(g.values * 2), { h }),
         })
         add("out", "Output projection", d, {
           x: add("gate", "Norm + Gate", v, { delta, z: add("z", "Z projection", v, { h }) }),
@@ -166,53 +375,88 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         break
       }
       const qr = m.qRank ? add("latent", "Q latent", String(m.qRank), { h }) : h
-      const q = add("q", "Q + RoPE", m.heads + " × " + m.width, { qr })
-      const kv = add(
-        "kv",
-        a === "DSA" ? "KV latent" : m.window ? "Window KV" : "Grouped K / V",
-        a === "DSA" ? String(m.kvRank + m.rope) : m.kvHeads + " × " + m.width,
-        { h, ...(main ? { main } : {}) },
-      )
-      const read: Record<string, Port> = { q, kv }
-      let latent: Port | undefined
-      if (l.ratio) {
-        if (l.kv === l.index) {
-          latent = add(
-            "compress",
-            l.ratio === 1 ? "KV projection" : "Compress × " + l.ratio,
-            String(m.width),
+      const grouped = a === "GQA" || a === "MSA" || a === "QSA"
+      const qShape = m.heads + " \\times " + m.width,
+        kvShape = m.kvHeads + " \\times " + m.width
+      const project = (name: "Q" | "K", shape: string) => {
+        const projection = add(
+          name + "proj",
+          name + (m.qkvBias ? " projection + bias" : " projection"),
+          shape,
+          { h },
+        )
+        if (m.qkNorm === "none") return projection
+        return add(
+          name + "norm",
+          name + " RMSNorm",
+          shape,
+          { projection },
+          undefined,
+          m.swigluOai || m.gated
+            ? `(1+\\gamma)\\odot ${name}/\\mathrm{rms}(${name})`
+            : m.qkNorm === "layer"
+              ? `\\operatorname{RMSNorm}(\\operatorname{vec}(${name}))`
+              : undefined,
+        )
+      }
+      const q = grouped
+        ? add("q", "Q RoPE", qShape, { q: project("Q", qShape) })
+        : add("q", "Q + RoPE", qShape, { qr })
+      const kv = grouped
+        ? add("kv", "K RoPE", kvShape, { k: project("K", kvShape) })
+        : add(
+            "kv",
+            m.kvRank ? "KV latent" : m.window ? "Window KV" : "Grouped KV",
+            m.kvRank ? String(m.kvRank + m.rope) : m.kvHeads + " \\times " + m.width,
             { h },
           )
-          read.cache = add("cache", "RoPE · KV cache", "N × " + m.width, { latent })
-        } else read.cache = add("cache", "KV · L" + l.kv, "N × " + m.width, {}, l.kv!)
+      const v = grouped ? add("v", m.qkvBias ? "V projection + bias" : "V projection", kvShape, { h }) : kv
+      const read: Record<string, Port> = grouped ? { q, k: kv } : { q, kv }
+      if (l.ratio) {
+        const latent = add("compress", "Compress " + l.ratio, String(m.width), { h })
+        read.cache = add("cache", "Rotated KV cache", "N \\times " + m.width, { latent })
       }
-      if (l.selection !== null || a === "DSA") {
-        if (l.selection === l.index || a === "DSA") {
-          const inputs: Record<string, Port> = { qr }
-          if (l.candidates !== null) {
-            inputs.candidates = add(
-              "candidates",
-              "候选块 · L" + l.candidates,
-              "≤ " + m.candidate!.blocks,
-              {},
-              l.candidates,
-            )
-            inputs.key = add("index-key", "索引键 · L" + l.kv, "N × " + m.indexWidth, {}, l.kv!)
-          } else
-            inputs.key = add("index-key", "索引键", "N × " + m.indexWidth, {
-              x: a === "CSA" ? h : (latent ?? h),
-            })
-          const score = add("index-score", "Indexer score", "N", { ...inputs })
-          read.indices = add("topk", "Top-K", "≤ " + m.budget, { score })
-          if (m.candidate?.source === l.index && !l.draft)
-            add("blocks", "发布候选块", "≤ " + m.candidate.blocks, { score })
-        } else read.indices = add("topk", "Top-K · L" + l.selection, "≤ " + m.budget, {}, l.selection!)
+      if (a === "MSA" || a === "QSA") {
+        const size = m.blockSize!,
+          qsa = a === "QSA",
+          blocks = qsa ? m.budget / size : m.budget
+        const query = add("index-q", "Indexer Q", `${m.indexHeads} \\times ${m.indexWidth}`, { h })
+        const key = add(
+          "index-key",
+          qsa ? "Compressed keys" : "Index keys",
+          `N \\times ${qsa ? m.gated!.indexKV : m.indexHeads} \\times ${m.indexWidth}`,
+          { h },
+        )
+        const score = add(
+          "index-score",
+          qsa ? "Block score" : "Block max",
+          qsa ? "B" : `${m.indexHeads} \\times B`,
+          { query, key },
+          undefined,
+          qsa ? undefined : step.formula,
+        )
+        const selected = add(
+          "topk",
+          "Top blocks",
+          qsa ? `\\leq ${blocks}` : `${m.indexHeads} \\times k`,
+          { score },
+          undefined,
+          String.raw`\mathcal I=\operatorname{TopK}(s,k),\quad k\leq ${blocks}`,
+        )
+        read.indices = add("visible", qsa ? "Expand + tail" : "Local + causal", "K", { selected })
       }
-      const score = add("attn-score", "Attention score", "H × K", read)
-      const prob = add("softmax", "Softmax", "H × K", { score })
-      const weighted = add("reduce", "Weighted values", m.heads + " × " + (m.vHead || m.width), {
+      if (a === "DSA" && l.selection !== null && l.selection !== l.index) {
+        read.indices = add("topk", "Top-K from L" + l.selection, "\\leq " + m.budget, {}, l.selection)
+      } else if (a === "CSA" || a === "DSA") {
+        const key = add("index-key", "Index keys", "N \\times " + m.indexWidth, { x: h })
+        const score = add("index-score", "Indexer score", "N", { qr, key })
+        read.indices = add("topk", "Top-K", "\\leq " + m.budget, { score })
+      }
+      const score = add("attn-score", "Attention score", "H \\times K", read)
+      const prob = add("softmax", "Softmax", "H \\times K", { score })
+      const weighted = add("reduce", "Weighted values", m.heads + " \\times " + (m.vHead || m.width), {
         prob,
-        kv,
+        ...(grouped ? { v } : { kv }),
         ...(read.cache ? { cache: read.cache } : {}),
       })
       const out = m.linear

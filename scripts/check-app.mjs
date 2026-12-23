@@ -5,10 +5,16 @@ const engine = process.env.ENGINE || "chromium"
 const browser = await { chromium, firefox, webkit }[engine].launch({
   channel: process.env.CHROME_CHANNEL || undefined,
 })
+let server
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, hasTouch: true })
   const problems = []
-  const base = process.env.APP_URL || new URL("../dist/LLMInside.html", import.meta.url).href
+  let base = process.env.APP_URL
+  if (!base) {
+    const { preview } = await import("vite")
+    server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } })
+    base = server.resolvedUrls.local[0]
+  }
   page.on("pageerror", (e) => problems.push(e.message))
   page.on("request", (req) => {
     const url = new URL(req.url())
@@ -18,11 +24,12 @@ try {
   const el = (s) => page.locator(s)
   const click = (s) => el(s).first().click()
   const read = () => el(".reading").innerText()
-  const step = (id) => click(`[data-step="${id}"]`)
+  const step = (id) => click(`[data-step="${id}"] .hotspot`)
   const layer = (i) => click(`[aria-label="L${i}"]`)
   const model = async (id) => {
-    await el(".modelName").selectOption(id)
-    await page.waitForURL((url) => url.hash.startsWith("#/" + id + "/"))
+    await click(".modelName")
+    await click(`[data-choice="${id}"]`)
+    await page.waitForURL((url) => url.hash.split("?")[0] === "#/" + id)
   }
   const verify = async (selector, pattern) => {
     await el(selector).filter({ hasText: pattern }).first().waitFor({ state: "attached" })
@@ -39,11 +46,148 @@ try {
         .filter((el) => el.scrollWidth > el.clientWidth + 2)
         .map((el) => el.className || "body"),
     )
-    assert.deepEqual(overflow, [], "overflow at " + w)
+    assert.deepEqual(overflow, [], "overflow at " + w + " " + page.url())
+    if (await el(".detail").count()) {
+      assert.equal(await el(".board").isVisible(), w >= 701)
+      assert.equal(
+        await el(".inspector").evaluate((node) => node.scrollHeight <= node.clientHeight + 2),
+        true,
+        "details clipped at " + w + " " + page.url(),
+      )
+    }
   }
-  await page.clock.install()
+
   await page.goto(base)
-  await verify(".reading", "Engram")
+  await el(".paper").first().waitFor()
+  assert.equal(await el(".controls button").count(), 1)
+  await el(".modelName").press("Enter")
+  await el(".choicePopup [role=listbox]").waitFor()
+  assert.equal(await el(".choiceItem").count(), 34)
+  const search = el('input[role="combobox"]')
+  await search.fill("QSA")
+  assert.equal(await el(".choiceItem").count(), 2)
+  await search.fill("5.2")
+  assert.equal(await el(".choiceItem").first().getAttribute("data-choice"), "glm52")
+  await search.fill("")
+  await page.keyboard.press("ArrowDown")
+  await page.keyboard.press("Escape")
+  await el(".choicePopup").waitFor({ state: "detached" })
+  await click(".modelName")
+  await el(".modelPopup").getByRole("button", { name: "GLM", exact: true }).click()
+  assert.equal(await el(".choiceItem").count(), 9)
+  await search.fill("IndexShare")
+  assert.equal(await el(".choiceItem").count(), 2)
+  await search.fill("4.7-Flash")
+  await search.press("Enter")
+  await verify(".modelName", "GLM-4.7-Flash")
+  await model("dsv41")
+  await verify(".modelName", "DeepSeek-V4.1-Flash")
+  assert.equal(await el(".paper [aria-label^=L]").count(), 40)
+  assert.doesNotMatch(await el(".paper").textContent(), /Causal Encoder/)
+  await verify(".paper", "候选池")
+  await page.evaluate(() =>
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),
+  )
+  const checkFeedback = async (selector) => {
+    const a = await el(".toast").boundingBox(),
+      b = await el(selector).boundingBox()
+    assert.ok(
+      a &&
+        b &&
+        (a.y + a.height <= b.y || a.x + a.width <= b.x || b.x + b.width <= a.x || b.y + b.height <= a.y),
+    )
+  }
+  await click('[aria-label="复制链接"]')
+  await verify(".toast", "链接已复制")
+  await checkFeedback(".pickLayer")
+  const zoomValue = () => el(".zoomBar span").innerText()
+  const before = await zoomValue()
+  await click(".zoomBar button:nth-of-type(2)")
+  assert.notEqual(await zoomValue(), before)
+  await click(".zoomBar button:last-of-type")
+  assert.equal(await zoomValue(), before)
+  for (const [button, count, limit] of [
+    [1, 16, "8%"],
+    [2, 23, "500%"],
+  ]) {
+    const target = el(`.zoomBar button:nth-of-type(${button})`)
+    await target.evaluate((b, n) => {
+      for (let i = 0; i < n; i++) b.click()
+    }, count)
+    await verify(".zoomBar", limit)
+    assert.equal(await target.isDisabled(), true)
+  }
+  await click(".zoomBar button:last-of-type")
+  await click(".pickLayer")
+  assert.equal(await el(".pickList [aria-pressed=true]").count(), 0)
+  const beforeSearch = await el(".pickerDialog").boundingBox()
+  await el(".pickerDialog input").fill("not-a-layer")
+  await verify(".pickerDialog", "未找到对应层")
+  const emptySearch = await el(".pickerDialog").boundingBox()
+  assert.ok(emptySearch.height < beforeSearch.height)
+  assert.ok(Math.abs(emptySearch.y - beforeSearch.y) < 2)
+  await page.keyboard.press("Escape")
+  await el(".pickerDialog").waitFor({ state: "hidden" })
+  await click(".pickLayer")
+  assert.equal(await el(".pickerDialog input").inputValue(), "")
+  await el(".filterList").getByText("KV 源", { exact: true }).click()
+  await el(".pickerDialog").getByText("全景高亮").click()
+  assert.equal(await el("[data-highlight=yes]").count(), 4)
+  await el('[aria-label="L14"]').focus()
+  await verify('[data-preview="L14"]', "2:1 KV 源")
+  await el(".legend").getByText(/清除/).click()
+  await el('[data-layer="L26"] .target').focus()
+  await verify('[data-preview="L26"]', "KV L20 / 索引 L24")
+  assert.equal(await el('[data-layer="L20"]').getAttribute("data-trace"), "kv")
+  assert.equal(await el('[data-layer="L24"]').getAttribute("data-trace"), "index")
+  assert.equal(await el('[data-band="24"] [data-layer]').count(), 4)
+  assert.equal(await el("[data-dependency]").count(), 2)
+  await el('[aria-label="L14"]').focus()
+  await click('[aria-label="固定预览"]')
+  await page.mouse.move(0, 0)
+  await verify('[role="dialog"][data-preview="L14"]', "Engram")
+  await page.keyboard.press("Escape")
+  await el(".legend").getByText("术语", { exact: true }).click()
+  await verify(".legend dialog[open]", "本层计算索引")
+  await verify(".legend dialog[open]", "Causal Encoder")
+  await verify(".legend dialog[open]", "Decoder")
+  await page.keyboard.press("Escape")
+  await layer(39)
+  await click('[aria-label="下一层"]')
+  await verify(".pickLayer", "Stage 0")
+  await click(".phase button")
+  await click('[aria-label="上一层"]')
+  await verify(".pickLayer", "Layer 39")
+  assert.equal(new URL(page.url()).hash, "#/dsv41/layer/39")
+  await click(".logo")
+  await layer(14)
+  await verify(".pickLayer", "Layer 14")
+  assert.equal(await el(".phase,.samples").count(), 0)
+  assert.equal(await el(".inspector").count(), 0)
+  assert.equal(await el("[data-step]").count(), 7)
+  await click("[data-step=inject]")
+  await verify(".crumbs", "写回")
+  await click(".layerBack")
+  await click("[data-return=write] .returnHit")
+  await verify(".crumbs", "写回")
+  await click(".layerBack")
+  const canvas = await el(".layerWorkspace .paper").elementHandle()
+  await step("attn")
+  await el("[data-step=attn][aria-pressed=true]").waitFor()
+  await el("[role=separator]").press("ArrowLeft")
+  assert.equal(await el("[role=separator]").getAttribute("aria-valuenow"), "48")
+  await step("ffn")
+  await el("[data-step=ffn][aria-pressed=true]").waitFor()
+  assert.equal(await canvas.evaluate((node) => node.isConnected), true)
+  await click('[aria-label="展开详情"]')
+  await click('[aria-label="恢复分栏"]')
+  await page.keyboard.press("Escape")
+  await el(".detail").waitFor({ state: "detached" })
+  await step("memory")
+  await verify(".blockHead", "Engram")
+  assert.equal(await el(".moduleCard").count(), 1)
+  assert.equal(await el(".equationPanel math").count(), 1)
+  assert.equal(await el(".subtitle").count(), 0)
   const fonts = await page.evaluate(async () => {
     await document.fonts.ready
     return Array.from(document.fonts)
@@ -51,39 +195,53 @@ try {
       .map((font) => font.family.replaceAll('"', ""))
   })
   assert(fonts.includes("Inter") && fonts.includes("JetBrains Mono"))
-  assert.equal(await el(".strip button").count(), 40)
-  await click(".hashBank button:last-child")
-  assert.match(await read(), /16–23/)
+
+  await click('.pathPreview [aria-label="4-gram"]')
+  assert.match(await read(), /16 至 23/)
   await click(".mask input")
-  assert.match(await read(), /gate = 0/)
+  assert.match(await el(".equationPanel").textContent(), /0/)
   await click("nav button:nth-child(3)")
   await click(".fusion summary")
-  for (const [i, value] of ["A3", "no", "yes"].entries())
-    await el(".fusion select").nth(i).selectOption(value)
+  for (const [i, value] of ["A3", "no", "yes"].entries()) {
+    await el(".fusion .choiceTrigger").nth(i).click()
+    await click(`[data-choice="${value}"]`)
+  }
   await verify(".fusion", "fused_engram_gate_a3")
   await page.reload()
   await verify(".fusion", "fused_engram_gate_a3")
-  await click(".graphSwitch")
+  await click(".openGraph")
   await verify(".implementation", "fused_engram_gate_a3")
   assert.equal(await el(".mapped").count(), 4)
   await click('[aria-label="关闭算子图"]')
-  await click('[aria-label="重置"]')
-  await click(".play")
-  for (let i = 1; i <= 6; i++) {
-    await page.clock.runFor(2200)
-    assert.equal(await el(".node").nth(i).getAttribute("aria-pressed"), "true")
-  }
-  assert.match(await el(".play").innerText(), /逐步演示/)
-  await click(".comb button:nth-child(2)")
-  assert.match(await read(), /写回/)
-  await click(".attMaps button:last-child")
+  await click(".layerBack")
+  await step("read")
+  await click(".openGraph")
+  await verify(".ports h2", "Weighted sum")
+  assert.equal(await el('[data-op="reduce"] circle').count(), 5)
+  await el('[data-op="norm"]').press("Enter")
+  await verify(".opEquation", "算子公式")
+  assert.equal(await el(".opEquation msqrt").count(), 1)
+  await verify(".ports h2", "RMSNorm")
+  await click(".ports button")
+  await verify(".ports h2", "Weighted sum")
+  await click(".operatorDialog .zoomBar button:nth-of-type(2)")
+  await click(".operatorDialog .zoomBar button:last-of-type")
+  await page.keyboard.press("Escape")
+  await el(".operatorDialog").waitFor({ state: "detached" })
+  await click('.pathPreview [aria-label="输出流 1"]')
+  assert.match(await read(), /混合矩阵/)
+  await click(".layerBack")
+  await step("attn")
+  await click('.pathPreview [aria-label="Top-K"]')
   assert.match(await read(), /2046/)
-  await click(".samples button:last-child")
+  await el(".samples input").fill("4095")
+  await el(".samples input").press("Enter")
   assert.match(await read(), /2047/)
   await el(".samples input").fill("0")
   await el(".samples input").press("Enter")
   await verify(".reading", "还没有完整的压缩槽")
-  await click('[aria-label="重置"]')
+  await click(".layerBack")
+  await step("ffn")
   assert.equal(await el(".experts button").count(), 384)
   assert.equal(await el(".experts .routed").count(), 6)
   await click(".experts button.routed")
@@ -94,85 +252,195 @@ try {
   await click('[aria-label="共享专家"]')
   assert.match(await read(), /共享分支/)
   await click("nav button:nth-child(2)")
-  assert.match(await read(), /down_proj/)
+  assert.match(await read(), /Down 投影/)
+  await click(".homeMap")
   await layer(26)
-  await click(".attMaps button:last-child")
+  await step("attn")
+  await click('.pathPreview [aria-label="Top-K"]')
   assert.match(await read(), /间接候选/)
   await click(".refs button:nth-child(2)")
-  await verify("h1", "Layer 24")
+  await verify(".layerBack", "Layer 24")
+  assert.equal(new URL(page.url()).hash, "#/dsv41/layer/24/attn")
   await page.goBack()
-  await verify("h1", "Layer 26")
-  await click(".graphSwitch")
+  await verify(".layerBack", "Layer 26")
+  await click(".openGraph")
   await click('[data-op="topk"]')
   await page.reload()
-  await verify(".ports h2", "Top-K · L24")
+  await verify(".ports h2", "Top-K from L24")
   await click(".ports button")
-  await verify("h1", "Layer 24")
+  await verify(".layerBack", "Layer 24")
+  await click(".layerBack")
   await click(".pickLayer")
+  const picker = await el(".pickerDialog").boundingBox()
+  const viewport = page.viewportSize()
+  assert.ok(
+    picker &&
+      viewport &&
+      Math.abs(picker.x + picker.width / 2 - viewport.width / 2) < 2 &&
+      Math.abs(picker.y + picker.height / 2 - viewport.height / 2) < 2,
+    "layer picker is centered",
+  )
   await el(".filterList").getByText("重选", { exact: true }).click()
   assert.equal(await el(".pickList button").count(), 4)
   await click(".pickList button")
-  await click(".draftSwitch")
-  await verify(".reading", "DSpark")
-  await click(".phase button")
+  await click(".homeMap")
+  await click('[aria-label="DS0"]')
+  await step("taps")
+  await verify(".blockHead", "DSpark")
+  await click(".homeMap")
   await click('[aria-label="DS2"]')
-  assert.equal(await el(".node").count(), 1)
+  await click(".phase button")
+  await el('[data-step="head"]').waitFor({ state: "detached" })
+  assert.equal(await el("[data-step]").count(), 1)
   await click(".phase button:last-child")
   await step("head")
-  assert.match(await read(), /Markov/)
+  await verify(".blockHead", "Markov")
   await click(".draftChain div:last-child button:last-of-type")
   assert.match(await read(), /位置 5/)
-  await click(".draftSwitch")
-  await verify("h1", "Layer 37")
+  await click(".draftChain div:first-child button")
+  await verify(".layerBack", "Layer 37")
   for (const [id, n, attn, experts] of [
     ["dsv4", 43, "SWA", 256],
     ["dsv32", 61, "DSA", 0],
     ["qwen3-8b", 36, "GQA", 0],
     ["qwen3-moe", 48, "GQA", 128],
     ["qwen35-moe", 40, "GDN", 256],
+    ["minimax-m2", 62, "GQA", 256],
+    ["glm45-air", 46, "GQA", 0],
+    ["glm47-flash", 47, "MLA", 0],
+    ["glm51", 78, "DSA", 0],
+    ["glm52", 78, "DSA", 0],
+    ["minimax-m3", 60, "GQA", 0],
+    ["qwen36-27b", 64, "GDN", 0],
+    ["qwen38-next", 48, "GDN", 512],
+    ["dsv4-pro-0813", 61, "HCA", 384],
+    ["dsv41-1017", 40, "SWA", 384],
+    ["glm53", 78, "DSA", 0],
+    ["minimax-m31-flash", 60, "MSA", 0],
+    ["qwen4-moe", 40, "GDN", 256],
     ["dsv41", 40, "CSA2", 384],
   ]) {
     await model(id)
-    assert.equal(await el(".strip button").count(), n)
-    assert.equal(await el(".experts button").count(), experts)
-    await verify(".block.csa b", attn)
-    if (id === "dsv4") {
-      await layer(2)
-      await verify(".block.csa b", "CSA")
-      await layer(3)
-      await verify(".block.csa b", "HCA")
-      assert.doesNotMatch(await el(".block.csa").innerText(), /Top-K/)
-    }
-    if (id === "qwen35-moe") {
-      await layer(3)
-      await verify(".block.csa b", "GQA")
-    }
-    if (id === "dsv32") {
-      await layer(3)
-      assert.equal(await el(".experts button").count(), 256)
+    await el(".paper").first().waitFor()
+    assert.equal(await el(".paper [aria-label^=L]").count(), n)
+    assert.equal(await el("[data-flow]").count(), n + 3)
+    assert.equal(
+      await el("[data-layer] .tileOutline").evaluateAll(
+        (rects) => new Set(rects.map((el) => el.getAttribute("width"))).size,
+      ),
+      1,
+    )
+    await page.mouse.move(0, 0)
+    await el('[data-layer="L1"] .target').focus()
+    await el('[data-preview="L1"]').waitFor()
+    await layer(id === "dsv41" ? 14 : 0)
+    await step("attn")
+    await verify(".moduleCard.csa b", attn)
+    if (attn === "GQA") {
+      assert.equal(await el(".phase,.samples").count(), 0)
+      await click('[aria-label="KV 1"]')
+      await page.reload()
+      assert.equal(await el('[aria-label="KV 1"]').getAttribute("aria-pressed"), "true")
     }
     for (const w of [320, 390, 768, 1024, 1440]) await width(w)
+    await click(".layerBack")
+    await step("ffn")
+    assert.equal(await el(".experts button").count(), experts)
+    for (const w of [320, 390, 1440]) await width(w)
+    const open = async (i, part) => {
+      await click(".homeMap")
+      await layer(i)
+      await step(part)
+    }
+    if (id === "dsv4") {
+      await open(2, "attn")
+      await verify(".moduleCard.csa b", "CSA")
+      await open(3, "attn")
+      await verify(".moduleCard.csa b", "HCA")
+      assert.doesNotMatch(await el(".moduleCard.csa").innerText(), /Top-K/)
+    }
+    if (id === "qwen4-moe") {
+      await open(1, "memory")
+      await verify(".moduleCard.engram b", "PLE")
+      await open(3, "attn")
+      await verify(".moduleCard.csa b", "QSA")
+    }
+    if (id === "glm53") {
+      await open(3, "attn")
+      await verify(".moduleCard.csa", "L2")
+    }
+    if (id === "qwen35-moe") {
+      await open(3, "attn")
+      await verify(".moduleCard.csa b", "GQA")
+    }
+    if (id === "dsv32") {
+      await open(3, "ffn")
+      assert.equal(await el(".experts button").count(), 256)
+    }
   }
+  await click(".layerBack")
   await width(390)
-  await el('[data-step="attn"]').tap()
-  await el(".inspector.sheet").waitFor()
+  await el('[data-step="attn"] .hotspot').tap()
+  await el(".inspector").waitFor()
   await click(".openGraph")
   await el(".operatorDialog").waitFor()
   await click('[aria-label="关闭算子图"]')
+  await click(".layerBack")
   await step("ffn")
-  await click(".closeSheet")
-  assert(!(await el(".inspector").isVisible()))
-  await click(".draftSwitch")
+  await page.goBack()
+  await el(".paper").first().waitFor()
+  await click(".homeMap")
   await width(320)
+  await verify('[data-layer="L14"]', "KV 源")
+  await verify('[data-layer="L14"]', "Engram")
+  await el('[aria-label="L14"]').tap()
+  await verify('[data-preview="L14"]', "Engram")
+  await page.keyboard.press("Escape")
   await click('[aria-label="DS2"]')
   await width(390)
-  if (!process.env.APP_URL) {
-    await page.goto(new URL("../dist/mhc.html", import.meta.url).href)
-    await click(".switch button")
-    assert.match(await el(".equation").innerText(), /comb\[i, 0\]/)
+  await width(1280)
+  for (const [route, id] of [
+    ["layer/2/write", "post"],
+    ["layer/14/memory", "gate"],
+    ["layer/14/attn", "index-score"],
+    ["layer/24/attn", "candidates"],
+    ["layer/26/attn", "topk"],
+    ["layer/14/ffn", "shared"],
+    ["dspark/0/taps", "mean37"],
+    ["dspark/0/attn", "cache"],
+    ["dspark/2/head", "confidence"],
+  ]) {
+    const phase = id === "cache" ? "&phase=prefill" : ""
+    await page.goto(base + "#/dsv41/" + route + "?op=root" + phase)
+    const op = el(`.flowNode[data-op="${id}"]`)
+    await op.waitFor()
+    await op.click()
+    await el(`.flowNode[data-op="${id}"][aria-pressed=true]`).waitFor()
+    assert.equal(await el(".ports h2").innerText(), await op.getAttribute("aria-label"))
+    if (id === "confidence") assert.match(await el(".ports").innerText(), /Concat/)
+    if (id === "cache") await el('[data-op="kv-rope"]').waitFor()
+    await page.keyboard.press("Escape")
+    await el(".operatorDialog").waitFor({ state: "detached" })
   }
+  await page.goto(base + "#/qwen4-moe/layer/34/ffn?op=aggregate")
+  await verify(".ports h2", "Weighted sum")
+  await verify(".repeatGroup", "Routed expert")
+  await verify(".ports", "路由专家输出")
+  await click(".ports button:nth-child(2)")
+  await verify(".ports h2", "Down projection")
+  await verify(".ports", "专家组输出维度")
+  await page.goto(base + "#/dsv41/dspark/2/head")
+  await click(".phase button")
+  await verify(".toast", "仅在 Decode")
+  await checkFeedback(".phase")
+  await verify(".crumbs", "SWA")
+  await page.goto(base + "#/dsv41/layer/24/attn?op=root")
+  await el("[data-op=index-score]").press("Enter")
+  await verify(".ports h2", "Indexer score")
+  await verify(".ports", "Head weights")
   assert.deepEqual(problems, [])
-  console.log(engine, "OK · six models, playback, source links, graphs, history, fusion, DSpark, mobile")
+  console.log(engine, "OK / 34-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
 } finally {
+  await server?.close()
   await browser.close()
 }

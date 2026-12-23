@@ -1,0 +1,158 @@
+import { cn, iconButton } from "./styles"
+import { createEffect, createSignal, untrack } from "solid-js"
+import type { JSX } from "@solidjs/web"
+import { select } from "d3-selection"
+import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent } from "d3-zoom"
+import { Icon } from "../visuals"
+import { ArrowTip } from "./Glyphs"
+
+export type CanvasControls = { reveal: (x: number, y: number, width: number, height: number) => void }
+export function DiagramCanvas(p: {
+  width: number
+  height: number
+  label: string
+  children: JSX.Element
+  grid?: boolean
+  preserveView?: boolean
+  separateBar?: boolean
+  scrollPage?: boolean
+  padding?: number
+  maxFit?: number
+  controls?: (c: CanvasControls) => void
+}) {
+  const [scale, setScale] = createSignal(1)
+  const min = 0.08,
+    max = 5
+  let surface!: SVGSVGElement, drawing!: SVGGElement
+  const [fitScale, setFitScale] = createSignal(1)
+  const behavior = zoom<SVGSVGElement, unknown>()
+    .scaleExtent([min, max])
+    .clickDistance(5)
+    .filter((e) => {
+      if (p.scrollPage && e.type === "wheel" && !e.ctrlKey && zoomTransform(surface).k <= fitScale())
+        return false
+      return (!e.ctrlKey || e.type === "wheel") && !e.button
+    })
+    .on("zoom", (e: D3ZoomEvent<SVGSVGElement, unknown>) => {
+      drawing.setAttribute("transform", e.transform.toString())
+      setScale(e.transform.k)
+    })
+  // Wide and stacked diagrams use different coordinates. Retain the camera for each.
+  const views = new Map<number, { cx: number; cy: number; zoom: number }>()
+  let last: { x: number; y: number; k: number; w: number } | undefined
+  function fit(keep = false) {
+    const { clientWidth: x, clientHeight: y } = surface,
+      pad = p.padding ?? 6
+    if (x <= 2 * pad || y <= 2 * pad) return
+    const k = Math.min((x - 2 * pad) / p.width, (y - 2 * pad) / p.height, p.maxFit ?? 1.55)
+    const prev = last
+    last = { x, y, k, w: p.width }
+    setFitScale(k)
+    behavior.translateExtent([
+      [(-x * 0.36) / k, (-y * 0.36) / k],
+      [p.width + (x * 0.36) / k, p.height + (y * 0.36) / k],
+    ])
+    if (p.preserveView && prev) {
+      const t = zoomTransform(surface)
+      const [cx, cy] = t.invert([prev.x / 2, prev.y / 2])
+      views.set(prev.w, { cx, cy, zoom: t.k / prev.k })
+    }
+    const view = keep && views.get(p.width)
+    if (view) {
+      const { cx, cy } = view
+      const z = Math.min(max, Math.max(min, k * view.zoom))
+      select(surface).call(
+        behavior.transform,
+        zoomIdentity.translate(x / 2 - z * cx, y / 2 - z * cy).scale(z),
+      )
+      return
+    }
+    select(surface).call(
+      behavior.transform,
+      zoomIdentity.translate((x - p.width * k) / 2, (y - p.height * k) / 2).scale(k),
+    )
+  }
+  function reveal(x: number, y: number, w: number, h: number) {
+    const { clientWidth: width, clientHeight: height } = surface
+    const t = zoomTransform(surface)
+    if (t.applyX(x) >= 8 && t.applyY(y) >= 8 && t.applyX(x + w) <= width - 8 && t.applyY(y + h) <= height - 8)
+      return
+    select(surface).call(behavior.translateTo, x + w / 2, y + h / 2)
+  }
+  function adjust(by: number) {
+    select(surface).call(behavior.scaleBy, by)
+  }
+  createEffect(
+    () => [p.width, p.height],
+    () => {
+      const node = select(surface)
+      node.call(behavior).on("dblclick.zoom", null)
+      p.controls?.({ reveal })
+      let frame = 0
+      const observer = new ResizeObserver(() => {
+        cancelAnimationFrame(frame)
+        frame = requestAnimationFrame(() => fit(true))
+      })
+      observer.observe(surface)
+      untrack(() => fit(true))
+      return () => {
+        cancelAnimationFrame(frame)
+        observer.disconnect()
+        node.on(".zoom", null)
+      }
+    },
+  )
+  return (
+    <>
+      <div
+        class={cn(
+          "boardBar z-10 flex items-center rounded-lg border border-line bg-white/95 p-0.5 shadow-xs",
+          p.controls || p.separateBar
+            ? "mt-2.5 mr-3 self-end"
+            : "absolute top-3 right-3 max-sm:top-1.5 max-sm:right-1.5",
+        )}
+        title="拖动平移，滚轮或双指缩放"
+      >
+        <div class="zoomBar flex items-center gap-0.5 max-sm:gap-0">
+          <button
+            class={iconButton}
+            disabled={scale() <= min}
+            aria-label="缩小画布"
+            onClick={() => adjust(0.8)}
+          >
+            <Icon name="minus" />
+          </button>
+          <span class="w-11 text-center font-mono text-xs font-medium">{Math.round(scale() * 100)}%</span>
+          <button
+            class={iconButton}
+            disabled={scale() >= max}
+            aria-label="放大画布"
+            onClick={() => adjust(1.25)}
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            class={cn(iconButton, "ml-1 rounded-none border-l border-line pl-1")}
+            aria-label="适应画布"
+            title="适应画布"
+            onClick={() => fit()}
+          >
+            <Icon name="expand" />
+          </button>
+        </div>
+      </div>
+      <svg
+        class={cn(
+          "paper block min-h-0 w-full flex-1 cursor-grab touch-none select-none active:cursor-grabbing",
+          p.grid !== false && "dot-grid",
+        )}
+        style={{ "touch-action": p.scrollPage && scale() <= fitScale() ? "pan-y" : "none" }}
+        ref={surface}
+        aria-label={p.label}
+      >
+        <ArrowTip />
+        <g ref={drawing}>{p.children}</g>
+      </svg>
+    </>
+  )
+}

@@ -1,16 +1,18 @@
+import { loadFacts } from "./sources.ts"
+import { paperLayout } from "./paths.ts"
 import { readFile, writeFile, mkdir } from "node:fs/promises"
 import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js"
+import type { Layer } from "../src/domain/model.ts"
 import { compile } from "./models.ts"
 import { stepsFor } from "../src/domain/steps.ts"
 import { graphFor, layoutKey, size, validateGraph, type Op, type Layout } from "../src/domain/graph.ts"
 
 const read = async (path: string) => JSON.parse(await readFile(path, "utf8"))
-const raw: unknown[] = await read("models/facts.json")
+const raw = await loadFacts()
 const models = raw.map(compile)
 const sources = (await read("docs/sources.json")).sources
 if (models[0].rev !== sources.model.revision || models[0].sha256 !== sources.model.sha256["config.json"])
   throw Error("Model source mismatch")
-if (new Set(models.map((m) => m.id)).size !== models.length) throw Error("Duplicate model profile")
 const elk = new ELK()
 
 // Layout once per topology, including both DSpark phases. No worker or CDN on the client.
@@ -20,8 +22,9 @@ async function layout(nodes: Op[]): Promise<Layout> {
     layoutOptions: {
       "elk.algorithm": "layered",
       "elk.direction": "DOWN",
+      "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
       "elk.spacing.nodeNode": "22",
-      "elk.layered.spacing.nodeNodeBetweenLayers": "40",
+      "elk.layered.spacing.nodeNodeBetweenLayers": nodes.length <= 5 ? "40" : "21",
       "elk.edgeRouting": "ORTHOGONAL",
     },
     children: nodes.map((op) => ({ id: op.id, ...size })),
@@ -59,13 +62,36 @@ for (const m of models) {
         const ops = graphFor(m, layer, step, phase)
         validateGraph(ops)
         const key = layoutKey(ops)
-        layouts[key] ??= await layout(ops)
+        layouts[key] ??= paperLayout(ops, step) ?? (await layout(ops))
         total++
       }
     }
   }
 }
-const result = { models, layouts, vllm: sources.vllm.revision, ascend: sources.ascend.revision }
+// Store repeated layers once. The layer number is given by its position in the ordered plan.
+const layerTypes: Omit<Layer, "index">[] = []
+const byShape = new Map<string, number>()
+function encodeLayer({ index, ...type }: Layer, position: number) {
+  if (index !== position) throw new Error("Layer plan is out of order")
+  const key = JSON.stringify(type)
+  const found = byShape.get(key)
+  if (found !== undefined) return found
+  const id = layerTypes.push(type) - 1
+  byShape.set(key, id)
+  return id
+}
+const plans = models.map(({ layers, draft, ...m }) => ({
+  ...m,
+  layers: layers.map(encodeLayer),
+  draft: draft.map(encodeLayer),
+}))
+const result = {
+  models: plans,
+  layerTypes,
+  layouts,
+  vllm: sources.vllm.revision,
+  ascend: sources.ascend.revision,
+}
 await mkdir("src/generated", { recursive: true })
 const file = "src/generated/catalog.json"
 const json = JSON.stringify(result) + "\n"

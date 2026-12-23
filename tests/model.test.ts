@@ -1,21 +1,35 @@
+import { overviewLayout } from "../src/domain/panorama"
+import temml from "temml"
 import { describe, it, expect } from "vitest"
-import facts from "../models/facts.json"
+import { loadFacts, parseSnapshot, manifest } from "../scripts/sources"
 import sources from "../docs/sources.json"
 import { compile } from "../scripts/models"
 import { stepsFor } from "../src/domain/steps"
 import { exampleExperts, slots, windowStart } from "../src/domain/model"
-import { graphFor, layoutKey, validateGraph } from "../src/domain/graph"
+import { graphFor, layoutKey, validateGraph, size, type Layout } from "../src/domain/graph"
 import { initial, parseRoute, href } from "../src/domain/navigation"
 import { defaults, gate, mega, type Scenario } from "../src/domain/fusion"
+import { models as restored } from "../src/domain/catalog"
 import catalog from "../src/generated/catalog.json"
 
+const facts = await loadFacts()
 const models = facts.map(compile)
 const [v41, v4, v32, dense, moe, hybrid] = models
 describe("model plans", () => {
+  it("rejects a changed snapshot or a mismatched text architecture", async () => {
+    const [source] = await manifest()
+    expect(() => parseSnapshot(source, Buffer.from("{}"))).toThrow(/SHA-256/)
+    expect(() => compile({ ...facts[0], modelType: "qwen3" })).toThrow(/model type mismatch/)
+  })
   it("compiles the reviewed snapshots without speculative layers leaking into the backbone", () => {
-    expect(models.map((m) => m.layers.length)).toEqual([40, 43, 61, 36, 48, 40])
-    expect(models.map((m) => m.draft.length)).toEqual([3, 0, 0, 0, 0, 0])
-    expect(models.map((m) => m.id)).toEqual(catalog.models.map((m) => m.id))
+    expect(models.map((m) => m.layers.length)).toEqual(facts.map((f) => f.config.num_hidden_layers))
+    expect(models.filter((m) => m.draft.length).map((m) => [m.id, m.draft.length])).toEqual([
+      ["dsv41", 3],
+      ["dsv41-base", 3],
+      ["dsv41-1017", 3],
+    ])
+    expect(restored).toEqual(models)
+    expect(catalog.layerTypes.length).toBeLessThan(models.flatMap((m) => m.layers).length)
     expect(v41.rev).toBe(sources.sources.model.revision)
     expect(v41.layers.filter((l) => l.memory).map((l) => l.index)).toEqual([1, 14])
     expect(v41.layers.filter((l) => l.kv === l.index).map((l) => l.index)).toEqual([2, 8, 14, 20])
@@ -59,6 +73,137 @@ describe("model plans", () => {
       expect(() => compile({ ...facts[0], config: { ...facts[0].config, ...config } })).toThrow()
     }
   })
+  it("lays out every backbone in order without depending on the model name", () => {
+    for (const m of models)
+      for (const width of [310, 370, 740, 1230, 1380]) {
+        const g = overviewLayout(m, width)
+        expect(overviewLayout({ ...m, id: "unseen", name: "other" }, width)).toEqual(g)
+        const rows = g.bands.flatMap((b) => b.lines)
+        expect(rows.flat().map((p) => p.l.index)).toEqual(m.layers.map((l) => l.index))
+        expect(new Set(g.tiles.map((t) => t.w)).size).toBe(1)
+        const sequence = ["embedding", ...m.layers.map((l) => "L" + l.index), "norm", "head", "logits"]
+        expect(g.paths.map((e) => [e.from, e.to])).toEqual(
+          sequence.slice(1).map((to, i) => [sequence[i], to]),
+        )
+        expect(g.paths.every((e) => !e.d.includes("NaN"))).toBe(true)
+        for (const t of g.taps) {
+          const node = g.tiles[t.index]
+          expect(t.x).toBeLessThan(node.x - node.w / 2)
+          expect(t.y).toBe(node.y)
+        }
+        for (const row of rows) {
+          let edge = g.left
+          for (const p of row) {
+            expect(p.x - p.w / 2).toBeGreaterThanOrEqual(edge - 0.001)
+            edge = p.x + p.w / 2
+            expect(edge).toBeLessThanOrEqual(g.right + 0.001)
+          }
+        }
+      }
+  })
+  it("aligns repeated local attention without splitting a shared index group", () => {
+    const qwen = models.find((m) => m.id === "qwen4-moe")!
+    const rows = overviewLayout(qwen, 1366).bands[0].lines
+    expect(rows.map((row) => row.length)).toEqual([8, 8, 8, 8, 8])
+    for (const row of rows) expect(row.map((p) => p.l.attention)).toEqual(rows[0].map((p) => p.l.attention))
+    const glm = models.find((m) => m.id === "glm53")!
+    for (const row of overviewLayout(glm, 1366).bands.flatMap((b) => b.lines)) {
+      for (const { l } of row)
+        if (l.selection !== null && l.selection >= 6)
+          expect(row.some((p) => p.l.index === l.selection)).toBe(true)
+    }
+  })
+  it("distinguishes normalization, dense prefixes and shared routing on grouped attention", () => {
+    const mini = models.find((m) => m.id === "minimax-m2")!
+    const glm = models.find((m) => m.id === "glm45-air")!
+    function nodes(m: typeof mini) {
+      const l = m.layers[0]
+      return graphFor(
+        m,
+        l,
+        stepsFor(m, l, "decode").find((s) => s.id === "attn")!,
+        "decode",
+      ).map((n) => n.id)
+    }
+    expect(mini).toMatchObject({ qkNorm: "layer", router: "sigmoid", rope: 64 })
+    expect(mini.layers).toHaveLength(62)
+    expect(mini.layers.every((l) => l.experts === 256 && l.top === 8 && !l.shared)).toBe(true)
+    expect(glm).toMatchObject({ qkNorm: "none", qkvBias: true, rope: 64 })
+    expect(glm.layers).toHaveLength(46)
+    expect(glm.layers[0]).toMatchObject({ experts: 0, intermediate: 10944 })
+    expect(glm.layers[1]).toMatchObject({ experts: 128, top: 8, shared: 1 })
+    for (const id of ["Qnorm", "Knorm"]) {
+      expect(nodes(mini)).toContain(id)
+      expect(nodes(glm)).not.toContain(id)
+    }
+  })
+  it("reads the published sparse schedules and keeps distinct residual algorithms", () => {
+    const [glm, mini, q4] = models.slice(8)
+    function ops(m: typeof glm, i: number, id: string) {
+      const layer = m.layers[i]
+      return graphFor(
+        m,
+        layer,
+        stepsFor(m, layer, "decode").find((s) => s.id === id)!,
+        "decode",
+      )
+    }
+    expect(glm.layers.slice(0, 8).map((l) => l.selection)).toEqual([0, 1, 2, 2, 2, 2, 6, 6])
+    expect(glm.layers[77]).toMatchObject({ kv: null, selection: 74, experts: 256 })
+    expect(ops(glm, 3, "attn").find((o) => o.id === "topk")?.sourceLayer).toBe(2)
+    expect(ops(glm, 3, "attn").some((o) => o.id === "index-score")).toBe(false)
+    expect(ops(glm, 6, "attn").some((o) => o.id === "index-score")).toBe(true)
+    expect(mini.layers.every((l) => l.attention === "MSA")).toBe(true)
+    expect(mini.layers[2].experts).toBe(0)
+    expect(mini.layers[3]).toMatchObject({ experts: 128, top: 4, shared: 1 })
+    expect(mini).toMatchObject({ budget: 16, blockSize: 128 })
+    expect(q4.layers.filter((l) => l.ple).map((l) => l.index)).toEqual([1])
+    expect(q4.layers.filter((l) => l.attention === "QSA")).toHaveLength(10)
+    expect(ops(q4, 3, "attn").map((n) => n.id)).toEqual(
+      expect.arrayContaining(["topk", "output-gate", "visible"]),
+    )
+    expect(ops(q4, 1, "write").some((n) => n.id === "comb")).toBe(false)
+    expect(ops(q4, 1, "memory").some((n) => n.id === "ple-conv")).toBe(true)
+  })
+  it("resolves version-specific schedules and preserves previous links", () => {
+    const get = (id: string) => models.find((m) => m.id === id)!
+    for (const id of ["glm5", "glm51"])
+      expect(get(id).layers.every((l) => l.attention === "DSA" && l.selection === null)).toBe(true)
+    expect(get("glm52").layers[3].selection).toBe(2)
+    const lite = get("glm47-flash")
+    expect(lite.layers[0]).toMatchObject({ attention: "MLA", experts: 0 })
+    expect(lite.layers[1].experts).toBe(64)
+    expect(
+      graphFor(
+        lite,
+        lite.layers[0],
+        stepsFor(lite, lite.layers[0], "decode").find((s) => s.id === "attn")!,
+        "decode",
+      ).some((o) => o.id === "topk"),
+    ).toBe(false)
+    expect(
+      get("minimax-m3")
+        .layers.slice(0, 4)
+        .map((l) => l.attention),
+    ).toEqual(["GQA", "GQA", "GQA", "MSA"])
+    for (const id of ["qwen35-27b", "qwen36-27b", "qwen38-27b"])
+      expect(get(id).layers.every((l) => !l.experts && !l.shared)).toBe(true)
+    expect(get("qwen3-next").layers.filter((l) => l.attention === "GQA")).toHaveLength(12)
+    expect(get("qwen38-next").layers[3].attention).toBe("QSA")
+    expect(get("qwen38-moe").layers[3]).toMatchObject({ attention: "GQA", top: 10, experts: 512 })
+    for (const model of models)
+      expect(parseRoute(models, href({ ...initial(model, model.layers[0]), view: "model" })).model).toBe(
+        model.id,
+      )
+    for (const id of ["dsv41-base", "dsv41-1017"]) {
+      const m = get(id),
+        l = m.layers[14]
+      expect(stepsFor(m, l, "decode")).toEqual(stepsFor(v41, v41.layers[14], "decode"))
+      expect(href({ ...initial(m, l, "decode", "read"), tab: 2 }, { ...defaults, device: "A5" })).toContain(
+        "device=A5",
+      )
+    }
+  })
   it("handles empty slots, long windows and deterministic routing", () => {
     expect([0, 127, 128, 130].map((n) => windowStart(n, 128))).toEqual([0, 0, 1, 3])
     expect([0, 1, 2, 1048575].map((n) => slots(n, 2))).toEqual([0, 1, 1, 524288])
@@ -81,12 +226,80 @@ describe("operator graphs", () => {
           for (const s of steps) {
             const g = graphFor(m, l, s, phase)
             validateGraph(g)
+            if (g.some((op) => !op.kind || /[一-龥]/.test(op.name)))
+              throw Error("Invalid operator label or kind: " + m.id + " " + g.map((op) => op.name))
             const out = layouts[layoutKey(g)]
             expect(out.nodes).toHaveLength(g.length)
             expect(out.lines.length).toBe(g.reduce((n, op) => n + Object.keys(op.inputs).length, 0))
             expect(out.nodes.flat().every(Number.isFinite)).toBe(true)
           }
         }
+  })
+  it("keeps paper operators separate and routes wires around unrelated figures", () => {
+    const layouts = catalog.layouts as unknown as Record<string, Layout>
+    for (const [key, layout] of Object.entries(layouts)) {
+      // Readout uses its own fixed bands. All other current mechanisms have a drawing.
+      if (key.endsWith("norm:reduce") || key === "x:;norm:x") continue
+      expect(layout.paper, key).toBe(true)
+      const ids = key.split(";").map((entry) => entry.split(":")[0])
+      const edges = key.split(";").flatMap((entry) => {
+        const [to, inputs] = entry.split(":")
+        return inputs ? inputs.split(",").map((from) => [from, to]) : []
+      })
+      layout.nodes.forEach(([x, y], i) => {
+        const name = ids[i]
+        expect(
+          x >= 0 && y >= 0 && x + size.width <= layout.width && y + size.height <= layout.height,
+          name,
+        ).toBe(true)
+        for (const [u, v] of layout.nodes.slice(i + 1))
+          expect(Math.abs(x - u) >= size.width || Math.abs(y - v) >= size.height, name).toBe(true)
+        layout.lines.forEach((path, j) => {
+          if (edges[j].includes(name)) return
+          const points = path
+            .slice(1)
+            .split("L")
+            .map((pair) => pair.split(" ").map(Number))
+          for (let k = 1; k < points.length; k++) {
+            const [a, b] = points[k - 1],
+              [c, d] = points[k]
+            // Ignore transparent padding at the sides of each hit target.
+            const crosses =
+              Math.max(a, c) > x + 7 &&
+              Math.min(a, c) < x + size.width - 7 &&
+              Math.max(b, d) > y + 1 &&
+              Math.min(b, d) < y + size.height - 1
+            if (crosses) throw Error(`${edges[j].join(" -> ")} crosses ${name} in ${key}`)
+          }
+        })
+      })
+    }
+  })
+  it("keeps expert shapes and routing consistent at group boundaries", () => {
+    for (const [id, layer] of [
+      ["qwen4-moe", 34],
+      ["dsv41", 14],
+      ["glm53", 6],
+      ["minimax-m31-flash", 3],
+    ] as const) {
+      const m = restored.find((m) => m.id === id)!,
+        l = m.layers[layer]
+      const step = stepsFor(m, l, "decode").find((s) => s.id === "ffn")!
+      const ops = graphFor(m, l, step, "decode")
+      const g = Object.fromEntries(ops.map((op) => [op.id, op]))
+      expect(g.dispatch.inputs.indices.node).toEqual(l.hash ? "table" : "top")
+      expect(g.gate.inputs.h.node).toBe("dispatch")
+      expect(g.up.inputs.h.node).toBe("dispatch")
+      expect(g.down.outputs.out).toBe(String(m.dim))
+      expect(g.down.repeat?.count).toBe(l.top)
+      expect(g.aggregate.inputs.expert.shape).toBe(String.raw`${l.top} \times ${m.dim}`)
+      expect(g.aggregate.inputs.weights.shape).toBe(String(l.top))
+      expect(g.aggregate.outputs.out).toBe(String(m.dim))
+      expect(g.mul.kind).toBe("elementwise")
+      expect(g.aggregate.kind).toBe("weighted")
+      g.aggregate.inputs.expert.shape = String(m.dim)
+      expect(() => validateGraph(ops)).toThrow("shape")
+    }
   })
   it("keeps candidate selection upstream of L26 and follows KV separately", () => {
     function ops(n: number) {
@@ -130,12 +343,12 @@ describe("state", () => {
         const r = {
           ...initial(m, l, "decode", "attn", 0),
           op: "norm",
-          stream: 0,
-          gram: 0,
+
           tab: 1,
-          mask: false,
         }
         expect(parseRoute(models, href(r))).toEqual(r)
+        const extra = { ...r, stream: 0, gram: 0, mask: false }
+        expect(href(extra)).toBe(href(r))
       }
     expect(parseRoute(models, "#/bad/layer/999/fake?token=-1&stream=999")).toMatchObject({
       model: "dsv41",
@@ -184,4 +397,30 @@ it("restores example links and hardware conditions", () => {
   expect(parseRoute(models, url)).toMatchObject({ step: "memory", tab: 2 })
   const scenario = { ...parseScenario(url), hbm: "no", rotated: "no" } as const
   expect(gate(parseScenario(href(parseRoute(models, url), scenario)))).toBe("fused_engram_gate")
+})
+describe("architecture navigation", () => {
+  it("enters the overview and preserves explicit layer and module links", () => {
+    expect(parseRoute(models, "").view).toBe("model")
+    for (const [hash, view] of [
+      ["#/dsv41", "model"],
+      ["#/dsv41/layer/14", "layer"],
+      ["#/dsv41/dspark/2", "layer"],
+      ["#/qwen3-8b/layer/0/read", "module"],
+      ["#/dsv41/layer/14/engram", "module"],
+    ]) {
+      const r = parseRoute(models, hash)
+      expect(r.view).toBe(view)
+      expect(parseRoute(models, href(r))).toEqual(r)
+    }
+  })
+  it("renders every distinct module formula with native MathML", () => {
+    const expressions = new Set<string>()
+    for (const m of models)
+      for (const l of [...m.layers, ...m.draft])
+        for (const mode of ["prefill", "decode"] as const) {
+          for (const s of stepsFor(m, l, mode)) expressions.add(s.formula)
+        }
+    for (const tex of expressions)
+      expect(temml.renderToString(tex, { throwOnError: true })).toContain("<math")
+  })
 })

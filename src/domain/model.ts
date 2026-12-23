@@ -1,4 +1,4 @@
-export type Attention = "SWA" | "CSA2" | "CSA" | "HCA" | "DSA" | "GQA" | "GDN"
+export type Attention = "SWA" | "CSA2" | "CSA" | "HCA" | "MLA" | "DSA" | "GQA" | "GDN" | "QSA" | "MSA"
 export type Phase = "prefill" | "decode"
 export type Layer = {
   index: number
@@ -8,6 +8,7 @@ export type Layer = {
   kv: number | null
   selection: number | null
   candidates: number | null
+  ple?: boolean
   memory: number | null
   experts: number
   top: number
@@ -17,6 +18,7 @@ export type Layer = {
 }
 export type Model = {
   id: string
+  modelType: string
   name: string
   rev: string
   sha256: string
@@ -36,6 +38,31 @@ export type Model = {
   indexWidth: number
   budget: number
   scale: number
+  sections?: { start: number; title: string }[]
+  qkNorm?: "layer" | "head" | "none"
+  qkvBias?: boolean
+  router?: "sigmoid" | "softmax"
+  blockSize?: number
+  gated?: {
+    rank: number
+    indexKV: number
+    pleWidth: number
+    kernel: number
+    heads: number
+    max: number
+    vocab: number
+  }
+  swigluOai?: { limit: number; alpha: number }
+  implementation?: string
+  flash?: { groups: number; rank: number; limit: number; score: string }
+  checkpoint?: {
+    imageId: number
+    visionLayers: number
+    format: string
+    scale: string
+    block: number[]
+    expert: string
+  }
   linear?: { keys: number; values: number; kWidth: number; vWidth: number; kernel: number }
   memory?: { heads: number; width: number; max: number }
   spark?: { targets: number[]; block: number; rank: number }
@@ -48,7 +75,7 @@ export const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 export const tracks = range(4)
 export const pressed = (b: boolean) => (b ? "true" : "false")
 export const label = (l: Layer) => (l.draft ? "DS" : "L") + l.index
-export const dimension = (m: Model) => (m.streams === 1 ? String(m.dim) : `${m.streams} × ${m.dim}`)
+export const dimension = (m: Model) => (m.streams === 1 ? String(m.dim) : `${m.streams} \\times ${m.dim}`)
 export const nameOf = (m: Model) => m.name.split("/")[1]
 export const hf = (m: Model) => `https://huggingface.co/${m.name}/blob/${m.rev}/`
 export const windowStart = (q: number, win: number) => Math.max(0, q + 1 - win)
@@ -70,10 +97,5 @@ export function exampleExperts(l: Layer, q: number) {
 
 export function role(l: Layer) {
   if (l.draft) return "草稿阶段"
-  if (l.attention === "CSA2") {
-    if (l.index === l.kv) return "生成 KV 与索引"
-    if (l.index === l.selection) return "重选索引"
-    return "复用 KV 与索引"
-  }
   return l.hash ? "哈希路由" : l.experts ? "专家层" : "稠密层"
 }

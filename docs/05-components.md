@@ -24,7 +24,7 @@
 
 - **摘要**　层列表放一枚图标、角色和两个关键数，例如 `4 streams`、`6 / 384 + 1`。只显示局部连线，不跑自动布局。
 - **机制**　卡片内显示可交互的小图、公式与来源。图例和选择联动，保留当前 token 或 query。宽屏左右排，窄屏上下排。
-- **算子**　展开选定子图，上下游保留短端口。仅这里使用 ELK。切换到 Ascend 后叠加融合范围，仍能返回之前的格子、残差流或草稿位置。
+- **算子**　展开选定子图，上下游保留短端口。切换到 Ascend 后叠加融合范围，仍能返回之前的格子、残差流或草稿位置。
 
 外壳只管标题、工具区、内容与说明插槽。使用 Solid 的普通组件组合，避免解析自定义页面 DSL。下面是建议接口，代码仅作设计示例。
 
@@ -94,5 +94,34 @@ type AttentionPlan = {
 编译阶段由模型适配器生成图，展示阶段按 `kind` 在本地静态表中选视图。数据文件只含 ID、参数和证据，禁止携带脚本、组件名或动态加载 URL。新增机制先用通用节点、端口和属性面板展示，只有出现独特交互时才写专用视图。新模型若只改层数、路由或共享关系，只改事实与组合。新增设备融合只加实现映射和条件测试。
 
 Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focus 区分 expert、query、slot、stream、stage、position。鼠标悬浮为临时态，点击或 Enter 固定，Esc 取消。每个图提供等价的摘要和可操作列表，避免几百个 Tab 停靠点。尺寸变化仅重新排版，选择和来源保持不变。
+
+## 7. 层图与算子图的组件复用
+
+- [LayerWorkspace](../src/ui/LayerWorkspace.tsx) 保留层画布，按当前模块重建详情。路由控制选中项、标签页和算子，分栏宽度与展开状态仅用于当前工作区。横向与纵向层图分别记录缩放和平移。
+- [算子语义](../src/domain/mechanisms/operators.ts)根据节点标识、输入和上下文定义运算类型。图上使用英文算子名，说明和输入角色使用中文。显示名称不参与分类和公式选择。[OperatorParts](../src/ui/OperatorParts.tsx)复用专家组边界和上下游列表。构图时校验组成员、输出节点和跨组维度，防止单专家输出误传到加权求和。
+
+- `DiagramCanvas` 负责缩放、平移、适应视口和定位选中项。层图和算子图共享交互，依赖边取自逻辑图，排版只改变位置。
+- `Glyphs` 和 `Projections` 提供连线、可选区域、投影矩阵与归一化图形。各模型共用同一套图形约定。
+- `FlashPath` 在层图与详情共用 Q、窗口、历史与草稿缓存分支。`GroupProjection` 与 `Sigmoid` 也用于算子图。`Writeback` 将键盘可聚焦的写回节点与回流线点击区分开，二者指向同一个模块。
+- `DeepSeekPaths` 组合 Engram 查表、稀疏注意力、专家路由、DSpark 主干取值与草稿头。层图与机制详情复用路径，`MultiStream` 编排多流读写，`PathPreview` 提供局部选择。
+- [OperationFigure](../src/ui/OperationFigure.tsx) 复用层图的投影、路由分数、矩阵、查表、加法、乘法与求和组件。[布局函数](../scripts/paths.ts)按分支放置张量和算子，[算子公式](../src/domain/mechanisms/formulas.ts)提供公式。新增拓扑没有对应布局时可由 ELK 排版。选择一个算子后，可以通过端口跳转，侧栏优先展示该算子公式，只有模块公式时会标明范围。
+- [Readout](../src/ui/Readout.tsx) 将读出过程按输入、系数、加权和、RMSNorm 排列。四次乘法与求和共用同一个 reduce 节点，保持端口、融合边界和链接稳定。单流模型省略系数与汇总两行。
+- [ModelPicker](../src/ui/ModelPicker.tsx) 用 Kobalte Popover 承载系列筛选与模型搜索，候选项显示注意力类型和层数。方向键浏览，回车打开，Esc 关闭。融合条件使用 [ChoiceMenu](../src/ui/ChoiceMenu.tsx) 封装的 Kobalte Select。
+
+### 分支布局
+
+| 路径 | 图上的计算关系 |
+| --- | --- |
+| [mHC 写回](figures/ops02.png) | 混合投影分出残差混合矩阵、当前 post 和下一子层 pre。选中的列与输出流对应。 |
+| [Engram](figures/opsMemory.png) | 查表后拆出多路键和共享值。归一化点积经过带符号平方根、Sigmoid 和掩码，最后加回残差。 |
+| [CSA2 自建](figures/opsCSA.png) 与[跨层复用](figures/ops26.png) | 区分本层构建、重选和复用。索引只参与选择，值聚合读取窗口与压缩缓存。 |
+| [MoE](figures/qwen-router.png) | 专家索引控制分发和权重计算。每个专家输出宽度为 d，选中 k 个专家后，按 k 个权重对 k 行输出做加权求和。共享专家绕过路由，哈希层从 Token ID 查表。 |
+| [DSpark 主干取值](figures/opsTaps.png) 与[草稿头](figures/opsHead.png) | 对各层的流求均值再拼接。采样使用叠加 Markov 偏置的 logits，置信度使用最终读出与 Markov 嵌入。 |
+
+### 读出图的依据
+
+[mHC 图 1](https://arxiv.org/pdf/2512.24880#page=1) 展示 pre、post 和残差映射，[Hyper-Connections 图 2](https://arxiv.org/pdf/2409.19606#page=2) 展示多路系数如何进入各分支。LLMInside 根据 [DeepSeek 子层实现](03-deepseek-v41.md) 绘制四路乘权和归约，Layer 14 Attention 的系数来自 Layer 13 FFN。图中的实线表示向量路径，虚线表示系数输入。
+
+[RMSNorm 式 4](https://arxiv.org/pdf/1910.07467#page=3) 给出按均方根缩放再逐元素乘增益的计算。图中横线表示对隐藏维求均值，根号内的稳定项取自模型实现。矩阵颜色与柱高仅示意数据流。
 
 参见[技术设计](02-architecture.md)、[模型依据](03-deepseek-v41.md)和[验收计划](04-plan.md)。

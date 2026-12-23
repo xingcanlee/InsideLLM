@@ -1,0 +1,270 @@
+[
+  {
+    "id": "dsv41",
+    "name": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "rev": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+    "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
+    "modelType": "deepseek_v41_text",
+    "sections": [
+      {
+        "start": 0,
+        "title": "Causal Encoder"
+      },
+      {
+        "start": 20,
+        "title": "Decoder"
+      }
+    ]
+  },
+  {
+    "id": "dsv4",
+    "name": "deepseek-ai/DeepSeek-V4-Flash",
+    "rev": "60d8d70770c6776ff598c94bb586a859a38244f1",
+    "sha256": "b628e63398a645abc711d92207f8737dd8140f7a4ef1e0a5b3616019e0ddd818",
+    "modelType": "deepseek_v4"
+  },
+  {
+    "id": "dsv32",
+    "name": "deepseek-ai/DeepSeek-V3.2",
+    "rev": "a7e62ac04ecb2c0a54d736dc46601c5606cf10a6",
+    "sha256": "c7fa8b191e9936d8e6a57d864baab82b792fae16a116416cdd3a75ba76bc5af1",
+    "modelType": "deepseek_v32"
+  },
+  {
+    "id": "qwen3-8b",
+    "name": "Qwen/Qwen3-8B",
+    "rev": "b968826d9c46dd6066d109eabc6255188de91218",
+    "sha256": "f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30",
+    "modelType": "qwen3"
+  },
+  {
+    "id": "qwen3-moe",
+    "name": "Qwen/Qwen3-30B-A3B",
+    "rev": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+    "sha256": "2850ddb3bf7aecad20b611e2d44f3077fc8193f4827c93beddd4c02ad63c2297",
+    "modelType": "qwen3_moe"
+  },
+  {
+    "id": "qwen35-moe",
+    "name": "Qwen/Qwen3.5-35B-A3B",
+    "rev": "2508b2437e382c605eb0fc52b83f5545960f6b4a",
+    "sha256": "5e4d7f74fec2f360eb9cfbfcd6ec0c4c76e684d3a11caaed259d9fd9bfbc7944",
+    "modelType": "qwen3_5_moe_text"
+  },
+  {
+    "id": "minimax-m2",
+    "name": "MiniMaxAI/MiniMax-M2",
+    "rev": "2a6104622dd83ee7e424e7d218736021a56745bd",
+    "sha256": "03d0b726553f72ee799f30f52f77b9292b873714abda76ee7e2683953373db87",
+    "modelType": "minimax_m2"
+  },
+  {
+    "id": "glm45-air",
+    "name": "zai-org/GLM-4.5-Air",
+    "rev": "a24ceef6ce4f3536971efe9b778bdaa1bab18daa",
+    "sha256": "e59f21d7be4b4b917d80bb3a2d1211356d29cf3aeff93372523daf7d0ffb839d",
+    "modelType": "glm4_moe"
+  },
+  {
+    "id": "glm53",
+    "name": "zai-org/GLM-5.3",
+    "rev": "ba32f8c19c8738e2c57c71798c601d477a7bf844",
+    "sha256": "3ac72612095574542f7fff847ada8e59d9199dd8af44bdf625d7e02615572e69",
+    "modelType": "glm_moe_dsa"
+  },
+  {
+    "id": "minimax-m31-flash",
+    "name": "MiniMaxAI/MiniMax-M3.1-Flash",
+    "rev": "ce7f4df87d2e05262f5775f373dac4772f134041",
+    "sha256": "df6a3668e2de5b8dc0e883e3767495ad17af7e4d69fabe9683088be015fda9ab",
+    "modelType": "minimax_m3_vl"
+  },
+  {
+    "id": "qwen4-moe",
+    "name": "Qwen/Qwen4-35B-A3B",
+    "rev": "c93e56b88723044caa5fb44d752795e41f7a0cc8",
+    "sha256": "14f1a7430d1af641c545ad54bff3c0541994dc5a8061cd58245ff6f484a0b1ba",
+    "modelType": "qwen4_moe_text"
+  },
+  {
+    "id": "glm45",
+    "name": "zai-org/GLM-4.5",
+    "rev": "cbb2c7cfb52fa128a9660cb1a7a78e017899e115",
+    "sha256": "a5dbd07371a8a51b0013a63a7a70543a7094af1a9598812b537133e6da78dda7",
+    "modelType": "glm4_moe"
+  },
+  {
+    "id": "glm46",
+    "name": "zai-org/GLM-4.6",
+    "rev": "be72194883d968d7923a07e2f61681ea9a2826d1",
+    "sha256": "f713924a536ac1965d8af2a3144d3a0ce0acae94f0fbfd7407240cbafcb08c53",
+    "modelType": "glm4_moe"
+  },
+  {
+    "id": "glm47",
+    "name": "zai-org/GLM-4.7",
+    "rev": "602d01efcdd332c5238ca4bcede555defbe83eb7",
+    "sha256": "f713924a536ac1965d8af2a3144d3a0ce0acae94f0fbfd7407240cbafcb08c53",
+    "modelType": "glm4_moe"
+  },
+  {
+    "id": "glm47-flash",
+    "name": "zai-org/GLM-4.7-Flash",
+    "rev": "7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+    "sha256": "dc9b97c7c9bed726a2e6939da4234d5c43abb3edec8812068c9a1af1dbc13acb",
+    "modelType": "glm4_moe_lite"
+  },
+  {
+    "id": "glm5",
+    "name": "zai-org/GLM-5",
+    "rev": "c183ef8c61faee82855eca1ed9bb3a9a7ce3b0b2",
+    "sha256": "308d3ceebe7bd9c2246d20550d5b793098dd03838d1e504f8236063ae152bcae",
+    "modelType": "glm_moe_dsa"
+  },
+  {
+    "id": "glm51",
+    "name": "zai-org/GLM-5.1",
+    "rev": "26e1bd6e011feb778d25ae34b09b07074139d92d",
+    "sha256": "726e45e28d1be1636a5834048a4101a2cfe384819ad2ebe08d41f6fe04656526",
+    "modelType": "glm_moe_dsa"
+  },
+  {
+    "id": "glm52",
+    "name": "zai-org/GLM-5.2",
+    "rev": "cf457fa734ab149ffef225f80893eb38c6ff5cdc",
+    "sha256": "185f93ee6d12548e16a847e279dc0c3c90b1524c970b0866b42fb545747d859a",
+    "modelType": "glm_moe_dsa"
+  },
+  {
+    "id": "minimax-m21",
+    "name": "MiniMaxAI/MiniMax-M2.1",
+    "rev": "369ab97103ad5fa93f79081d1733529520d408fa",
+    "sha256": "3372a31ecbdba614b309cfa5b3dfec33ceea3c580cb9612ff35345d92ced8618",
+    "modelType": "minimax_m2"
+  },
+  {
+    "id": "minimax-m25",
+    "name": "MiniMaxAI/MiniMax-M2.5",
+    "rev": "36f171c15db66576b4b40a4011eb77fe9ac770c2",
+    "sha256": "3372a31ecbdba614b309cfa5b3dfec33ceea3c580cb9612ff35345d92ced8618",
+    "modelType": "minimax_m2"
+  },
+  {
+    "id": "minimax-m27",
+    "name": "MiniMaxAI/MiniMax-M2.7",
+    "rev": "0a6536713b0b03f3be97494e5cf8d22f668a3164",
+    "sha256": "697c30492781d55ac516011f937b5cdec045710b5b0c9ca39a6ea277785df9aa",
+    "modelType": "minimax_m2"
+  },
+  {
+    "id": "minimax-m3",
+    "name": "MiniMaxAI/MiniMax-M3",
+    "rev": "8f11016727d9e05be3ca12d45ce8ad88ccb2bafe",
+    "sha256": "c9c97ce1e4eece60012d5a10ea87717458bfb1f19c2c7a615a3dbff83d090c6b",
+    "modelType": "minimax_m3_vl"
+  },
+  {
+    "id": "qwen3-next",
+    "name": "Qwen/Qwen3-Next-80B-A3B-Instruct",
+    "rev": "9c7f2fbe84465e40164a94cc16cd30b6999b0cc7",
+    "sha256": "2d483c7cabad7c8704478ed4038fa7e7b2eff840bc00a118eccbe38e2b488303",
+    "modelType": "qwen3_next"
+  },
+  {
+    "id": "qwen35-27b",
+    "name": "Qwen/Qwen3.5-27B",
+    "rev": "81a287ca484a5e71148f5beb7f367bb5286d70f9",
+    "sha256": "f8d190c5b89c1521220f935d2567a587d6e291ed69066a45a106560b05a2174c",
+    "modelType": "qwen3_5_text"
+  },
+  {
+    "id": "qwen36-27b",
+    "name": "Qwen/Qwen3.6-27B",
+    "rev": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+    "sha256": "69db4eb7196bc8190813231b3018ca05d8c2e3abc7b1af19d55c157af44a9d9c",
+    "modelType": "qwen3_5_text"
+  },
+  {
+    "id": "qwen36-moe",
+    "name": "Qwen/Qwen3.6-35B-A3B",
+    "rev": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+    "sha256": "93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99",
+    "modelType": "qwen3_5_moe_text"
+  },
+  {
+    "id": "qwen38-27b",
+    "name": "Qwen/Qwen3.8-27B",
+    "rev": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+    "sha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "modelType": "qwen3_5_text"
+  },
+  {
+    "id": "qwen38-moe",
+    "name": "Qwen/Qwen3.8-2.4T-A95B",
+    "rev": "4f885e51d6bbfee5866446d56d3f96f336c39723",
+    "sha256": "4e3819548967e319ab435d044a3a331dbe3b078590ce822e9d74b79430533987",
+    "modelType": "qwen3_5_moe_text"
+  },
+  {
+    "id": "qwen38-next",
+    "name": "Qwen/Qwen3.8-Flash-Next",
+    "rev": "812d96e10a0dd82b69d749e68693698cf6c36daa",
+    "sha256": "889658f2508e8c61d409b02e70e0d78d8d4452ec65aaafbe129805d213d2e74b",
+    "modelType": "qwen4_exp_text"
+  },
+  {
+    "id": "dsv4-pro",
+    "name": "deepseek-ai/DeepSeek-V4-Pro",
+    "rev": "b5968e9190ef611bbf34a7229255be88a0e937c1",
+    "sha256": "5fe4568daee51c208cb8a79538eaeda090ae011ade1dee2c386aa95f569c810e",
+    "modelType": "deepseek_v4"
+  },
+  {
+    "id": "dsv4-0731",
+    "name": "deepseek-ai/DeepSeek-V4-Flash-0731",
+    "rev": "7872f01b1d1fe23eabc4c98b48bffcef5a386062",
+    "sha256": "6c8f3d2d3b48707541b88f32f22ef3f0f8a6b57d8523281e2b8d3cdb0ae9a023",
+    "modelType": "deepseek_v4"
+  },
+  {
+    "id": "dsv4-pro-0813",
+    "name": "deepseek-ai/DeepSeek-V4-Pro-0813",
+    "rev": "72e1d3230f6c080a530b0a1d46f8eb4602340597",
+    "sha256": "9dd2a89255469e120b333668ef5a169b7ae46c00f6bbab786bf0be457546aec0",
+    "modelType": "deepseek_v4"
+  },
+  {
+    "id": "dsv41-base",
+    "name": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "rev": "314113f8a7dadb388215396ba5fbee2c610a04d6",
+    "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
+    "modelType": "deepseek_v41_text",
+    "sections": [
+      {
+        "start": 0,
+        "title": "Causal Encoder"
+      },
+      {
+        "start": 20,
+        "title": "Decoder"
+      }
+    ]
+  },
+  {
+    "id": "dsv41-1017",
+    "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "rev": "08c8657f02291e11b6f6b63e0e16014f8e748518",
+    "sha256": "8be45ce0476004a3f529fd896115a4a2e800a129ad2d3ec05b16050f52e21879",
+    "modelType": "deepseek_v41_text",
+    "sections": [
+      {
+        "start": 0,
+        "title": "Causal Encoder"
+      },
+      {
+        "start": 20,
+        "title": "Decoder"
+      }
+    ]
+  }
+]

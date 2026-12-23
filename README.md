@@ -1,10 +1,12 @@
 # LLMInside
 
-本地交互式模型架构浏览器。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有六个文本主干、268 个解码层，以及 DeepSeek-V4.1-Flash 独立的三个 DSpark 阶段。
+本地交互式模型架构浏览器。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有 34 个文本主干、2022 个解码层，DeepSeek-V4.1-Flash 三个版本各自展示三个 DSpark 阶段。
 
-![多模型联动演示](docs/figures/multi.gif)
+![DeepSeek-V4.1-Flash-1214 模型全景](docs/figures/linked-map.png)
 
-[Layer 14](docs/figures/main14.png) · [L26 算子图](docs/figures/ops26.png) · [手机布局](docs/figures/qmobile.png)
+[模型菜单](docs/figures/menu.png) · [Layer 14](docs/figures/main14.png) · [CSA2](docs/figures/deepseek-linked.png) · [L24 重选](docs/figures/reselect.png) · [草稿缓存](docs/figures/dsswa.png) · [mHC 算子图](docs/figures/ops14.png) · [RMSNorm](docs/figures/opsnorm.png) · [DSpark](docs/figures/dspark.png) · [Qwen3-8B](docs/figures/qwen3.png) · [GQA 分组](docs/figures/gqa.png) · [L26 算子图](docs/figures/ops26.png) · [手机布局](docs/figures/linked-phone.png)
+
+[四个系列的层图与算子图对照](docs/01-product.md) · [Qwen4 路由专家与加权求和](docs/figures/qwen-router.png)
 
 ## 本地运行
 
@@ -15,20 +17,51 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-默认打开 [本地站点](http://127.0.0.1:5173/)。浏览器无需 Python、权重、网络推理服务或加速卡。`pnpm build` 同时生成普通静态站和可双击的 `dist/LLMInside.html`。旧入口 `dist/layer14.html` 也会进入新应用，`dist/mhc.html` 保留独立的四流样例。离线入口不用依赖开发服务器。
+默认打开 [本地站点](http://127.0.0.1:5173/)。浏览器无需 Python、权重、网络推理服务或加速卡。`pnpm build` 生成可部署到 GitHub Pages 的 `dist/`。执行 `pnpm preview` 即可在本地查看构建结果。
 
 ## 模型覆盖
 
+打开左上角[模型菜单](docs/figures/menu.png)，选择系列或搜索版本号和机制名。输入 `IndexShare` 可筛选共享索引的 [GLM 版本](docs/figures/glm-menu.png)，输入 `QSA` 可比较 Qwen3.8-Flash-Next 和 Qwen4。方向键切换候选，回车打开模型。
+
+### 代表模型
+
 | 已接入模型 | 解码层 | 建议先看 |
 | --- | ---: | --- |
-| [DeepSeek-V4.1-Flash](http://127.0.0.1:5173/#/dsv41/layer/14/memory) | 40 | L1 / L14 的 Engram、延迟 mHC、SWA、CSA2、MoE、DSpark |
+| [DeepSeek-V4.1-Flash-1214](http://127.0.0.1:5173/#/dsv41/layer/14/memory) | 40 | L1 / L14 的 Engram、延迟 mHC、SWA、CSA2、MoE、DSpark |
 | [DeepSeek-V4-Flash](http://127.0.0.1:5173/#/dsv4/layer/2/attn) | 43 | L0–2 的哈希路由，L2 的 CSA 与 L3 的 HCA |
 | [DeepSeek-V3.2](http://127.0.0.1:5173/#/dsv32/layer/3/attn) | 61 | DSA 与 MLA，L2 的稠密前馈和 L3 的 MoE |
+| [Qwen4-35B-A3B](http://127.0.0.1:5173/#/qwen4-moe) | 40 | L1 的 PLE，GDN 和 QSA 交替，四路门控残差 |
 | [Qwen3-8B](http://127.0.0.1:5173/#/qwen3-8b/layer/0/attn) | 36 | GQA、单流残差、稠密 SwiGLU |
 | [Qwen3-30B-A3B](http://127.0.0.1:5173/#/qwen3-moe/layer/0/ffn) | 48 | 128 选 8，不带共享专家 |
 | [Qwen3.5-35B-A3B](http://127.0.0.1:5173/#/qwen35-moe/layer/0/attn) | 40 | L0 的 Gated DeltaNet、L3 的门控 GQA 和共享专家 |
+| [MiniMax-M3.1-Flash](http://127.0.0.1:5173/#/minimax-m31-flash) | 60 | MSA 按块检索，L3 起为 128 选 4 加一个共享专家 |
+| [MiniMax-M2](http://127.0.0.1:5173/#/minimax-m2) | 62 | Q、K 分别跨头归一化，256 选 8，无共享专家 |
+| [GLM-5.3](http://127.0.0.1:5173/#/glm53) | 78 | IndexShare，L3 至 L5 使用 L2 的 Top-K 索引，L6 重新计算 |
+| [GLM-4.5-Air](http://127.0.0.1:5173/#/glm45-air) | 46 | L0 为稠密前馈，L1 起为 128 选 8，另有一个共享专家 |
 
-层号从 0 开始。点击层标题可按机制过滤。点小图选择 N-gram、混合矩阵列、注意力路径或专家。点「算子图」查看端口和上下游，点跨层输入可跳转，浏览器后退可还原原来的图。右侧可切换机制、张量和融合，手机点节点打开详情抽屉。复制链接保留位置、阶段、选择和融合假设。共享链接需要对方能访问相同的站点或本地文件。
+### 其他版本
+
+| 系列 | 版本 | 对照重点 |
+| --- | --- | --- |
+| GLM | [GLM-4.5](http://127.0.0.1:5173/#/glm45)、[GLM-4.6](http://127.0.0.1:5173/#/glm46)、[GLM-4.7](http://127.0.0.1:5173/#/glm47)、[GLM-4.7-Flash](http://127.0.0.1:5173/#/glm47-flash) | 4.7-Flash 使用全因果 MLA，其他三版使用 GQA |
+| GLM | [GLM-5](http://127.0.0.1:5173/#/glm5)、[GLM-5.1](http://127.0.0.1:5173/#/glm51)、[GLM-5.2](http://127.0.0.1:5173/#/glm52) | 5、5.1 逐层计算索引，5.2 开始使用 IndexShare |
+| MiniMax | [MiniMax-M2.1](http://127.0.0.1:5173/#/minimax-m21)、[MiniMax-M2.5](http://127.0.0.1:5173/#/minimax-m25)、[MiniMax-M2.7](http://127.0.0.1:5173/#/minimax-m27)、[MiniMax-M3](http://127.0.0.1:5173/#/minimax-m3) | M3 前三层为 GQA，L3 起使用 MSA |
+| Qwen | [Qwen3-Next-80B-A3B-Instruct](http://127.0.0.1:5173/#/qwen3-next)、[Qwen3.5-27B](http://127.0.0.1:5173/#/qwen35-27b)、[Qwen3.6-27B](http://127.0.0.1:5173/#/qwen36-27b)、[Qwen3.6-35B-A3B](http://127.0.0.1:5173/#/qwen36-moe) | 对照稠密与 MoE 前馈，查看 GDN 和 GQA 的混合排布 |
+| Qwen | [Qwen3.8-27B](http://127.0.0.1:5173/#/qwen38-27b)、[Qwen3.8-2.4T-A95B](http://127.0.0.1:5173/#/qwen38-moe)、[Qwen3.8-Flash-Next](http://127.0.0.1:5173/#/qwen38-next) | Flash-Next 包含 QSA、PLE 和门控残差 |
+| DeepSeek | [DeepSeek-V4-Pro](http://127.0.0.1:5173/#/dsv4-pro)、[DeepSeek-V4-Flash-0731](http://127.0.0.1:5173/#/dsv4-0731)、[DeepSeek-V4-Pro-0813](http://127.0.0.1:5173/#/dsv4-pro-0813) | 对照 V4 主干的压缩计划与专家规模 |
+| DeepSeek | [DeepSeek-V4.1-Flash](http://127.0.0.1:5173/#/dsv41-base)、[DeepSeek-V4.1-Flash-1017](http://127.0.0.1:5173/#/dsv41-1017) | 保留 V4.1 初版与 1017 的固定配置和 DSpark 分支 |
+
+### 浏览示例
+
+[GLM-5.3 全景](docs/figures/glm53.png)中的索引来源可从 [L5 算子图](http://127.0.0.1:5173/#/glm53/layer/5/attn?op=topk)回溯。[MiniMax-M3.1-Flash](docs/figures/minimax-m31-flash.png) 的 [MSA](http://127.0.0.1:5173/#/minimax-m31-flash/layer/3/attn) 按 128 个位置分块。[Qwen4](docs/figures/qwen4-moe.png) 的 [PLE](http://127.0.0.1:5173/#/qwen4-moe/layer/1/memory) 使用双词、三词哈希和短卷积。[QSA](http://127.0.0.1:5173/#/qwen4-moe/layer/3/attn) 的 2048 位置预算对应 512 个完整块。
+
+[MiniMax-M2](docs/figures/minimax-m2.png)、[GLM-4.5-Air](docs/figures/glm45-air.png) 和 [Qwen3.5](docs/figures/qwen35-moe.png) 保留作结构对照。各模型均展示文本主干，仅 DeepSeek-V4.1-Flash 系列另含 DSpark 草稿分支。
+
+层号从 0 开始。拖动画布平移，用滚轮、双指或右上角的控件缩放。点击一层查看残差旁路和各子层的计算路径，点击对应图形打开单个模块的计算公式、张量、融合条件与算子图。层图和详情同步选中同一模块，拖动分隔条调整宽度。悬停或用键盘聚焦层卡片可查看来源，触屏轻点可固定预览。点击图例或在「查找层」中按机制筛选，可高亮对应的层。点击面包屑或使用浏览器后退即可返回。
+
+[DeepSeek 第 14 层](http://127.0.0.1:5173/#/dsv41/layer/14)可点开 Engram、mHC、CSA2 和 MoE。对照 [L24 重选](http://127.0.0.1:5173/#/dsv41/layer/24/attn?op=index-score) 和 [L26 复用](http://127.0.0.1:5173/#/dsv41/layer/26/attn?op=topk) 可追踪 L20 提供的 KV、索引键和候选块。在 [mHC 读出算子图](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=root)中，选中 Weighted sum，通过右侧上游输入追溯 L13 FFN 的系数，或沿下游进入 [RMSNorm](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=norm) 查看均方根缩放与增益。[DSpark 第二阶段](http://127.0.0.1:5173/#/dsv41/dspark/2)可切换查看缓存构建与草稿生成路径。
+
+[Qwen3-8B 第 0 层](http://127.0.0.1:5173/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](http://127.0.0.1:5173/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。Prefill 和 Decode 仅在 DSpark 分支切换。Engram、位置相关的注意力和 MoE 在机制页提供示例位置，改变它可以观察查表列对应的上下文、可见位置或路由示意。复制链接会记录选择和融合假设，接收方须能打开同一站点或文件。
 
 - [L26 的 Top-K 从哪里来](http://127.0.0.1:5173/#/dsv41/layer/26/attn?path=1&op=topk)　直接读取 L24 的索引，L20 提供 KV，候选块通过 L24 间接影响 L26。
 - [13 → 14 能否融合](http://127.0.0.1:5173/#/dsv41/layer/14/memory?tab=2&device=A5)　打开判断条件，比较跨层与层内的 Mega-mHC，再从融合页进入算子图。
@@ -36,23 +69,26 @@ pnpm dev
 
 ## 数据边界
 
-结构和维度来自[固定配置摘录](models/facts.json)与[实现基线](docs/sources.json)。逻辑图按机制展开，省略并行通信、内核细节和部分变换。哈希颜色、稀疏命中、路由 ID 都是确定性示例，参数计数只覆盖标注的逻辑矩阵。当前只对 V4.1 主干的 Engram Gate 和 Mega-mHC 提供条件判定，未覆盖路径会明确提示。没有真实推理、Profiling、视觉塔展开或自动发布。
+结构和维度来自[模型版本清单](models/index.json)与[实现基线](docs/sources.json)。逻辑图按机制展开，省略并行通信、内核细节和部分变换。哈希颜色、稀疏命中、路由 ID 都是确定性示例，参数计数只覆盖标注的逻辑矩阵。当前只对 V4.1 主干的 Engram Gate 和 Mega-mHC 提供条件判定，未覆盖路径会明确提示。没有真实推理、Profiling、视觉塔展开或自动发布。
 
 ## 开发与校验
 
 ```sh
 pnpm generate          # 从本地配置生成目录与布局
 pnpm check             # 生成、文档、类型、Vitest
-pnpm build             # 静态站和离线文件
+pnpm build             # 生成 dist/ 静态站
 pnpm exec playwright install chromium firefox webkit
-pnpm test:e2e          # Chromium 检查离线文件
+pnpm test:e2e          # 自动启动 Vite 预览并用 Chromium 检查构建结果
 ENGINE=firefox APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 ENGINE=webkit APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
-pnpm check:sources     # 可选联网检查，只下载固定版本的 config.json
+pnpm check:sources     # 联网核对上游固定版本与本地配置
+pnpm sync:models dsv41 # 按清单同步指定配置，省略 ID 时同步全部模型
 ```
 
-需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型事实、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
+每个模型的原始配置保存在 `models/<id>/config.json`。更新时先复核上游版本和摘要，再修改[清单](models/index.json)并执行同步。日常构建只读本地文件，浏览器使用生成的目录和布局。[技术设计](docs/02-architecture.md)说明了模型适配与样式分工。
+
+需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型快照、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
 
 [产品路径](docs/01-product.md) · [技术设计](docs/02-architecture.md) · [DeepSeek 源码对照](docs/03-deepseek-v41.md) · [阶段计划和验收](docs/04-plan.md) · [组件组合](docs/05-components.md)
 
-本项目独立实现。llm.arch、HuggingArch 仅用于设计比较，不读取它们的代码、YAML、快照或服务。Solid 2 与 Tailwind 负责页面和交互，ELK 在构建期排版。配色和字体见 [theme.css](src/theme.css)。Inter 与 JetBrains Mono 的拉丁字符及字体授权声明随页面打包，中文沿用系统字体。
+本项目独立实现。llm.arch、HuggingArch 仅用于设计比较，不读取它们的代码、YAML、快照或服务。Solid 2 与 Tailwind 负责页面和交互，算子图按计算分支排版，未覆盖的拓扑由 ELK 在构建期布局。配色和字体见 [theme.css](src/styles/theme.css)。Inter 与 JetBrains Mono 的拉丁字符及字体授权声明随页面打包，中文沿用系统字体。

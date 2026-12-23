@@ -1,51 +1,53 @@
-import { createEffect, Show } from "solid-js"
-import { createExplorer, models, type Controller, type View } from "./controller"
-import { label, nameOf, pressed, role, tracks, type Layer } from "./domain/model"
+import { LayerWorkspace } from "./ui/LayerWorkspace"
+import { cn, wrap, iconButton } from "./ui/styles"
+import { ModelPicker } from "./ui/ModelPicker"
+import { Show } from "solid-js"
+import { createExplorer, type Controller, type View } from "./controller"
+import { pressed, tracks, type Layer } from "./domain/model"
 import { Icon } from "./visuals"
 import { LayerPicker } from "./ui/LayerPicker"
-import { Spine, Cards } from "./ui/LayerView"
-import { Inspector } from "./ui/Inspector"
+import { Architecture } from "./ui/Architecture"
+import { Formula } from "./ui/Formula"
 import { Operators } from "./ui/Operators"
 
 function Switcher(p: { c: Controller }) {
   const c = p.c
   return (
-    <header>
-      <div class="bar wrap">
-        <div class="logo flex items-center gap-2">
+    <header class="border-b border-line bg-white">
+      <div class={cn(wrap, "bar flex h-[54px] items-center max-sm:h-13 max-sm:gap-2")}>
+        <button
+          aria-label="回到模型全景"
+          onClick={() => {
+            c.setHighlight("全部")
+            c.overview()
+          }}
+          class="logo flex shrink-0 items-center gap-2 text-[21px] font-[750] tracking-[-.95px] max-sm:gap-1 max-sm:text-base max-sm:[&>svg]:w-[22px]"
+        >
           <svg width="28" height="30" viewBox="0 0 32 32" aria-hidden="true">
             {tracks.map((i) => (
               <path
                 d={`M1 ${14 + i * 5}C15 ${14 + i * 5} 14 ${3 + i * 5} 31 ${3 + i * 5}`}
-                stroke="var(--primary)"
+                stroke="var(--color-primary)"
                 stroke-width="3"
                 fill="none"
               />
             ))}
           </svg>
           LLMInside
-        </div>
-        <select
-          class="modelName"
-          aria-label="选择模型"
-          value={c.route.model}
-          onChange={(e) => {
-            const m = models.find((v) => v.id === e.currentTarget.value)!
-            c.jump(m.layers[m.id === "dsv41" ? 14 : 0], undefined, m)
-          }}
-        >
-          {["deepseek-ai", "Qwen"].map((org) => (
-            <optgroup label={org === "Qwen" ? "Qwen" : "DeepSeek"}>
-              {models
-                .filter((m) => m.name.startsWith(org))
-                .map((m) => (
-                  <option value={m.id}>{nameOf(m)}</option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-        <div class="controls flex items-center gap-1">
-          <button title="复制当前视图链接" aria-label="复制链接" onClick={c.copy}>
+        </button>
+        <ModelPicker c={c} />
+        <div class="controls ml-auto flex items-center">
+          {c.status() && (
+            <output class="toast pointer-events-none mr-3 text-xs font-medium text-primary max-lg:sr-only">
+              {c.status()}
+            </output>
+          )}
+          <button
+            class={cn(iconButton, "max-sm:w-6")}
+            title="复制当前视图链接"
+            aria-label="复制链接"
+            onClick={c.copy}
+          >
             <svg
               width="16"
               height="16"
@@ -54,29 +56,15 @@ function Switcher(p: { c: Controller }) {
               stroke="currentColor"
               stroke-width="1.8"
             >
-              <rect x="8" y="8" width="13" height="13" rx="2" />
-              <path d="M15 5V4Q15 2 13 2H4Q2 2 2 4V13Q2 15 4 15H5" />
+              {c.status() === "链接已复制" ? (
+                <path stroke="#078277" stroke-width="2.4" d="M3 12L9 18L21 5" />
+              ) : (
+                <>
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M15 5V4Q15 2 13 2H4Q2 2 2 4V13Q2 15 4 15H5" />
+                </>
+              )}
             </svg>
-          </button>
-          <button title="重置本层" aria-label="重置" onClick={c.reset}>
-            <Icon name="reset" />
-          </button>
-          <button aria-label="上一步" disabled={c.index() === 0} onClick={() => c.move(-1)}>
-            <Icon name="back" />
-          </button>
-          <span>
-            {c.index() + 1} / {c.context().steps.length}
-          </span>
-          <button
-            aria-label="下一步"
-            disabled={c.index() === c.context().steps.length - 1}
-            onClick={() => c.move(1)}
-          >
-            <Icon name="next" />
-          </button>
-          <button class="play" onClick={c.play}>
-            <Icon name={c.playing() ? "pause" : "play"} />
-            {c.playing() ? "暂停演示" : c.context().steps.length === 1 ? "查看步骤" : "逐步演示"}
           </button>
         </div>
       </div>
@@ -88,153 +76,119 @@ function Navigator(p: View) {
   const { m, l, phase } = p.ctx,
     c = p.c,
     r = c.route
-  const list = l.draft ? m.draft : m.layers
-  const samples = () => Math.min(m.context - 4, Math.floor(r.token / 4) * 4)
-  const pick = (layer: Layer) => c.jump(layer, layer.draft === l.draft ? r.step : undefined)
-  let strip!: HTMLDivElement
-  createEffect(
-    () => l,
-    () => {
-      const chosen = strip.querySelector("button[aria-pressed=true]") as HTMLElement
-      if (chosen) strip.scrollLeft = chosen.offsetLeft - strip.clientWidth / 2
-    },
-  )
+  const list = [...m.layers, ...m.draft],
+    position = list.indexOf(l)
+  const pick = (layer: Layer) => c.jump(layer)
+  const overview = () => r.view === "model"
   return (
-    <>
-      <div class="context">
-        <div class="layerPicker">
-          <button aria-label="上一层" disabled={!l.index} onClick={() => pick(list[l.index - 1])}>
-            <Icon name="back" />
+    <div class="crumbs flex min-h-[60px] items-center gap-2.5 text-[15px] font-semibold max-lg:flex-wrap max-lg:py-2.5 max-sm:min-h-13 max-sm:gap-1.5 max-sm:text-[13px] [&>svg]:text-slate-400">
+      <button
+        class="homeMap order-[-2] flex items-center gap-2 text-primary enabled:hover:underline disabled:text-ink disabled:opacity-100"
+        disabled={overview()}
+        onClick={() => c.overview()}
+      >
+        <Icon name="map" />
+        模型全景
+      </button>
+      {r.view === "module" && <Icon name="next" />}
+      {r.view === "module" ? (
+        <>
+          <button class="layerBack text-primary hover:underline" onClick={() => c.jump(l)}>
+            {l.draft ? "Stage " : "Layer "}
+            {l.index}
           </button>
-          <LayerPicker {...p} />
-          <button
-            aria-label="下一层"
-            disabled={l.index === list.length - 1}
-            onClick={() => pick(list[l.index + 1])}
-          >
-            <Icon name="next" />
-          </button>
-        </div>
-        <span class="contextNote">
-          {list.length} {l.draft ? "stages" : "layers"} <em>·</em> {m.streams}{" "}
-          {m.streams > 1 ? "streams" : "stream"} <em>·</em> d = {m.dim}
-        </span>
-        <div class="phase">
-          {(["prefill", "decode"] as const).map((mode) => (
-            <button aria-pressed={pressed(phase === mode)} onClick={() => c.jump(l, r.step, m, mode)}>
-              {mode === "decode" ? "Decode" : "Prefill"}
-            </button>
-          ))}
-        </div>
-        <div class="samples">
-          <span>示例 Token</span>
-          <input
-            aria-label="Token 位置"
-            type="number"
-            min="0"
-            max={m.context - 1}
-            value={r.token}
-            onChange={(e) => {
-              const el = e.currentTarget
-              if (el.validity.valid && el.value !== "") c.token(el.valueAsNumber)
-              else el.value = String(r.token)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") e.currentTarget.blur()
-            }}
-          />
-          {tracks.map((i) => (
-            <button aria-pressed={pressed(samples() + i === r.token)} onClick={() => c.token(samples() + i)}>
-              {samples() + i}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div class="layerBar">
-        <div class="strip" ref={strip} role="group" aria-label="层导航">
-          {list.map((t) => (
+          <Icon name="next" />
+          <span aria-current="page" class="text-ink">
+            {c.step().name}
+          </span>
+        </>
+      ) : (
+        <div class={cn("layerPicker flex items-center gap-1", overview() ? "ml-auto" : "ml-3 max-sm:ml-0")}>
+          {!overview() && (
             <button
-              aria-label={label(t)}
-              title={`${label(t)} · ${t.memory ? "Engram · " : ""}${t.attention} · ${role(t)}`}
-              class={t.memory ? "memory" : t.attention.toLowerCase()}
-              aria-pressed={pressed(t === l)}
-              onClick={() => pick(t)}
+              class={iconButton}
+              aria-label="上一层"
+              disabled={position <= 0}
+              onClick={() => pick(list[position - 1])}
             >
-              {t.index}
+              <Icon name="back" />
             </button>
-          ))}
+          )}
+          <LayerPicker {...p} />
+          {!overview() && (
+            <button
+              class={iconButton}
+              aria-label="下一层"
+              disabled={position === list.length - 1}
+              onClick={() => pick(list[position + 1])}
+            >
+              <Icon name="next" />
+            </button>
+          )}
         </div>
-        {m.spark && (
-          <button
-            class="draftSwitch"
-            onClick={() => (l.draft ? c.jump(m.layers[m.spark!.targets[0]], "read") : c.jump(m.draft[0]))}
-          >
-            {l.draft ? "主干层" : "DSpark"} <Icon name="next" />
-          </button>
-        )}
-        <button class="graphSwitch" onClick={() => c.update({ op: "root" })}>
-          <Icon name="expand" /> 算子图
-        </button>
-      </div>
-    </>
+      )}
+      {overview() ? (
+        <span class="overviewStats -order-1 flex items-center gap-4.5 text-[13px] font-medium text-soft before:h-4.5 before:w-px before:bg-line max-sm:hidden">
+          <span>
+            {m.layers.length} 主干层{m.spark && ` · ${m.draft.length} DSpark 阶段`}
+          </span>
+          <span title="每个 Token 的隐藏向量宽度">
+            <Formula tex={`d = ${m.dim}`} />
+          </span>
+          <span title="并行传递的残差向量数">{m.streams} 路残差流</span>
+          {m.checkpoint && (
+            <span title={`仅展示文本主干，未展开 ${m.checkpoint.visionLayers} 层视觉编码器`}>仅文本主干</span>
+          )}
+        </span>
+      ) : (
+        l.draft && (
+          <div class="phase ml-auto flex items-center rounded-lg bg-slate-200/80 p-[3px]">
+            {(["prefill", "decode"] as const).map((mode) => (
+              <button
+                class="rounded-md px-2.5 py-1 text-xs font-[550] text-soft aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-sm"
+                aria-pressed={pressed(phase === mode)}
+                onClick={() => c.jump(l, r.view === "module" ? r.step : undefined, m, mode)}
+              >
+                {mode === "decode" ? "Decode" : "Prefill"}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+    </div>
   )
 }
 
 function MainView(p: View) {
-  const c = p.c,
-    { l, m } = p.ctx
-  let panel!: HTMLDivElement
-  createEffect(
-    () => c.sheet(),
-    (open) => {
-      if (!open) return
-      const target = document.activeElement as HTMLElement
-      const behind = document.querySelectorAll<HTMLElement>(
-        ".explorer > header,.context,.layerBar,.spine,.cards",
-      )
-      behind.forEach((node) => {
-        node.inert = true
-      })
-      panel.querySelector<HTMLButtonElement>("nav button[aria-pressed=true]")?.focus()
-      return () => {
-        behind.forEach((node) => {
-          node.inert = false
-        })
-        if (!c.route.op) target?.focus({ preventScroll: true })
-      }
-    },
-  )
+  const { c } = p
   return (
-    <main class="wrap">
+    <main class={wrap}>
       <Navigator {...p} />
-      <div class={`workspace ${m.streams === 1 ? "single" : ""} ${l.draft ? "sparkView" : ""}`} ref={panel}>
-        <Spine {...p} />
-        <Cards {...p} />
-        {c.sheet() && <button class="scrim" aria-label="关闭" onClick={c.close} />}
-        <Inspector {...p} />
-      </div>
-      <footer>
-        <span>哈希、注意力命中与路由为示意 · 未运行推理</span>
-        <span>
-          {label(l)}　/　{nameOf(m)}
-        </span>
-      </footer>
+      {c.status() && c.status() !== "链接已复制" && (
+        <div
+          class="mb-2 rounded-md bg-blue-50 p-2 text-center text-xs text-primary lg:hidden"
+          aria-hidden="true"
+        >
+          {c.status()}
+        </div>
+      )}
+      <Show keyed when={c.route.view === "model" ? "model" : "layer"}>
+        {(view) => (view === "model" ? <Architecture {...p} overview /> : <LayerWorkspace {...p} />)}
+      </Show>
       <Show keyed when={c.route.op ? c.step() : null}>
         {(_step) => <Operators {...p} />}
       </Show>
     </main>
   )
 }
-
 export function Explorer() {
   const c = createExplorer()
   return (
-    <div class="explorer" data-play={c.playing() ? "on" : "off"}>
+    <div class="explorer min-h-dvh">
       <Switcher c={c} />
       <Show when={c.context()} keyed>
         {(ctx) => <MainView c={c} ctx={ctx} />}
       </Show>
-      {c.status() && <output class="toast">{c.status()}</output>}
     </div>
   )
 }

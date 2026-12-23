@@ -1,0 +1,149 @@
+import { createSignal, Show, onCleanup } from "solid-js"
+import type { View } from "../controller"
+import { Icon } from "../visuals"
+import { Architecture } from "./Architecture"
+import { Cards } from "./LayerView"
+import { Formula } from "./Formula"
+import { AttentionDetails } from "./AttentionDetails"
+import { Inspector } from "./Inspector"
+import { button, cn, iconButton } from "./styles"
+
+function ModuleBody(p: View) {
+  const { c } = p
+  return (
+    <div class="moduleBody grid min-w-0 auto-rows-max content-start gap-2.5 pb-1 sm:[scrollbar-width:thin] sm:overflow-y-auto sm:overscroll-contain @min-[860px]:grid-cols-[minmax(0,1.5fr)_minmax(330px,1fr)] @min-[860px]:items-start">
+      <div class="modulePanel grid min-w-0 gap-2.5">
+        <Cards {...p} />
+        <div class="equationPanel overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]">
+          <Formula
+            tex={
+              c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
+                ? "g_j=0 \\implies x'_j=x_j"
+                : c.step().formula
+            }
+            display
+          />
+        </div>
+      </div>
+      <Inspector {...p} />
+      <AttentionDetails {...p} />
+    </div>
+  )
+}
+
+export function LayerWorkspace(p: View) {
+  const { c, ctx } = p
+  let root!: HTMLDivElement
+  const [size, setSize] = createSignal(46)
+  const [expanded, expand] = createSignal(false)
+  const open = () => c.route.view === "module"
+  const index = () => ctx.steps.indexOf(c.step())
+  const move = (offset: number) => c.show(ctx.steps[index() + offset].id)
+  const resize = (value: number) => setSize(Math.round(Math.min(64, Math.max(36, value))))
+  function close() {
+    const target = root.querySelector<SVGGElement>('[data-step="' + c.step().id + '"]')
+    expand(false)
+    c.jump(ctx.l)
+    requestAnimationFrame(() => target?.focus({ preventScroll: true }))
+  }
+  function escape(e: KeyboardEvent) {
+    if (
+      e.key !== "Escape" ||
+      e.defaultPrevented ||
+      e.isComposing ||
+      !open() ||
+      c.route.op ||
+      document.querySelector("dialog[open],.modelPopup,.choicePopup")
+    )
+      return
+    close()
+  }
+  window.addEventListener("keydown", escape)
+  onCleanup(() => window.removeEventListener("keydown", escape))
+  return (
+    <div ref={root} class="layerWorkspace relative flex min-w-0">
+      <div class={cn("min-w-0 flex-1", open() && "max-sm:hidden", open() && expanded() && "hidden")}>
+        <Architecture {...p} overview={false} />
+      </div>
+      <Show when={open()}>
+        {!expanded() && (
+          <div
+            role="separator"
+            tabindex="0"
+            aria-orientation="vertical"
+            aria-label="调整详情宽度"
+            aria-valuenow={size()}
+            aria-valuemin={36}
+            aria-valuemax={64}
+            class="hidden w-3.5 cursor-col-resize touch-none items-center justify-center rounded-lg before:h-12 before:w-1 before:rounded-full before:bg-slate-300 hover:before:bg-primary focus-visible:before:bg-primary sm:flex"
+            onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                const b = root.getBoundingClientRect()
+                resize((100 * (b.right - e.clientX)) / b.width)
+              }
+            }}
+            onKeyDown={(e) => {
+              if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+                e.preventDefault()
+                resize(size() + (e.key === "ArrowLeft" ? 2 : -2))
+              }
+            }}
+            onDblClick={() => resize(46)}
+          />
+        )}
+        <section
+          aria-label="模块详情"
+          class={cn(
+            "detail @container flex h-[max(530px,100dvh-135px)] w-full min-w-0 flex-col gap-2 max-sm:h-auto",
+            !expanded() && "sm:w-[clamp(350px,var(--pane),calc(100%-304px))]",
+          )}
+          style={{ "--pane": size() + "%" }}
+        >
+          <div class="flex items-center gap-1 rounded-lg border border-line bg-white p-1 max-sm:sticky max-sm:top-0 max-sm:z-10">
+            <button
+              class={iconButton}
+              disabled={index() === 0}
+              aria-label="上一个模块"
+              onClick={() => move(-1)}
+            >
+              <Icon name="back" />
+            </button>
+            <span class="text-xs font-medium text-soft tabular-nums">
+              模块 {index() + 1} / {ctx.steps.length}
+            </span>
+            <button
+              class={iconButton}
+              disabled={index() === ctx.steps.length - 1}
+              aria-label="下一个模块"
+              onClick={() => move(1)}
+            >
+              <Icon name="next" />
+            </button>
+            <button
+              class={cn(button, "openGraph ml-auto text-primary")}
+              onClick={() => c.update({ op: "root" })}
+            >
+              <Icon name="graph" />
+              算子图
+            </button>
+            <button
+              class={cn(iconButton, "max-sm:hidden")}
+              aria-label={expanded() ? "恢复分栏" : "展开详情"}
+              title={expanded() ? "恢复分栏" : "展开详情"}
+              onClick={() => expand(!expanded())}
+            >
+              <Icon name={expanded() ? "collapse" : "expand"} />
+            </button>
+            <button class={iconButton} aria-label="关闭详情" title="关闭详情 (Esc)" onClick={close}>
+              <Icon name="close" />
+            </button>
+          </div>
+          <Show when={c.step()} keyed>
+            {(_step) => <ModuleBody {...p} />}
+          </Show>
+        </section>
+      </Show>
+    </div>
+  )
+}

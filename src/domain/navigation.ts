@@ -5,13 +5,16 @@ import { stepsFor, type StepId } from "./steps.ts"
 
 export const tabs = ["机制", "张量", "融合"]
 export type Route = {
+  view: "model" | "layer" | "module"
   model: string
+  supportsFusion: boolean
   layer: number
   draft: boolean
   phase: Phase
   step: StepId
   tab: number
   token: number
+  group: number
   gram: number
   stream: number
   path: number
@@ -24,13 +27,16 @@ export function initial(m: Model, l: Layer, phase: Phase = "decode", step?: Step
   const steps = stepsFor(m, l, phase)
   const token = Math.min(m.context - 1, Math.max(0, q))
   return {
+    view: step ? "module" : "layer",
     model: m.id,
+    supportsFusion: !!m.flash,
     layer: l.index,
     draft: l.draft,
-    phase,
+    phase: l.draft ? phase : "decode",
     step: steps.find((s) => s.id === step)?.id ?? steps[0].id,
     tab: 0,
     token,
+    group: 0,
     gram: 1,
     stream: 2,
     path: 0,
@@ -40,21 +46,62 @@ export function initial(m: Model, l: Layer, phase: Phase = "decode", step?: Step
     op: "",
   }
 }
+// Only state owned by the current view belongs in a shareable link.
+const scope: Record<StepId, string[]> = {
+  attn: ["token", "path", "group", "slot"],
+  memory: ["token", "gram", "mask"],
+  ffn: ["expert", "token"],
+  head: ["slot"],
+  taps: [],
+  read: ["stream"],
+  mix: ["stream"],
+  write: ["stream"],
+  inject: ["stream"],
+}
+function accepts(r: Route, key: keyof Route) {
+  if (key === "phase") return r.draft && r.view !== "model"
+  if (r.view !== "module") return false
+  if (key === "tab" || key === "op") return true
+  if ((r.draft && r.phase === "prefill") || (key === "slot" && !r.draft)) return false
+  return scope[r.step].includes(key)
+}
 export function href(r: Route, scenario: Scenario = defaults) {
-  const base = `#/${r.model}/${r.draft ? "dspark" : "layer"}/${r.layer}/${r.step}`
+  const root = `#/${r.model}`
+  const layer = `${root}/${r.draft ? "dspark" : "layer"}/${r.layer}`
+  const base = r.view === "model" ? root : r.view === "layer" ? layer : layer + "/" + r.step
   const query = new URLSearchParams()
-  for (const key of ["tab", "token", "gram", "stream", "path", "expert", "slot", "phase", "op"] as const) {
+  for (const key of [
+    "tab",
+    "token",
+    "gram",
+    "group",
+    "stream",
+    "path",
+    "expert",
+    "slot",
+    "phase",
+    "op",
+  ] as const) {
+    if (!accepts(r, key)) continue
+    if (
+      (key === "phase" && r.phase === "decode") ||
+      (key === "gram" && r.gram === 1) ||
+      (key === "stream" && r.stream === 2) ||
+      (key === "token" && r.token === 4094)
+    )
+      continue
     if (
       r[key] !== "" &&
       (r[key] !== 0 || key === "token" || key === "expert" || key === "gram" || key === "stream")
     )
       query.set(key, String(r[key]))
   }
-  for (const [key, value] of Object.entries(scenario)) {
-    if (value !== "unknown") query.set(key, value)
-  }
-  if (!r.mask) query.set("mask", "0")
-  return base + "?" + query
+  if (r.view === "module" && r.tab === 2 && !r.draft && r.supportsFusion)
+    for (const [key, value] of Object.entries(scenario)) {
+      if (value !== "unknown") query.set(key, value)
+    }
+  if (accepts(r, "mask") && !r.mask) query.set("mask", "0")
+  return query.size ? base + "?" + query : base
 }
 export function parseScenario(hash: string): Scenario {
   const params = new URLSearchParams(hash.split("?")[1])
@@ -78,8 +125,11 @@ export function parseRoute(models: Model[], hash: string): Route {
     const value = params.get(key)
     return value !== null && /^\d+$/.test(value) && Number(value) <= max ? Number(value) : def
   }
-  const layer =
-    (kind === "dspark" ? model.draft : model.layers)[Number(n)] ?? model.layers[model.id === "dsv41" ? 14 : 0]
+  const overview = kind !== "layer" && kind !== "dspark"
+  // Keep the Layer 14 example for broken V4.1 deep links only.
+  const layer = overview
+    ? model.layers[0]
+    : ((kind === "dspark" ? model.draft : model.layers)[Number(n)] ?? model.layers[model.flash ? 14 : 0])
   const alias: Record<string, StepId> = { engram: "memory", attention: "attn", moe: "ffn", mhc: "read" }
   const route = initial(
     model,
@@ -88,7 +138,9 @@ export function parseRoute(models: Model[], hash: string): Route {
     alias[step] ?? (step as StepId),
     num("token", model.context - 1, 4094),
   )
+  route.view = overview ? "model" : step ? "module" : "layer"
   route.tab = num("tab", 2, params.get("view") === "fusion" ? 2 : 0)
+  route.group = layer.attention === "GQA" ? num("group", model.kvHeads - 1) : 0
   route.gram = num("gram", 2, 1)
   route.stream = num("stream", 3, 2)
   route.path = layer.attention === "SWA" ? 0 : num("path", 1)
@@ -96,6 +148,12 @@ export function parseRoute(models: Model[], hash: string): Route {
   route.mask = params.get("mask") !== "0"
   route.slot = num("slot", (model.spark?.block ?? 1) - 1)
   const op = params.get("op") ?? ""
-  route.op = /^[\w-]{1,32}$/.test(op) ? op : ""
+  route.op = route.view === "module" && /^[\w-]{1,32}$/.test(op) ? op : ""
+  if (route.draft && route.phase === "prefill" && route.step === "attn" && route.op === "kv")
+    route.op = "kvproj"
+  if (!accepts(route, "phase")) route.phase = "decode"
+  const base = initial(model, layer, route.phase, route.step, accepts(route, "token") ? route.token : 4094)
+  for (const k of ["tab", "token", "group", "gram", "stream", "path", "slot", "mask", "expert"] as const)
+    if (!accepts(route, k)) Object.assign(route, { [k]: base[k] })
   return route
 }

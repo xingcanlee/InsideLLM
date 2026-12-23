@@ -1,1 +1,13 @@
-{"semi":false,"printWidth":110,"trailingComma":"all"}
+{
+  "semi": false,
+  "printWidth": 110,
+  "trailingComma": "all",
+  "plugins": [
+    "prettier-plugin-tailwindcss"
+  ],
+  "tailwindStylesheet": "./src/styles/theme.css",
+  "tailwindFunctions": [
+    "cn",
+    "clsx"
+  ]
+}

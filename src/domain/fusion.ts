@@ -28,11 +28,11 @@ export function gate(s: Scenario) {
   if (s.device === "unknown" || s.rotated === "unknown") return "待确认设备与旋转权重"
   if (s.rotated === "yes" && s.device === "A3") return "fused_engram_gate_a3"
   if (s.rotated === "no" && s.device === "A5") return "fused_engram_gate"
-  return "engram_gate · 通用路径"
+  return "engram_gate / 通用路径"
 }
 
 export function mega(m: Model, from: number, to: number, s: Scenario) {
-  if (m.id !== "dsv41" || !m.layers[from] || !m.layers[to] || to < from || to > from + 1)
+  if (!m.flash || !m.layers[from] || !m.layers[to] || to < from || to > from + 1)
     return { status: "unmapped", reason: "无对应规则" }
   if (from !== to && m.layers[to].memory) return { status: "blocked", reason: "Engram 须先更新残差" }
   if (s.device === "A3" || m.streams !== 4 || m.dim % 1024 || !m.iterations)
@@ -52,7 +52,7 @@ export function mega(m: Model, from: number, to: number, s: Scenario) {
     : { status: "eligible", reason: "满足列出的基础条件" }
 }
 export function boundaries(m: Model, l: Layer, s: Scenario) {
-  if (l.draft || m.id !== "dsv41") return []
+  if (l.draft || !m.flash) return []
   const i = l.index
   return [
     [i - 1, i],
@@ -63,7 +63,7 @@ export function boundaries(m: Model, l: Layer, s: Scenario) {
     .map(([from, to]) => ({
       from,
       to,
-      title: from === to ? label(l) + " Attention → FFN" : `L${from} FFN → L${to} Attention`,
+      title: from === to ? label(l) + " Attention 到 FFN" : `L${from} FFN 到 L${to} Attention`,
       inside: from === to,
       ...mega(m, from, to, s),
     }))

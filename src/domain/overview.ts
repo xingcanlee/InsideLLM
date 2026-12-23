@@ -1,0 +1,174 @@
+import { label, role, type Layer, type Model } from "./model.ts"
+import { sharing } from "./mechanisms/flash.ts"
+
+export function describeLayer(m: Model, l: Layer) {
+  const s = sharing(m, l)
+  const tags = [
+    l.attention,
+    l.experts ? "MoE" : "Dense",
+    m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual",
+  ]
+  if (l.ple) tags.push("PLE")
+  if (l.memory) tags.push("Engram")
+  if (l.draft) tags.push("DSpark")
+  if (l.hash) tags.push("Hash")
+  if (s.producer) tags.push("KV 源")
+  if (s.localIndex) tags.push(s.indexOnly ? "索引源" : "本层计算索引")
+  if (s.publishes) tags.push("候选源")
+  if (s.reselect) tags.push("重选")
+  if (s.kind === "复用") tags.push("复用")
+  const tap = !l.draft && m.spark?.targets.includes(l.index)
+  if (tap) tags.push("DSpark 输入")
+  const name = label(l)
+  const summary = s.indexOnly
+    ? s.localIndex
+      ? "DSA / 索引源"
+      : `DSA / 索引 L${s.index}`
+    : s.publishes
+      ? "1:1 候选源"
+      : s.producer
+        ? `${l.ratio}:1 KV 源`
+        : s.reselect
+          ? "重选索引"
+          : s.indexed
+            ? `KV L${s.kv} / 索引 L${s.index}`
+            : l.draft || l.hash
+              ? role(l)
+              : l.attention + " / " + (l.experts ? "MoE" : "SwiGLU")
+  const details = [
+    l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
+    s.indexOnly
+      ? "本层独立计算 MLA 的 KV 潜变量"
+      : s.indexed
+        ? `KV 取自 L${s.kv}，索引取自 L${s.index}`
+        : l.draft
+          ? `读取 DS${l.index} 的主干窗口和草稿块`
+          : m.window
+            ? `窗口 ${m.window} 个位置`
+            : m.blockSize && l.attention !== "GDN"
+              ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
+              : l.attention === "GDN" && m.linear
+                ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
+                : l.attention === "GQA"
+                  ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
+                  : `${m.heads} 个查询头`,
+    s.publishes
+      ? `发布至多 ${m.candidate!.blocks} 个候选块，每块 ${m.candidate!.size} 个位置`
+      : s.candidate !== null
+        ? s.reselect
+          ? `候选块来自 L${s.candidate}`
+          : `沿用 L${s.index} 在 L${s.candidate} 候选池中的选择`
+        : null,
+    l.experts ? `路由专家 ${l.top} / ${l.experts}${l.shared ? `，共享专家 ${l.shared}` : ""}` : "稠密前馈",
+    tap ? "DSpark 在此层输入处抽取残差" : null,
+  ].filter(Boolean)
+  const secondary = s.indexed
+    ? s.indexOnly
+      ? s.localIndex
+        ? "索引源"
+        : `索引 L${s.index}`
+      : summary
+    : l.hash
+      ? "哈希路由"
+      : ""
+  return {
+    secondary,
+    layer: l,
+    name,
+    summary,
+    tags,
+    details,
+    sharing: s,
+    text: [name, summary, ...tags].join(" ").toLowerCase(),
+  }
+}
+
+// Split only at structural boundaries. A repeated or alternating local block can
+// wrap anywhere. Keep shared KV rows separate and pack whole index-only groups.
+export function overviewBands(m: Model, capacity = 8) {
+  const bands: { rows: Layer[][] }[] = []
+  const shared = (l: Layer) => [l.kv, l.selection].some((i) => i !== null && i !== l.index)
+  const publishers = new Set(m.layers.filter(shared).flatMap((l) => [l.kv, l.selection]))
+  const indexGroupSize = new Map<number, number>()
+  for (const l of m.layers)
+    if (l.kv === null && l.selection !== null)
+      indexGroupSize.set(l.selection, 1 + (indexGroupSize.get(l.selection) ?? 0))
+  function linked(l: Layer) {
+    return l.kv !== null && (shared(l) || publishers.has(l.index))
+  }
+  for (const l of m.layers) {
+    let band = bands.at(-1)
+    const prev = band?.rows.at(-1)?.at(-1)
+    if (
+      !band ||
+      !prev ||
+      m.sections?.some((s) => s.start === l.index) ||
+      prev.experts !== l.experts ||
+      prev.shared !== l.shared ||
+      prev.top !== l.top ||
+      prev.hash !== l.hash ||
+      prev.intermediate !== l.intermediate ||
+      linked(prev) !== linked(l) ||
+      ((linked(prev) || linked(l)) && (prev.ratio !== l.ratio || prev.attention !== l.attention))
+    ) {
+      band = { rows: [] }
+      bands.push(band)
+    }
+    const row = band.rows.at(-1)
+    if (
+      !row ||
+      row.length >= capacity ||
+      (l.selection === l.index &&
+        l.kv === null &&
+        (row.length + (indexGroupSize.get(l.index) ?? 1) > capacity || row[0].selection !== row[0].index)) ||
+      (linked(l) && (row[0].selection !== l.selection || row[0].kv !== l.kv))
+    )
+      band.rows.push([l])
+    else row.push(l)
+  }
+  for (const band of bands) {
+    // Narrow screens can split a KV sharing cycle, but never join two cycles.
+    for (let i = 1; i < band.rows.length; i++) {
+      const prev = band.rows[i - 1],
+        row = band.rows[i]
+      if (
+        row[0].kv !== null &&
+        row[0].kv === prev[0].kv &&
+        row[0].selection === prev[0].selection &&
+        row.length + 1 < prev.length
+      )
+        row.unshift(...prev.splice(Math.ceil((prev.length + row.length) / 2)))
+    }
+  }
+  return bands
+}
+
+export const terms: Record<string, string> = {
+  d: "每个 Token 的隐藏向量宽度。残差流数表示并行传递的向量数。",
+  SWA: "只访问局部滑动窗口。草稿阶段还可访问当前草稿块。",
+  CSA2: "局部窗口与跨层共享的长程 KV 共同参与注意力。",
+  "KV 源": "生成长程 KV 和索引键。2:1 表示两个位置压缩为一个槽。",
+  本层计算索引: "包含生成长程 KV 的源层，以及在候选池内重选的层。",
+  索引源: "计算 Top-K 位置，后续层可以沿用选择结果。",
+  候选源: "按 1:1 生成长程 KV，并为后续重选提供候选块。",
+  重选: "沿用先前的长程 KV，在候选块内重新打分选取位置。",
+  复用: "沿用先前计算的索引或 KV，聚焦层号查看来源。",
+  Engram: "根据相邻 Token 查找记忆，按门控结果更新残差。",
+  mHC: "跨多路残差进行加权读出、混合和写回。",
+  MoE: "浅色为本次选中的路由专家，深色为共享专家。聚焦层号可查看数量。",
+  DSpark: "对目标层的输入残差求均值，拼接投影后供各草稿阶段生成上下文 KV。",
+  Markov: "用前一 Token 修正当前位置的采样分布。",
+  MSA: "逐块取索引最大分数，选择若干块执行稀疏注意力。",
+  QSA: "用压缩索引检索完整块，额外读取未完成块中的可见位置。",
+  PLE: "融合多个阶数的哈希嵌入，通过门控与短卷积注入残差。",
+  "Gated residual": "使用低秩门控进行多路读出，写回时保留每条原始残差。",
+  GQA: "多个查询头共用同一组键和值。",
+  GDN: "Gated DeltaNet，通过门控的 Delta 规则更新状态。",
+  MLA: "用低秩向量压缩键和值，位置分量单独缓存。",
+  DSA: "使用稀疏索引选取历史位置。",
+  CSA: "窗口与稀疏压缩槽联合读取。",
+  HCA: "读取窗口以及全部可见的高压缩槽。",
+  Hash: "按 Token ID 查表选择路由专家。",
+  Dense: "所有位置使用同一个前馈网络。",
+  Residual: "旁路残差与子层输出相加。",
+}

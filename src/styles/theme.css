@@ -1,0 +1,129 @@
+@import "tailwindcss" source(none);
+@import "./diagram.css";
+@source "../*.tsx";
+@source "../ui";
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?no-inline") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?no-inline")
+    format("woff2");
+}
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-xs: 601px;
+  --breakpoint-sm: 701px;
+  --breakpoint-md: 821px;
+  --breakpoint-lg: 1031px;
+  --breakpoint-xl: 1160px;
+}
+
+@theme static {
+  --cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
+  --font-sans: Inter, "Segoe UI", var(--cjk), sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, var(--cjk), monospace;
+  --color-ink: #182336;
+  --color-body: #38485d;
+  --color-soft: #56657a;
+  --color-line: #dce2eb;
+  --color-primary: #3156cc;
+  --color-paper: #fff;
+  --color-canvas: #f4f6f9;
+  --color-hit: #bd590a;
+  --color-hit-edge: #a85109;
+}
+@theme inline {
+  --color-accent: var(--accent);
+  --color-wash: var(--wash);
+  --color-pale: var(--pale);
+  --color-mark: var(--mark);
+}
+@layer base {
+  :root {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: 14px;
+  }
+  body:has(dialog[open]) {
+    overflow: hidden;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+    opacity: 0.35;
+  }
+  button,
+  a {
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-duration: 150ms;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  input[type="number"] {
+    appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    button,
+    a {
+      transition: none;
+    }
+  }
+}
+@layer components {
+  .draft {
+    --accent: #985216;
+    --mark: #bc7529;
+    --wash: #fff4e4;
+    --pale: #f4d5b0;
+  }
+  .engram {
+    --accent: #6846b8;
+    --wash: #f4f0fd;
+    --pale: #d4c7f5;
+    --mark: #8663cf;
+  }
+  .mhc {
+    --accent: #096e67;
+    --wash: #e8f6f2;
+    --pale: #a3d8ce;
+    --mark: #168980;
+  }
+  .csa {
+    --accent: #245ca7;
+    --wash: #edf4fe;
+    --pale: #bfd5f4;
+    --mark: #477fcd;
+  }
+  .moe {
+    --accent: #9c395e;
+    --wash: #fcf0f4;
+    --pale: #edc6d4;
+    --mark: #bf5b80;
+  }
+}

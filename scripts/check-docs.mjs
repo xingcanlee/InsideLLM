@@ -1,3 +1,4 @@
+import { loadFacts } from "./sources.ts"
 import assert from "node:assert/strict"
 import { access, readFile, readdir } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
@@ -16,7 +17,7 @@ for (const file of ["config.json", "inference/model.py"]) {
   assert.match(sources.model.sha256[file], /^[a-f0-9]{64}$/)
 }
 
-const facts = JSON.parse(await readFile("models/facts.json", "utf8"))
+const facts = await loadFacts()
 let count = 0
 for (const file of files) {
   const md = await readFile(file, "utf8")
@@ -25,9 +26,14 @@ for (const file of files) {
       const { hash } = new URL(href)
       if (hash) {
         const [, id, kind, index] = hash.split("/")
-        const { config } = facts.find((f) => f.id === id)
-        const limit = kind === "dspark" ? config.num_nextn_predict_layers : config.num_hidden_layers
-        assert(/^\d+$/.test(index) && Number(index) < limit, href)
+        const model = facts.find((f) => f.id === id)
+        assert(model, href)
+        if (kind !== undefined) {
+          assert(kind === "layer" || kind === "dspark", href)
+          const { config } = model
+          const limit = kind === "dspark" ? config.num_nextn_predict_layers : config.num_hidden_layers
+          assert(/^\d+$/.test(index) && Number(index) < limit, href)
+        }
       }
     } else if (href.startsWith("https://")) {
       for (const source of Object.values(sources)) {

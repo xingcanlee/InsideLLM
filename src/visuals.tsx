@@ -1,16 +1,35 @@
+import { cn, toggle } from "./ui/styles"
 import { pressed, range, tracks, type Layer, type Model } from "./domain/model"
 import { paths, type StepId } from "./domain/steps"
+import { clsx } from "clsx"
 import { Repeat } from "solid-js"
 
 export function Icon(p: {
-  name: "play" | "pause" | "next" | "back" | "reset" | "expand" | "close" | "arrow" | "link"
+  name:
+    | "map"
+    | "plus"
+    | "minus"
+    | "next"
+    | "back"
+    | "reset"
+    | "expand"
+    | "close"
+    | "arrow"
+    | "link"
+    | "collapse"
+    | "graph"
+    | "pin"
 }) {
   const paths = {
-    play: "M7 4L20 12L7 20Z",
-    pause: "M8 5V19M16 5V19",
+    map: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
+    plus: "M5 12H19M12 5V19",
+    minus: "M5 12H19",
     next: "M9 5L16 12L9 19",
     back: "M15 5L8 12L15 19",
     reset: "M3 10A9 9 0 1 1 5 18M3 4V10H9",
+    pin: "M14 3L21 10L17 11L13 16L8 11L13 7ZM10 14L4 20",
+    graph: "M9 3H15V8H9ZM3 16H9V21H3ZM15 16H21V21H15ZM12 8V12M6 16V12H18V16",
+    collapse: "M4 10H10V4M14 4V10H20M20 14H14V20M10 20V14H4",
     expand: "M4 10V4H10M14 4H20V10M20 14V20H14M10 20H4V14",
     close: "M5 5L19 19M19 5L5 19",
     arrow: "M3 12H21M15 6L21 12L15 18",
@@ -21,7 +40,7 @@ export function Icon(p: {
       width="16"
       height="16"
       viewBox="0 0 24 24"
-      fill={p.name === "play" ? "currentColor" : "none"}
+      fill="none"
       stroke="currentColor"
       stroke-width="2"
       stroke-linejoin="round"
@@ -35,61 +54,6 @@ export function Icon(p: {
 
 type Choice = { value: number; pick: (i: number) => void }
 
-export function HashBank(p: Choice & { sample: number }) {
-  return (
-    <div class="hashBank">
-      {range(3).map((i) => (
-        <button type="button" aria-pressed={pressed(i === p.value)} onClick={() => p.pick(i)}>
-          <span>{i + 2}-gram</span>
-          {range(8).map((h) => (
-            <i style={{ opacity: String(0.35 + ((h * 7 + i * 5 + p.sample * 3) % 9) / 14) }} />
-          ))}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function Column(p: Choice) {
-  return (
-    <div class="comb" role="group" aria-label="选择输出流">
-      {tracks.map((i) => (
-        <button title={`输出流 ${i}`} aria-pressed={pressed(i === p.value)} onClick={() => p.pick(i)}>
-          {tracks.map(() => (
-            <i />
-          ))}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function Bundle(p: { stream: number; off?: boolean }) {
-  return (
-    <svg viewBox="0 0 156 75" class="bundle" aria-label="共享 V 向四条流注入">
-      <rect x="1" y="24" width="32" height="26" rx="5" fill="var(--wash)" stroke="currentColor" />
-      <text x="17" y="41" fill="currentColor" text-anchor="middle">
-        V
-      </text>
-      {tracks.map((i) => (
-        <g opacity={!p.off && i === p.stream ? 1 : 0.47}>
-          <path
-            d={`M33 37C65 37 58 ${10 + i * 18} 93 ${10 + i * 18}H150`}
-            fill="none"
-            stroke="currentColor"
-            stroke-width={p.stream === i ? 2 : 1.3}
-          />
-          <circle cx="96" cy={10 + i * 18} r="7" stroke="currentColor" fill="#fff" />
-          <text x="96" y={14 + i * 18} text-anchor="middle" fill="currentColor">
-            {p.off ? "0" : "σ"}
-          </text>
-          <path d={`M145 ${6 + i * 18}l7 4-7 4`} fill="currentColor" />
-        </g>
-      ))}
-    </svg>
-  )
-}
-
 export function MiniFlow(p: {
   step: StepId
   stream: number
@@ -100,9 +64,9 @@ export function MiniFlow(p: {
   const ids: StepId[] = ["memory", "read", "attn", "inject", "mix", "ffn", "write"]
   const multi = p.m.streams > 1
   return (
-    <div class="miniFlows">
+    <div class="flex w-full gap-0.5">
       {[1, 4].map((start) => (
-        <div class="mini">
+        <div class="mini relative flex h-[74px] w-1/2 items-start justify-around max-sm:h-15 [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:size-full">
           <svg viewBox="0 0 214 78" preserveAspectRatio="none" aria-hidden="true">
             {range(p.m.streams).map((i) => (
               <g
@@ -120,7 +84,11 @@ export function MiniFlow(p: {
           </svg>
           {[start, start + 1, start + 2].map((s, i) => (
             <button
-              class={i === 1 ? (start === 1 ? "csa" : "moe") : "mhc"}
+              class={cn(
+                toggle,
+                "relative mt-1 bg-wash px-[3%] aria-pressed:bg-accent aria-pressed:text-white max-sm:px-0.5 max-sm:text-[10px]",
+                i === 1 ? (start === 1 ? "csa" : "moe") : "mhc",
+              )}
               aria-label={`${start === 1 ? "注意力" : "专家"}${["读出", "子层", "写回"][i]}`}
               aria-pressed={pressed(p.step === ids[s])}
               onClick={() => p.go(ids[s])}
@@ -154,25 +122,23 @@ export function AttentionGrid(p: {
   l: Layer
 }) {
   return (
-    <div class="attMaps">
+    <div class="attMaps flex w-[54%] gap-3 [--blank:#e5ebf3] [--window:#81a9de] max-sm:gap-1 max-[521px]:w-full">
       {paths(p.m, p.l).map((name, i) => (
-        <button aria-pressed={pressed(i === p.kind)} onClick={() => p.choose(i)}>
-          <svg viewBox="0 0 141 72" aria-hidden="true">
+        <button
+          class="grid w-1/2 justify-items-center gap-1 rounded-md border border-transparent px-1 py-1 hover:border-pale aria-pressed:border-pale aria-pressed:bg-blue-50"
+          aria-pressed={pressed(i === p.kind)}
+          onClick={() => p.choose(i)}
+        >
+          <svg class="max-h-[70px] w-full" viewBox="0 0 141 72" aria-hidden="true">
             {range(8).map((r) =>
               range(16).map((c) => {
                 const chosen = () => r === 4 + p.sample
                 const visible = () => {
                   const a = p.l.attention
+                  if (a === "MLA") return i === 0 ? c < 12 : c <= r + 8
                   if (a === "GDN")
                     return i === 0 ? c <= r + 8 && c > r + 8 - p.m.linear!.kernel : (c * 7 + r * 3) % 11 < 6
-                  if (a === "GQA")
-                    return i === 0
-                      ? c <= r + 8
-                      : Math.floor((c * p.m.kvHeads) / 16) === Math.floor((r * p.m.kvHeads) / 8)
-                  if (a === "DSA" && i === 0) return c < 12
-                  if (p.l.draft) return true
-                  if (i === 0) return c <= r + 8 && c > r + 3
-                  return c <= r + 8 && (a === "HCA" || (r * 11 + c * 7) % 13 < 4)
+                  return i === 0 ? c < 12 : c <= r + 8 && (r * 11 + c * 7) % 13 < 4
                 }
                 return (
                   <rect
@@ -185,7 +151,7 @@ export function AttentionGrid(p: {
                       !visible()
                         ? "var(--blank)"
                         : chosen()
-                          ? "var(--hit)"
+                          ? "var(--color-hit)"
                           : i
                             ? "var(--mark)"
                             : "var(--window)"
@@ -201,7 +167,7 @@ export function AttentionGrid(p: {
               height="8.8"
               rx="2"
               fill="none"
-              stroke="var(--hit-edge)"
+              stroke="var(--color-hit-edge)"
             />
           </svg>
           <span>{name}</span>
@@ -215,7 +181,10 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
   const cols = p.count === 384 ? 32 : 16
   return (
     <div
-      class={cols === 16 ? "experts compact" : "experts"}
+      class={cn(
+        "experts grid flex-1 grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-[1.5px] max-sm:gap-px",
+        cols === 16 ? "max-w-[230px]" : "max-w-[285px]",
+      )}
       style={{ "--cols": cols }}
       role="group"
       aria-label={p.count + " 个路由专家"}
@@ -226,7 +195,12 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
             tabindex={p.value === i || (p.value === p.count && i === 0) ? 0 : -1}
             title={`Expert ${i}`}
             aria-label={`专家 ${i}`}
-            class={`${p.ids.includes(i) ? "routed" : ""} ${p.value === i ? "chosen" : ""}`}
+            class={clsx(
+              "rounded-[1px] outline-offset-1 outline-accent hover:z-10 hover:outline-2",
+              cols === 16 ? "h-[5px]" : "h-[clamp(5px,0.49vw,6.8px)]",
+              p.ids.includes(i) ? "routed bg-hit" : "bg-[#f2dfe6] shadow-[inset_0_0_0_0.55px_var(--pale)]",
+              p.value === i && "chosen z-10 outline-2",
+            )}
             onClick={() => p.pick(i)}
             onKeyDown={(e) => {
               const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key]
@@ -246,10 +220,17 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
 
 export function Projections() {
   return (
-    <div class="weights">
+    <div class="weights mb-1.5 flex items-end justify-center gap-[10%] max-xl:gap-1.5 max-sm:gap-1">
       {["gate", "up", "down"].map((name) => (
-        <div>
-          <i />
+        <div class="grid justify-items-center gap-1.5">
+          <i
+            class={cn(
+              "block border border-mark",
+              name === "down"
+                ? "h-11 w-5 max-xl:h-8 max-xl:w-4 max-sm:h-7 max-sm:w-3"
+                : "h-5 w-11 max-xl:h-4 max-xl:w-8 max-sm:h-3 max-sm:w-7",
+            )}
+          />
           <span>{name}</span>
         </div>
       ))}
@@ -259,9 +240,9 @@ export function Projections() {
 
 export function Positions(p: { sample: number; history: boolean; start: number; end: number }) {
   return (
-    <div class="slots">
+    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-xs text-soft [&>i]:h-[22px] [&>i]:rounded-xs [&>span]:col-span-8 [&>span:last-child]:text-right">
       {range(16).map((i) => (
-        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit" : ""} />
+        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-[#719de7]" : "bg-[#dce5f2]"} />
       ))}
       <span>{p.start}</span>
       <span>{p.end}</span>

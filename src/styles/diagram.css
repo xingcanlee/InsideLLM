@@ -1,0 +1,290 @@
+@layer components {
+  .explorer {
+    & .paper text {
+      font: 500 15px var(--font-sans);
+      fill: var(--color-ink);
+      pointer-events: none;
+    }
+    & .paper text[fill] {
+      fill: revert-layer;
+    }
+    & .paper .wire,
+    .paper .tap,
+    .paper .stream {
+      fill: none;
+      stroke-width: 1.5;
+      stroke: #758aa2;
+      stroke-linejoin: round;
+    }
+    & .paper .tap {
+      stroke: #bb8243;
+      stroke-dasharray: 5 4;
+    }
+    & .paper .stream {
+      stroke: #288c84;
+    }
+    & .mathLabel {
+      pointer-events: none;
+    }
+    & .paper .target {
+      cursor: pointer;
+      color: var(--accent);
+    }
+    & .paper .target:focus {
+      outline: none;
+    }
+    & .paper .target:is(:hover, :focus-visible) .tileOutline {
+      stroke: var(--mark, #3156cc);
+      stroke-width: 2.5;
+      fill: var(--wash, #f4f8ff);
+    }
+    & .paper .target.draft:is(:hover, :focus-visible, .inspected) .tileOutline {
+      fill: #ffdfac;
+      stroke: #a4510b;
+      stroke-width: 2;
+    }
+    & .paper .hotspot {
+      stroke: none;
+      fill: transparent;
+    }
+    & .paper .target[aria-pressed="true"] > .hotspot {
+      fill: var(--wash);
+      stroke: var(--mark);
+      stroke-width: 2;
+      vector-effect: non-scaling-stroke;
+      rx: 6px;
+    }
+    & .paper .writeback:hover .hotspot,
+    & .paper .target:is(:hover, :focus-visible) .hotspot {
+      fill: var(--wash, #edf3ff);
+      stroke: var(--mark, #3865c5);
+      stroke-width: 1.7;
+    }
+    & .paper .writeback:is(:hover, :focus-within) .returnHit {
+      fill: var(--pale);
+      fill-opacity: 0.42;
+    }
+    & .paper .shape {
+      fill: var(--wash);
+      stroke: var(--mark);
+      stroke-width: 1.6;
+    }
+    & .paper .boundary {
+      fill: white;
+      stroke: var(--mark);
+      stroke-dasharray: 5 3;
+      stroke-width: 1.5;
+    }
+    & .paper .normShape {
+      fill: #f0f3f8;
+      stroke: #8495ab;
+      stroke-width: 1.4;
+    }
+    & .paper .layerNumber,
+    & .paper .attName,
+    & .paper .mid,
+    & .paper .caption {
+      text-anchor: middle;
+    }
+    & .paper .layerNumber {
+      font: 650 16px var(--font-mono);
+    }
+    & .paper .attName {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    & .paper .sectionTitle {
+      font-size: 17px;
+      font-weight: 650;
+    }
+    & .paper .note,
+    .paper .caption {
+      font-size: 14px;
+      fill: #52657b;
+    }
+    & .paper .mid {
+      font-weight: 600;
+    }
+    & .paper .heading {
+      font-size: 20px;
+      font-weight: 700;
+      fill: var(--accent, #273c56);
+      letter-spacing: -0.45px;
+    }
+    & .paper .symbol {
+      font-size: 17px;
+      font-weight: 700;
+      fill: var(--accent);
+    }
+    & .mathLabel {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      line-height: 1;
+      color: inherit;
+    }
+
+    & .formula math {
+      font-family: "Cambria Math", "STIX Two Math", math;
+      font-size: 1.1em;
+      letter-spacing: normal;
+    }
+    & .formula math[display="block"] {
+      display: block math;
+      margin: auto;
+      width: fit-content;
+    }
+
+    & :is(dl dd, .opShape, .ports button, .meta) .formula math {
+      font: 550 14px var(--font-sans);
+    }
+    & .ports .opEquation math {
+      font:
+        normal 17px "Cambria Math",
+        "STIX Two Math",
+        math;
+    }
+    & .graphSurface .edge {
+      stroke: #a7b6c9;
+      stroke-width: 1.65;
+      fill: none;
+      stroke-linejoin: round;
+    }
+    & .graphSurface .edge.related {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+    }
+    & .paper .opDrawing {
+      cursor: pointer;
+      color: var(--accent);
+      outline: none;
+      & .opHotspot {
+        fill: transparent;
+        transition: fill 120ms;
+      }
+      & .selectionLine {
+        stroke-width: 3;
+        stroke: transparent;
+      }
+      &.mapped .opHotspot {
+        stroke: var(--accent);
+        stroke-width: 1.5;
+        stroke-dasharray: 5 4;
+      }
+      &.related .rowTitle {
+        color: var(--accent);
+        fill: var(--accent);
+      }
+      &:is(:hover, :focus-visible, [aria-pressed="true"]) {
+        & .opHotspot {
+          fill: var(--wash);
+          fill-opacity: 0.82;
+        }
+        & .selectionLine {
+          stroke: var(--accent);
+        }
+        & .rowTitle {
+          color: var(--accent);
+          fill: var(--accent);
+        }
+      }
+      &:focus-visible .selectionLine {
+        stroke-width: 5;
+      }
+      & .rowTitle {
+        font: 650 16px var(--font-sans);
+        letter-spacing: -0.35px;
+      }
+    }
+  }
+  .explorer .paper .field {
+    fill: var(--wash);
+    fill-opacity: 0.52;
+    stroke: var(--pale);
+    stroke-width: 1.2;
+  }
+  .explorer .paper .skip {
+    stroke: #288e83;
+    stroke-width: 1.7;
+    fill: none;
+  }
+  .explorer .paper .field + .heading {
+    font-size: 17px;
+  }
+
+  .explorer .paper .pickRegion {
+    cursor: pointer;
+    fill: transparent;
+    stroke: transparent;
+  }
+  .explorer .paper .pickRegion:is([aria-pressed="true"], :hover, :focus-visible) {
+    stroke: var(--mark);
+    stroke-width: 1.5;
+    fill: var(--pale);
+    fill-opacity: 0.18;
+  }
+
+  .explorer .pathPreview .pickRegion {
+    pointer-events: all;
+  }
+  .explorer .pathPreview .pickRegion:focus-visible {
+    outline: none;
+    stroke-width: 2;
+  }
+  .explorer .graphSurface {
+    & .rowShape .formula math {
+      font: 500 15px var(--font-sans);
+      color: var(--color-soft);
+    }
+
+    & .paper .opDrawing .stream {
+      stroke: var(--mark);
+    }
+    & .paper .opDrawing .selectionLine {
+      pointer-events: none;
+    }
+  }
+
+  .explorer .graphSurface .paper .flowNode {
+    & .rowShape {
+      text-align: center;
+      font: 500 14px var(--font-sans);
+      color: var(--color-soft);
+    }
+    & .rowTitle {
+      font-size: 16px;
+      letter-spacing: -0.35px;
+    }
+    & .mathLabel {
+      font-size: 17px;
+    }
+    & .opHotspot {
+      fill-opacity: 0.32;
+    }
+    &[aria-pressed="true"] .opHotspot {
+      fill: var(--pale);
+      fill-opacity: 0.24;
+    }
+    & .mathLabel math {
+      white-space: nowrap;
+    }
+
+    &:is(:focus-visible, [aria-pressed="true"]) .rowTitle {
+      font-weight: 720;
+    }
+    &:focus-visible:not([aria-pressed="true"]) .opHotspot {
+      stroke: var(--accent);
+      stroke-dasharray: 4 4;
+    }
+  }
+
+  .dot-grid {
+    background: radial-gradient(circle, #e7ecf4 0.8px, transparent 1px) center / 18px 18px;
+  }
+  .weights i {
+    background:
+      repeating-linear-gradient(0deg, var(--pale) 0 1px, transparent 1px 6px),
+      repeating-linear-gradient(90deg, var(--pale) 0 1px, transparent 1px 6px), var(--wash);
+  }
+}
