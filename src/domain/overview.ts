@@ -1,4 +1,4 @@
-import { denseName, moeName, residualName, inLoop } from "./model.ts"
+import { latentWidth, denseName, moeName, residualName, inLoop } from "./model.ts"
 import { label, role, type Layer, type Model } from "./model.ts"
 import { sharing } from "./mechanisms/flash.ts"
 
@@ -36,7 +36,7 @@ export function describeLayer(m: Model, l: Layer) {
     action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? moeName(m) : denseName(m)))
   const details = [
     m.kimi ? `AttnRes · B${Math.floor(l.index / m.kimi.block)}` : null,
-    m.kimi && l.experts ? `路由宽度 ${m.kimi.latent}，共享宽度 ${m.dim}` : null,
+    latentWidth(m) && l.experts ? `路由宽度 ${latentWidth(m)}，共享宽度 ${m.dim}` : null,
     inLoop(m, l) ? `循环 ${m.loop!.cycles} 轮，第二轮额外读取 ${m.loop!.window} 个局部位置` : null,
     l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
     s.indexOnly
@@ -49,15 +49,17 @@ export function describeLayer(m: Model, l: Layer) {
           ? `复用 L${s.kv} 的长程 KV`
           : l.draft
             ? `读取 DS${l.index} 的主干窗口和草稿块`
-            : m.window
-              ? `窗口 ${m.window} 个位置`
-              : m.blockSize && l.attention !== "GDN"
-                ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
-                : (l.attention === "KDA" || l.attention === "GDN") && m.linear
-                  ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
-                  : l.attention === "GQA"
-                    ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
-                    : `${m.heads} 个查询头`,
+            : m.hy4?.flash && l.attention === "DSA"
+              ? `IndexPool · ${m.hy4.flash.pool.size} 个位置一组，保留当前组`
+              : m.window
+                ? `窗口 ${m.window} 个位置`
+                : m.blockSize && l.attention !== "GDN"
+                  ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
+                  : (l.attention === "KDA" || l.attention === "GDN") && m.linear
+                    ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
+                    : l.attention === "GQA"
+                      ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
+                      : `${m.heads} 个查询头`,
     s.reselect
       ? `在 L${s.candidate} 的候选池内重算 Top-${m.budget}`
       : s.localIndex
@@ -163,6 +165,7 @@ export const terms: Record<string, string> = {
   全复用: "长程 KV 和 Top-K 都沿用已有结果，可以来自不同层。窗口 KV 仍由本层计算。",
   "复用 Top-K": "各层只共享 Top-K 位置，MLA 的 KV 由每层独立计算。",
   Engram: "根据相邻 Token 查找记忆，按门控结果更新残差。",
+  iHC: "加权读出多路残差。每条原始残差保持独立，再按门值写回子层输出。",
   mHC: "跨多路残差进行加权读出、混合和写回。",
   MoE: "浅色为本次选中的路由专家，深色为共享专家。聚焦层号可查看数量。",
   DSpark: "对目标层的输入残差求均值，拼接投影后供各草稿阶段生成上下文 KV。",
@@ -173,7 +176,7 @@ export const terms: Record<string, string> = {
   "Gated residual": "使用低秩门控进行多路读出，写回时保留每条原始残差。",
   GQA: "多个查询头共用同一组键和值。",
   KDA: "Kimi Delta Attention，逐通道衰减并更新每个头的递归状态。",
-  LatentMoE: "路由专家在低维空间计算，加权汇总后归一化、升维。共享专家保留原宽度。",
+  LatentMoE: "路由专家在低维空间计算，加权汇总后升维。共享专家保留原宽度。",
   AttnRes: "在已存残差块与当前块前缀上做深度注意力，按权重汇总各块。",
   Loop: "同一组层使用相同权重执行两轮。每轮入口根据归一化输入生成门值，控制出口保留的更新量。第二轮联合读取首轮稀疏 KV 与本轮滑窗。",
   GDN: "Gated DeltaNet，通过门控的 Delta 规则更新状态。",

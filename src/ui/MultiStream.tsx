@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { range } from "../domain/model"
+import { denseName, moeName, residualName, range } from "../domain/model"
 import type { Context, View } from "../controller"
 import { Wire, Matrix, Add, Area, MathLabel, Summation } from "./Glyphs"
 import { SignalBars } from "./Projections"
@@ -81,7 +81,7 @@ function Writeback(p: View & { ffn: boolean }) {
             <path d={`M${655 + i * 7} ${193 - 6 * i}l-6 3 6 3Z`} fill="var(--accent)" />
           </g>
         ))}
-        {!m.gated && (
+        {!m.gated && !m.hy4 && (
           <>
             <g transform="translate(63 119)">
               <MixingMatrix stream={p.c.route.stream} />
@@ -123,12 +123,12 @@ function ResidualStage(p: View & { ffn: boolean }) {
           {m.gated ? "Mix" : "RMSNorm"}
         </text>
         <text class="symbol" x="99" y="30">
-          {m.gated ? "Gated" : "mHC"}
+          {m.gated ? "Gated" : residualName(m)}
         </text>
         <MathLabel x={119} y={128} tex={m.gated ? "g_i" : "p_i"} />
         <Wire d="M255 77H298" />
       </Area>
-      <Stage {...p} id={f ? "ffn" : "attn"} title={f ? "MoE" : l.attention}>
+      <Stage {...p} id={f ? "ffn" : "attn"} title={f ? (l.experts ? moeName(m) : denseName(m)) : l.attention}>
         {f ? <ExpertPath {...p} /> : <SparsePath {...p} />}
       </Stage>
       <Writeback {...p} ffn={f} />

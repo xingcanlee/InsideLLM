@@ -11,6 +11,7 @@ const families: Record<string, string> = {
   "zai-org": "GLM",
   MiniMaxAI: "MiniMax",
   moonshotai: "Kimi",
+  tencent: "HY",
 }
 function describe(m: Model) {
   const org = m.name.split("/")[0],
@@ -30,6 +31,8 @@ function describe(m: Model) {
     m.spark ? "DSpark" : "",
     residualName(m),
     m.loop ? "Loop SWA" : "",
+    org === "tencent" ? "混元 腾讯 hunyuan tencent" : "",
+    m.hy4?.flash ? "LatentMoE IndexPool" : "",
     m.kimi ? "LatentMoE SiTU NoPE" : "",
   ]
   return {

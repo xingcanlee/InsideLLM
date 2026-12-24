@@ -16,7 +16,7 @@ function LegendGlyph(p: { name: string; m: Model }) {
     p.name !== "全复用" &&
     !a &&
     !layer &&
-    !["mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name)
+    !["iHC", "mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name)
   )
     return <i aria-hidden="true" class="size-2 rounded-[2px]" style={{ background: accents[p.name] }} />
   return (

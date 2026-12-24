@@ -1,9 +1,9 @@
 import { LatentExperts } from "./MixingFigures"
 import { FlashPath, Sigmoid } from "./FlashPath"
-import { range } from "../domain/model"
+import { latentWidth, range } from "../domain/model"
 import type { View } from "../controller"
 import { PickRegion, Add, MathLabel, Matrix, Wire, Summation } from "./Glyphs"
-import { Weight, SignalBars, ScoreBars } from "./Projections"
+import { DensePath, Weight, SignalBars, ScoreBars } from "./Projections"
 
 // Reusable 620 by 148 computational paths. Both the layer and the module
 // canvas use the same coordinates and the same layer facts.
@@ -111,8 +111,8 @@ export function MemoryPath(p: View & { interactive?: boolean }) {
       <MathLabel x={430} y={131} tex="V" />
       <Wire d="M455 40H485" />
       <Sigmoid x={514} y={40} />
-      <MathLabel x={510} y={11} tex="w_q w_k" />
-      <MathLabel x={513} y={75} tex={p.c.route.mask ? "g_j" : "0"} />
+      <MathLabel x={510} y={11} tex={m.hy4 ? "g_j" : "w_q w_k"} />
+      <MathLabel x={513} y={75} tex={p.c.route.mask ? (m.hy4 ? "g_j+s_j" : "g_j") : "0"} />
       <Wire d="M541 40H579V91" />
       <Wire d="M455 110H561" />
       <Add x={579} y={110} times />
@@ -209,6 +209,7 @@ export function SparsePath(p: View & { interactive?: boolean }) {
   const indexed = !windowOnly
   const prefill = l.draft && p.ctx.phase === "prefill"
   if (prefill) return <CachePath {...p} />
+  if (m.hy4) return <GatedMLAPath {...p} />
   if (m.flash) return <FlashPath {...p} />
   return (
     <>
@@ -296,7 +297,13 @@ export function SparsePath(p: View & { interactive?: boolean }) {
 
 export function ExpertPath(p: View) {
   const { l } = p.ctx
-  if (p.ctx.m.kimi)
+  if (!l.experts)
+    return (
+      <g transform="translate(-230 -41) scale(.8)">
+        <DensePath {...p} />
+      </g>
+    )
+  if (latentWidth(p.ctx.m))
     return <LatentExperts m={p.ctx.m} l={l} selected={p.c.selected()} expert={p.c.route.expert} />
   const count = l.top
   const bottom = l.shared ? 99 : 119
@@ -366,8 +373,8 @@ export function ExpertPath(p: View) {
       <text x="399" y={bottom + 14} class="caption">
         {p.ctx.m.swigluOai
           ? "SwiGLU-OAI"
-          : p.ctx.m.flash
-            ? `SwiGLU · 限幅 ${p.ctx.m.flash!.limit}`
+          : p.ctx.m.flash || p.ctx.m.hy4
+            ? `SwiGLU · 限幅 ${p.ctx.m.flash?.limit ?? p.ctx.m.hy4!.limit}`
             : p.ctx.m.kimi
               ? "SiTU-GLU"
               : "SwiGLU"}
@@ -480,5 +487,91 @@ export function DraftHead(_p: View) {
         Confidence
       </text>
     </>
+  )
+}
+
+function GatedMLAPath(p: View & { interactive?: boolean }) {
+  const { m, l } = p.ctx
+  const pool = m.hy4!.flash,
+    window = l.attention === "SWA",
+    reuse = l.selection !== null && l.selection !== l.index
+  const selector = window
+    ? `SWA ${m.window}`
+    : pool
+      ? "IndexPool"
+      : reuse
+        ? `Top-K · L${l.selection}`
+        : "Indexer"
+  return (
+    <g data-mechanism="gated-mla">
+      <path class="wire" d="M0 74H25V33H61M25 74V110H61" />
+      <Weight x={84} y={33} rows={4} cols={5} label="W_{qa}" />
+      <Weight x={84} y={110} rows={4} cols={5} label="W_{kv}" />
+      <Wire d="M105 33H133" />
+      <Wire d="M105 110H133" />
+      <text class="mid" x="181" y="38">
+        Q latent
+      </text>
+      <text class="mid" x="181" y="115">
+        KV latent
+      </text>
+      <Wire d="M225 33H365V49" />
+      <Wire d="M225 110H365V96" />
+      <text class="caption" x="276" y="23">
+        RoPE
+      </text>
+      <text class="caption" x="276" y="134">
+        RoPE
+      </text>
+      {!reuse && !window && <Wire d="M181 46V73H211" dashed />}
+      <text class="mid" x="264" y="78">
+        {selector}
+      </text>
+      <Wire d="M314 73H332" dashed />
+      <AttentionMask x={336} y={52} sparse={!window} />
+      <Wire d="M399 73H445" />
+      <Add x={463} y={73} times />
+      <path class="wire" d="M25 33V5H463V11" />
+      <Sigmoid x={463} y={31} />
+      <Wire d="M463 48V55" />
+      <text x="463" y="112" class="caption">
+        Gate
+      </text>
+      <Wire d="M480 73H514" />
+      <Weight x={537} y={73} rows={5} cols={5} label="W_o" />
+      {pool ? (
+        <>
+          <Wire d="M559 73H576" />
+          <SignalBars x={579} y={73} normalized scale={0.6} />
+          <text class="caption" x="585" y="133">
+            RMSNorm
+          </text>
+        </>
+      ) : (
+        <Wire d="M559 73H619" />
+      )}
+      {p.interactive && !window && (
+        <>
+          <PickRegion
+            x={52}
+            y={10}
+            w={169}
+            h={132}
+            name="MLA 潜变量"
+            selected={p.c.route.path === 0}
+            pick={() => p.c.show("attn", { path: 0, tab: 0 })}
+          />
+          <PickRegion
+            x={211}
+            y={51}
+            w={103}
+            h={43}
+            name={selector}
+            selected={p.c.route.path === 1}
+            pick={() => p.c.show("attn", { path: 1, tab: 0 })}
+          />
+        </>
+      )}
+    </g>
   )
 }

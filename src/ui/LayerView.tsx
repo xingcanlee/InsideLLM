@@ -1,5 +1,5 @@
 import { DepthResidual, SparseBanks } from "./MixingFigures"
-import { moeName, denseName, residualName, inLoop } from "../domain/model"
+import { attentionHeads, moeName, denseName, residualName, inLoop } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
 import { DensePath } from "./Projections"
@@ -103,7 +103,9 @@ function Residual(p: View) {
         m.gated
           ? `${m.streams} streams · rank ${m.gated.rank}`
           : multi
-            ? `${m.streams} streams · ${m.iterations} iters`
+            ? m.hy4
+              ? `${m.streams} streams`
+              : `${m.streams} streams · ${m.iterations} iters`
             : ""
       }
     >
@@ -202,8 +204,8 @@ function Attention(p: View) {
   const axis =
     a === "GDN" || a === "KDA"
       ? `${m.linear!.keys} K / ${m.linear!.values} V`
-      : a === "DSA" || a === "MLA"
-        ? `${m.heads} Q / MLA`
+      : m.hy4 || a === "DSA" || a === "MLA"
+        ? `${attentionHeads(m, l)} Q / MLA`
         : `${m.heads} Q / ${m.kvHeads} KV / ${m.width} dim`
   if (a === "GQA")
     return (

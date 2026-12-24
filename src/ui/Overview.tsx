@@ -375,7 +375,7 @@ export function ModelFigure(p: MapView) {
           ))}
         </g>
       ))}
-      <Output x={g.out} y={g.tail} attnRes={!!p.ctx.m.kimi} />
+      <Output x={g.out} y={g.tail} hy4={!!p.ctx.m.hy4} attnRes={!!p.ctx.m.kimi} />
       {p.ctx.m.draft.length > 0 && <DraftLink {...p} />}
       <Traces {...p} />
     </>

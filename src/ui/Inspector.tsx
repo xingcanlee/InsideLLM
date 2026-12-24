@@ -1,3 +1,4 @@
+import { poolBudget } from "../domain/mechanisms/hunyuan"
 import { StableTabs } from "./StableTabs"
 import { sourcePath } from "../domain/mechanisms/sources"
 import { cn, panel, button, toggle, paragraph } from "./styles"
@@ -19,6 +20,18 @@ const vllm = `https://github.com/vllm-project/vllm/blob/${catalog.vllm}/vllm/`
 const ascend = `https://github.com/vllm-project/vllm-ascend/blob/${catalog.ascend}/vllm_ascend/models/`
 function codeLink(p: View, s: Step) {
   const { m, l } = p.ctx
+  if (m.hy4) {
+    if (s.part === "mhc") return vllm + "models/hy_v4/nvidia/hc.py"
+    if (s.part === "engram") return vllm + "models/hy_v4_flash/common/engram.py"
+    const family = m.hy4.flash ? "hy_v4_flash" : "hy_v4"
+    const file =
+      s.part === "moe"
+        ? "moe"
+        : m.hy4.flash && l.attention === "DSA" && p.c.route.path === 1
+          ? "compressed_indexer"
+          : "attention"
+    return vllm + `models/${family}/nvidia/${file}.py`
+  }
   if (m.gated && s.part === "mhc") return vllm + "models/qwen4_exp/common/hyperconnection.py#L213-L255"
   if (l.ple && s.part === "engram") return vllm + "models/qwen4_exp/nvidia/ple_layer.py#L421-L473"
   if (m.swigluOai && s.part === "moe") return vllm + "models/minimax_m3/nvidia/model.py#L425-L643"
@@ -227,6 +240,23 @@ function AttentionInfo(p: View) {
     )
   }
   if (l.draft && phase === "prefill") return <Facts rows={p.ctx.steps.find((s) => s.id === "attn")!.rows} />
+  const pool = m.hy4?.flash?.pool
+  if (pool && a === "DSA") {
+    const budget = () => poolBudget(pool, r.token)
+    return (
+      <>
+        <TokenPosition {...p} />
+        <Facts
+          rows={[
+            ["每组位置", String(pool.size)],
+            ["历史组上限", String(budget().history)],
+            ["当前组可见位置", String(budget().tail)],
+            ["可读位置上限", String(budget().visible)],
+          ]}
+        />
+      </>
+    )
+  }
   const plan = sharing(m, l)
   const count = () => slots(r.token, l.ratio)
   const history = () => !!l.ratio && r.path === 1
@@ -367,12 +397,15 @@ function PartInfo(p: View & { step: Step }) {
             />{" "}
             启用当前 Token 的门控注入
           </label>
-          <small>图像 Token（ID {m.checkpoint?.imageId}）等位置关闭注入。哈希命中为示例。</small>
+          <small>
+            {m.hy4 ? "无有效哈希时跳过注入。" : `图像 Token（ID ${m.checkpoint?.imageId}）等位置关闭注入。`}
+            哈希命中为示例。
+          </small>
         </>
       )
     }
     case "mhc":
-      return m.gated || m.streams === 1 ? (
+      return m.hy4 || m.gated || m.streams === 1 ? (
         <Facts rows={s.rows} />
       ) : (
         <>

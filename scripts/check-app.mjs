@@ -76,8 +76,12 @@ try {
   assert.equal(await el(".controls button").count(), 1)
   await el(".modelName").press("Enter")
   await el(".choicePopup [role=listbox]").waitFor()
-  assert.equal(await el(".choiceItem").count(), 38)
+  assert.equal(await el(".choiceItem").count(), 47)
   const search = el('input[role="combobox"]')
+  await search.fill("混元")
+  assert.equal(await el(".choiceItem").count(), 9)
+  await search.fill("HY IndexPool")
+  assert.equal(await el(".choiceItem").count(), 3)
   await search.fill("QSA")
   assert.equal(await el(".choiceItem").count(), 2)
   await search.fill("5.2")
@@ -330,6 +334,9 @@ try {
   await click(".draftChain div:first-child button")
   await verify(".layerBack", "Layer 37")
   for (const [id, n, attn, experts] of [
+    ["hy3", 80, "GQA", 0],
+    ["hy4", 78, "DSA", 0],
+    ["hy41-flash", 42, "DSA", 0],
     ["dsv4", 43, "SWA", 256],
     ["dsv32", 61, "DSA", 0],
     ["qwen3-8b", 36, "GQA", 0],
@@ -489,6 +496,28 @@ try {
       await fullMap()
       await layer(i)
       await step(part)
+    }
+    if (id === "hy4") {
+      await open(3, "attn")
+      await el(".reading").getByRole("button", { name: "Top-K · L1" }).click()
+      await page.waitForURL(/hy4\/layer\/1\/attn/)
+    }
+    if (id === "hy41-flash") {
+      await open(1, "memory")
+      await verify(".moduleCard.engram b", "Engram")
+      await open(1, "read")
+      await verify(".moduleCard.mhc b", "iHC")
+      await open(1, "attn")
+      await verify(".reading", "IndexPool")
+      await click(".openGraph")
+      await el("[data-op=pool] math").filter({ hasText: "128" }).waitFor()
+      assert.doesNotMatch(await el(".operatorDialog").innerText(), /\\lfloor/)
+      await page.keyboard.press("Escape")
+      await open(2, "attn")
+      await verify(".moduleCard.csa", "64 Q / MLA")
+      await open(2, "ffn")
+      await verify(".moduleCard.moe b", "LatentMoE")
+      assert.equal(await el(".experts button").count(), 512)
     }
     if (id === "dsv4") {
       await open(2, "attn")
@@ -705,7 +734,7 @@ try {
     assert.equal(await el(`[data-op="${id}"] math`).first().textContent(), tex)
   }
   assert.deepEqual(problems, [])
-  console.log(engine, "OK / 38-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
+  console.log(engine, "OK / 47-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
 } finally {
   await server?.close()
   await browser.close()

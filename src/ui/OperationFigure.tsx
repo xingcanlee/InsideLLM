@@ -98,6 +98,15 @@ function Calculation(p: View & { op: Op }) {
     step = untrack(p.c.step),
     j = () => p.c.route.stream
   const symbol = (tex: string) => <MathLabel x={0} y={0} tex={tex} />
+  if (id === "ihc-pre" || id === "ihc-post" || (id === "weight" && m.hy4))
+    return symbol(id === "ihc-pre" ? "p_i" : "q_j")
+  if (id === "offset") return symbol(p.c.route.mask ? "g_j+s_j" : "0")
+  if (m.hy4 && step.part === "engram" && id === "gate") return <Sigmoid x={0} y={0} />
+  if (id === "pool") return <Combine weighted count={m.hy4!.flash!.pool.size} />
+  if (id === "expand") return <Segments parts={m.hy4!.flash!.pool.size} />
+  if (id === "window") return <AttentionMask x={-31} y={-21} />
+  if (id === "sum" && m.hy4 && step.part === "mhc") return symbol("x_j+q_j z")
+  if (id === "update" && m.hy4) return symbol("x_j+u_j\\odot v")
   if (id === "x" || id.startsWith("tap"))
     return <Strip rows={m.streams} selected={m.streams > 1 ? j() : undefined} />
   if (id === "hc-down" || id === "hc-up" || id === "ple-key" || id === "ple-value")
@@ -248,7 +257,7 @@ function Calculation(p: View & { op: Op }) {
     )
   if (id === "main" && !inputs.x) return symbol("x_{\\rm main}")
   if (id === "cache") return <TokenTable x={-40} y={-24} rows={6} cols={10} size={8} selected={3} />
-  if (id === "kv" && m.window)
+  if (id === "kv" && m.window && !m.hy4)
     return <AttentionMask x={-31} y={-21} draft={l.draft && p.ctx.phase === "decode"} />
   if (id === "topk" || id === "blocks" || id === "candidates") return <AttentionMask x={-31} y={-21} sparse />
   if (id === "index-key" || (id === "kv" && m.kvRank > 0)) return <Strip rows={4} />

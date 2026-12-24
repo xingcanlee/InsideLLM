@@ -1,5 +1,5 @@
 import type { Layer, Model, Phase } from "../model.ts"
-import type { Op, Port } from "../graph.ts"
+import type { Add, Port } from "../graph.ts"
 
 export function sharing(m: Model, l: Layer) {
   const indexOnly = l.attention === "DSA" && l.selection !== null
@@ -51,14 +51,6 @@ export const flashMath = {
   confidence: String.raw`c=W_c[h;e]`,
   accept: String.raw`p_{\mathrm{accept}}=\sigma(c)`,
 }
-type Add = (
-  id: string,
-  name: string,
-  shape: string,
-  inputs?: Op["inputs"],
-  source?: number,
-  formula?: string,
-) => Port
 
 // Each source publishes long KV and an independent index key from the same pre-RoPE latent.
 export function flashAttention(m: Model, l: Layer, phase: Phase, add: Add) {

@@ -2,6 +2,7 @@ import type { Model } from "../src/domain/model.ts"
 import { schema, type Check } from "./schema.ts"
 import { deepseek } from "./adapters/deepseek.ts"
 import { kimi } from "./adapters/kimi.ts"
+import { hunyuan } from "./adapters/hunyuan.ts"
 import { grouped } from "./adapters/grouped.ts"
 
 export function compile(raw: unknown): Model {
@@ -28,10 +29,12 @@ export function compile(raw: unknown): Model {
     context: c.max_position_embeddings,
     heads: c.num_attention_heads,
     kvHeads: c.num_key_value_heads,
-    ...(c.model_type === "kimi_linear"
-      ? kimi(c, check)
-      : "q_lora_rank" in c
-        ? deepseek(c, check)
-        : grouped(c, check)),
+    ...(c.model_type === "hy_v3" || "enable_ihc" in c
+      ? hunyuan(c, check)
+      : c.model_type === "kimi_linear"
+        ? kimi(c, check)
+        : "q_lora_rank" in c
+          ? deepseek(c, check)
+          : grouped(c, check)),
   }
 }

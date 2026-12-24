@@ -16,6 +16,7 @@ export type Layer = {
   intermediate: number
   hash: boolean
 }
+export type IndexPool = { size: number; groups: number }
 export type Model = {
   id: string
   modelType: string
@@ -61,6 +62,11 @@ export type Model = {
     gateFloor: number
     extraKey: number
     indexNorm?: "layernorm" | "rmsnorm"
+  }
+  hy4?: {
+    eps: number
+    limit: number
+    flash?: { pool: IndexPool; swaHeads: number; latent: number }
   }
   implementation?: string
   flash?: { groups: number; rank: number; limit: number; score: string }
@@ -111,12 +117,15 @@ export function role(l: Layer) {
 
 export const inLoop = (m: Model, l: Layer) =>
   !!m.loop && l.index >= m.loop.start && l.index < m.loop.start + m.loop.length
-export const expertWidth = (m: Model, l: Layer) => (l.experts && m.kimi ? m.kimi.latent : m.dim)
-export const moeName = (m: Model) => (m.kimi ? "LatentMoE" : "MoE")
+export const latentWidth = (m: Model) => m.kimi?.latent ?? m.hy4?.flash?.latent
+export const attentionHeads = (m: Model, l: Layer) =>
+  l.attention === "SWA" && m.hy4?.flash ? m.hy4.flash.swaHeads : m.heads
+export const expertWidth = (m: Model, l: Layer) => (l.experts ? (latentWidth(m) ?? m.dim) : m.dim)
+export const moeName = (m: Model) => (latentWidth(m) ? "LatentMoE" : "MoE")
 export const denseName = (m: Model) => (m.kimi ? "SiTU-GLU" : "SwiGLU")
 export const gatedShared = (m: Model) => !!m.linear && !m.kimi
 export const residualName = (m: Model) =>
-  m.kimi ? "AttnRes" : m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual"
+  m.hy4 ? "iHC" : m.kimi ? "AttnRes" : m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual"
 
 // At a block boundary attention reads the old prefix, then archives it before the FFN reads.
 export function attnRes(m: Model, l: Layer, ffn: boolean) {

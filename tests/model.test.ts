@@ -1,3 +1,4 @@
+import { poolBudget } from "../src/domain/mechanisms/hunyuan"
 import { overviewLayout } from "../src/domain/panorama"
 import temml from "temml"
 import { describe, it, expect } from "vitest"
@@ -28,6 +29,47 @@ describe("loop and hybrid text backbones", () => {
       counts: metrics(m, l, s),
     }
   }
+  it("maps Tencent HY text backbones without mixing GQA, shared DSA and IndexPool", () => {
+    const hy = models.filter((m) => m.name.startsWith("tencent/"))
+    expect(hy).toHaveLength(9)
+    for (const m of hy) {
+      const { id, layers } = m
+      expect(layers[0].experts).toBe(0)
+      if (m.modelType === "hy_v3") {
+        expect(layers).toHaveLength(80)
+        expect(layers[1]).toMatchObject({ attention: "GQA", experts: 192, top: 8, shared: 1 })
+        expect(inspect(id, 1, "attn").ops.kv.inputs.k.node).toBe("Knorm")
+        continue
+      }
+      expect(inspect(id, 1, "read").counts?.total).toBe(4 * m.dim * 8)
+      const write = inspect(id, 1, "inject").ops
+      expect(write.sum.inputs.residual.node).toBe("x")
+      expect(write.comb).toBeUndefined()
+      expect(inspect(id, 1, "attn").ops.softmax.inputs.sink.node).toBe("sink")
+      if (!m.hy4?.flash) {
+        expect(layers).toHaveLength(78)
+        expect(layers.slice(0, 6).map((l) => l.selection)).toEqual([0, 1, 1, 1, 1, 5])
+        const { ops } = inspect(id, 3, "attn")
+        expect(ops.topk.sourceLayer).toBe(1)
+        expect(ops.kv.inputs.h.node).toBe("norm")
+        expect(ops["index-score"]).toBeUndefined()
+        continue
+      }
+      expect(layers).toHaveLength(42)
+      expect(layers.filter((l) => l.attention === "DSA")).toHaveLength(12)
+      expect(layers.filter((l) => l.memory).map((l) => l.index)).toEqual([1, 11, 21, 31])
+      expect(inspect(id, 1, "memory").ops.update.inputs.gate.node).toBe("offset")
+      expect(inspect(id, 1, "attn").ops.expand.inputs.top.node).toBe("topk")
+      expect(inspect(id, 2, "attn").ops.q.outputs.out).toBe("64 \\times 256")
+      expect(inspect(id, 2, "attn").ops.pool).toBeUndefined()
+      expect(poolBudget(m.hy4.flash.pool, 4095)).toEqual({ history: 511, tail: 4, visible: 2048 })
+      expect(poolBudget(m.hy4.flash.pool, 4096).visible).toBe(2045)
+      const { ops, counts } = inspect(id, 1, "ffn")
+      expect(ops["latent-out"].inputs.x.node).toBe("aggregate")
+      expect(ops["post-norm"].inputs.result.node).toBe("sum")
+      expect(counts?.active).toBe(3 * 1536 * (16 * 1536 + 3072) + 2 * 3072 * 1536)
+    }
+  })
   it("keeps physical GLM layer numbers and reuses sparse positions in the second pass", () => {
     const m = get("glm54")
     expect(m.loop).toEqual({ start: 26, length: 28, cycles: 2, window: 128 })

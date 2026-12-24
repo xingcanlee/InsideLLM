@@ -1,7 +1,9 @@
+import { gatedMLAGraph, identityGraph } from "./mechanisms/hunyuan.ts"
 import { classify, logicalShape, type OperatorKind, type RepeatGroup } from "./mechanisms/operators.ts"
 import { flashAttention, flashMath } from "./mechanisms/flash.ts"
 import {
   attnRes,
+  latentWidth,
   expertWidth,
   gatedShared,
   inLoop,
@@ -12,6 +14,15 @@ import {
   type Phase,
 } from "./model.ts"
 import { isFFN, isRead, type Step } from "./steps.ts"
+
+export type Add = (
+  id: string,
+  name: string,
+  shape: string,
+  inputs?: Op["inputs"],
+  source?: number,
+  formula?: string,
+) => Port
 
 export type Port = { node: string; port: string; shape: string }
 export type Op = {
@@ -162,10 +173,17 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         n = mem.heads * (mem.max - 1)
       const ids = add("hash", "N-gram hash", String(n))
       const lookup = add("table", "Embedding", n + " \\times " + mem.width, { ids })
-      const flat = add("flat", "Flatten", String(n * mem.width), { lookup })
+      const flat = add("flat", m.hy4 ? "Lookup RMSNorm" : "Flatten", String(n * mem.width), { lookup })
       const kv = add("kv", "Wkv", String(5 * m.dim), { flat })
       const key = add("key", "Split K", dimension(m), { kv })
-      const v = add("value", "Shared V", d, { kv })
+      const v = add(
+        "value",
+        m.hy4 ? "V RMSNorm" : "Shared V",
+        d,
+        { kv },
+        undefined,
+        m.hy4 ? "v=\\operatorname{RMSNorm}(V)" : undefined,
+      )
       const channel = add(
         "channel",
         "Channel weights",
@@ -175,16 +193,31 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         "w_j=w_{q,j}\\odot w_{k,j}",
       )
       const score = add("dot", "Weighted dot", "4", { h, key, channel }, undefined, flashMath.dot)
-      const gate = add("gate", "Sigmoid + mask", "4", {
-        x: add("sqrt", "Signed sqrt", "4", { score }),
-        mask: add("mask", "Token mask", "1"),
-      })
-      add("update", "Residual add", dimension(m), { h, gate, v })
+      const root = add("sqrt", "Signed sqrt", "4", { score })
+      const mask = add("mask", m.hy4 ? "Valid hash" : "Token mask", "1")
+      const gate = m.hy4
+        ? add("gate", "Sigmoid", "4", { x: root }, undefined, "g_j=\\sigma(s'_j)")
+        : add("gate", "Sigmoid + mask", "4", { x: root, mask })
+      const updateGate = m.hy4
+        ? add("offset", "Channel offset", dimension(m), { gate, mask }, undefined, "u_j=m(g_j+s_j)")
+        : gate
+      add(
+        "update",
+        "Residual add",
+        dimension(m),
+        { h, gate: updateGate, v },
+        undefined,
+        m.hy4 ? "x'_j=x_j+u_j\\odot v" : undefined,
+      )
       break
     }
     case "mhc": {
       const h = x(),
         part = isFFN(step) ? "FFN" : l.attention
+      if (m.hy4) {
+        identityGraph(m, step, h, add)
+        break
+      }
       if (m.kimi) {
         const { boundary, blocks: n } = attnRes(m, l, isFFN(step))
         if (isRead(step)) {
@@ -274,6 +307,8 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       break
     }
     case "moe": {
+      const latent = latentWidth(m),
+        limit = m.flash?.limit ?? (l.experts ? m.hy4?.limit : undefined)
       const h = raw(),
         width = String(expertWidth(m, l)),
         k = String(l.intermediate)
@@ -320,15 +355,15 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           "dispatch",
           "Dispatch",
           width,
-          { h: m.kimi ? add("latent-in", "Latent down", width, { h }, undefined, "z=P_d h") : h, indices },
+          { h: latent ? add("latent-in", "Latent down", width, { h }, undefined, "z=P_d h") : h, indices },
           undefined,
-          m.kimi ? "h_i=z" : String.raw`h_i=h,\quad i\in\mathcal I`,
+          latent ? "h_i=z" : String.raw`h_i=h,\quad i\in\mathcal I`,
         )
       }
       const gate = add("gate", "Gate projection", k, { h: hidden })
       const a = add(
         "activation",
-        m.kimi ? "SiTU" : m.swigluOai ? "SwiGLU-OAI gate" : m.flash ? "Clamped SiLU" : "SiLU",
+        m.kimi ? "SiTU" : m.swigluOai ? "SwiGLU-OAI gate" : limit ? "Clamped SiLU" : "SiLU",
         k,
         { gate },
         undefined,
@@ -336,13 +371,13 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           ? `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g)`
           : m.swigluOai
             ? `a=g'\\sigma(${m.swigluOai.alpha}g'),\\ g'=\\min(g,${m.swigluOai.limit})`
-            : m.flash
-              ? String.raw`a=\operatorname{SiLU}(\min(g,${m.flash.limit}))`
+            : limit
+              ? String.raw`a=\operatorname{SiLU}(\min(g,${limit}))`
               : undefined,
       )
       const up = add(
         "up",
-        m.kimi ? "Bounded up" : m.swigluOai ? "Shifted up" : m.flash ? "Clamped up" : "Up projection",
+        m.kimi ? "Bounded up" : m.swigluOai ? "Shifted up" : limit ? "Clamped up" : "Up projection",
         k,
         { h: hidden },
         undefined,
@@ -350,8 +385,8 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           ? `u=${m.kimi.upBeta}\\tanh(W_u h/${m.kimi.upBeta})`
           : m.swigluOai
             ? `u=1+\\operatorname{clip}(W_u h,-${m.swigluOai.limit},${m.swigluOai.limit})`
-            : m.flash
-              ? String.raw`u=\operatorname{clip}(W_u h,-${m.flash.limit},${m.flash.limit})`
+            : limit
+              ? String.raw`u=\operatorname{clip}(W_u h,-${limit},${limit})`
               : undefined,
       )
       const down = add("down", "Down projection", width, {
@@ -361,9 +396,10 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           k,
           { a, up },
           undefined,
-          m.flash || m.swigluOai || m.kimi ? "y=a\\odot u" : undefined,
+          limit || m.swigluOai || m.kimi ? "y=a\\odot u" : undefined,
         ),
       })
+      let result = down
       if (weights) {
         const group: RepeatGroup = {
           label: "Routed expert",
@@ -382,13 +418,13 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           String.raw`y=\sum_{i\in\mathcal I}w_i E_i(h)`,
         )
         if (l.shared)
-          add("sum", "Add", d, {
-            routed: m.kimi
+          result = add("sum", "Add", d, {
+            routed: latent
               ? add(
                   "latent-out",
                   "Latent up",
                   d,
-                  { x: add("latent-norm", "RMSNorm", width, { routed }) },
+                  { x: m.kimi ? add("latent-norm", "RMSNorm", width, { routed }) : routed },
                   undefined,
                   "y_{\\rm routed}=P_u x",
                 )
@@ -405,9 +441,14 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
             ),
           })
       }
+      if (m.hy4?.flash) add("post-norm", "RMSNorm", d, { result })
       break
     }
     case "csa": {
+      if (m.hy4) {
+        gatedMLAGraph(m, l, add)
+        break
+      }
       if (m.flash) {
         flashAttention(m, l, phase, add)
         break

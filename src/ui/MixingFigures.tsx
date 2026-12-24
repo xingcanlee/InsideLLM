@@ -1,4 +1,5 @@
-import { attnRes, inLoop, range, type Model, type Layer } from "../domain/model"
+import { latentWidth, attnRes, inLoop, range, type Model, type Layer } from "../domain/model"
+import { SignalBars } from "./Projections"
 import { residualSources } from "../domain/regions"
 import { Add, MathLabel, Matrix, Summation, Wire } from "./Glyphs"
 
@@ -51,13 +52,19 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
         />
       ))}
       <text class="layerNumber" x="206" y="115">
-        {m.kimi!.latent}
+        {latentWidth(m)}
       </text>
       <Wire d="M246 74H270" />
       <Summation x={287} y={74} />
-      <Wire d="M303 74H326" />
-      <Norm x={375} y={74} />
-      <Wire d="M423 74H446" />
+      {m.kimi ? (
+        <>
+          <Wire d="M303 74H326" />
+          <Norm x={375} y={74} />
+          <Wire d="M423 74H446" />
+        </>
+      ) : (
+        <Wire d="M303 74H446" />
+      )}
       <Wire d="M491 74H527" />
       <path class="wire" d="M65 74V134H225" />
       <Wire d="M383 134H543V90" />
@@ -70,7 +77,17 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
         {l.shared} 共享专家 · {m.dim}
       </text>
       <Add x={543} y={74} />
-      <Wire d="M558 74H619" />
+      {m.hy4 ? (
+        <>
+          <Wire d="M558 74H580" />
+          <SignalBars x={583} y={74} scale={0.55} normalized />
+          <text class="caption" x="590" y="115">
+            RMSNorm
+          </text>
+        </>
+      ) : (
+        <Wire d="M558 74H619" />
+      )}
     </g>
   )
 }

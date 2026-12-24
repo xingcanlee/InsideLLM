@@ -134,9 +134,14 @@ function memory(ops: Op[]) {
   f.rail("mask", "gate", 265)
   f.rail("channel", "dot", 278)
   f.inlet("channel", "dot", 45)
+  f.put("offset", 583, 446)
+  f.via("mask", "offset", [715, 177], [715, 446])
   f.put("update", 392, 446, 73)
   f.via("x", "update", [100, 446])
-  f.via("value", "update", [842, 446])
+  if (f.has("offset")) {
+    f.height += 44
+    f.via("value", "update", [842, 537], [392, 537])
+  } else f.via("value", "update", [842, 446])
   f.rail("gate", "update", 399)
   f.inlet("gate", "update", 46)
   f.inlet("x", "dot", -20)
@@ -161,6 +166,10 @@ function experts(ops: Op[]) {
   f.put("dispatch", 270, row, 44)
   f.trunk(moe ? "dispatch" : "norm", "up", x - 93)
   f.via("up", "mul", [x + 352, row + 144])
+  if (!moe && f.has("post-norm")) {
+    f.height = 315
+    f.put("post-norm", 792, 207)
+  }
   if (!moe) return f
   // Route indices into dispatch; the weight line remains above the expert group.
   const hash = f.has("table")
@@ -175,9 +184,14 @@ function experts(ops: Op[]) {
   f.put("aggregate", 1150, row, 62)
   const bottom = latent ? 685 : 548
   f.put("latent-norm", 1150, 395)
-  f.put("latent-out", 1150, 540)
+  f.put("latent-out", 1150, f.has("latent-norm") ? 540 : 412)
+  if (f.has("post-norm")) {
+    f.put("post-norm", 930, bottom, 70)
+    f.put("sum", 1150, 540, 20)
+    f.via("shared", "sum", [455, 540])
+    f.via("sum", "post-norm", [1150, bottom])
+  } else f.put("sum", 1150, bottom, 20)
   f.put("shared", 455, bottom, 68)
-  f.put("sum", 1150, bottom, 20)
   f.via("norm", "shared", [90, bottom])
   return f
 }
@@ -475,7 +489,77 @@ function embeddingInjection(ops: Op[]) {
   f.inlet("gated-value", "update", 13)
   return f
 }
+function gatedMLA(ops: Op[]) {
+  const pooled = ops.some((o) => o.id === "pool")
+  const f = new Flow(ops, pooled ? 1280 : 1100, 578)
+  const x = pooled ? 1186 : 1006
+  f.put("norm", 90, 48)
+  f.put("latent", 280, 48)
+  f.put("q", 470, 48)
+  f.put("attn-score", x - 190, 48)
+  f.put("sink", x, 48)
+  f.put("softmax", x, 191, 65)
+
+  f.put("reduce", x, 341)
+  f.put("gate", 280, 488)
+
+  f.put("output-gate", x - 375, 488)
+  f.put("out", x - 190, 488)
+  f.put("post-norm", x, 488, 70)
+  f.via("reduce", "output-gate", [x, 451], [x - 375, 451])
+  f.put("kv", x - 190, 341)
+  f.put("index-key", 280, 191)
+  f.put("pool", 470, 191, 73)
+  f.put("index-score", x - 540, 191)
+  f.put("index-weights", 280, 341)
+  f.put("topk", x - 365, 191)
+  f.put("expand", x - 190, 191)
+  f.put("window", x - 365, 191)
+  f.via("norm", "index-weights", [90, 341])
+  f.via("index-weights", "index-score", [x - 540, 341])
+  f.via("norm", "kv", [90, 435], [x - 190, 435])
+  f.via("norm", "gate", [90, 488])
+  f.via("norm", "index-key", [90, 191])
+  f.rail("latent", "index-score", 149)
+  if (pooled) {
+    f.via("kv", "attn-score", [x - 277, 341], [x - 277, 132], [x - 190, 132])
+    f.inlet("kv", "attn-score", -30)
+  }
+
+  f.via("attn-score", "softmax", [x - 98, 48], [x - 98, 191])
+  if (!pooled) {
+    f.rail("window", "attn-score", 133)
+    f.rail("topk", "attn-score", 133)
+    f.inlet("topk", "attn-score", -30)
+    f.inlet("window", "attn-score", -30)
+  }
+
+  return f.finish()
+}
+
 export function paperLayout(ops: Op[], step: Step) {
+  if (ops.some((o) => o.id === "ihc-pre")) {
+    const f = new Flow(ops, 840, 334)
+    f.put("x", 100, 46)
+    f.put("coeff", 306, 46, 77)
+    f.put("ihc-pre", 515, 46)
+    f.put("weight", 306, 220)
+    f.put("collapse", 515, 220, 72)
+    f.put("norm", 735, 220, 70)
+    f.via("x", "collapse", [100, 146], [407, 146], [407, 220])
+    return f.finish()
+  }
+  if (ops.some((o) => o.id === "ihc-post")) {
+    const f = new Flow(ops, 644, 308)
+    f.put("x", 540, 45)
+    f.put("ihc-post", 306, 45)
+    f.put("block", 95, 215)
+    f.put("post", 306, 215)
+    f.put("sum", 540, 215, 68)
+    return f.finish()
+  }
+  if (ops.some((o) => o.id === "sink") && ops.some((o) => o.id === "output-gate")) return gatedMLA(ops)
+
   if (ops.some((o) => o.id === "store")) {
     const f = new Flow(ops, 570, 244)
     f.put("x", 100, 48)

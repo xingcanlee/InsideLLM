@@ -26,7 +26,7 @@ export function Embedding(p: { x: number; y?: number; compact?: boolean }) {
     </g>
   )
 }
-export function Output(p: { x: number; y: number; attnRes: boolean; compact?: boolean }) {
+export function Output(p: { x: number; y: number; attnRes: boolean; hy4?: boolean; compact?: boolean }) {
   return (
     <g data-terminal="output" transform={`translate(${p.x} ${p.y}) scale(${p.compact ? 0.74 : 1})`}>
       {p.compact && (
@@ -37,10 +37,10 @@ export function Output(p: { x: number; y: number; attnRes: boolean; compact?: bo
       )}
       <ellipse rx="51" ry="18" class="normShape" />
       <text class="mid" y={p.compact ? 6 : 5} style={{ "font-size": p.compact ? "17px" : undefined }}>
-        {p.attnRes ? "AttnRes" : "RMSNorm"}
+        {p.hy4 ? "iHC head" : p.attnRes ? "AttnRes" : "RMSNorm"}
       </text>
 
-      {p.attnRes && (
+      {(p.attnRes || p.hy4) && (
         <text class="caption" y="34" style={{ "font-size": p.compact ? "16px" : undefined }}>
           RMSNorm
         </text>

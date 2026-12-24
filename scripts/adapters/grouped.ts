@@ -1,7 +1,7 @@
 import { range, type Layer } from "../../src/domain/model.ts"
 import type { Config, Check } from "../schema.ts"
 
-type GroupedConfig = Exclude<Config, { q_lora_rank: number }>
+type GroupedConfig = Exclude<Config, { q_lora_rank: number } | { model_type: "hy_v3" }>
 export function grouped(c: GroupedConfig, check: Check) {
   const count = c.num_hidden_layers
   const hybrid = "linear_key_head_dim" in c ? c : null

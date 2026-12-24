@@ -10,6 +10,8 @@ export function Formula(p: { tex: string; display?: boolean }) {
   )
 }
 export function Value(p: { text: string }) {
-  const numeric = () => /^(?:[0-9]+(?:\.[0-9]+)?|[0-9HKNW()+ ]*\\(?:times|to|leq) .*)$/.test(p.text)
+  const numeric = () =>
+    p.text.startsWith("\\lfloor ") ||
+    /^(?:[0-9]+(?:\.[0-9]+)?|[0-9HKNW()+ ]*\\(?:times|to|leq) .*)$/.test(p.text)
   return <>{numeric() ? <Formula tex={p.text} /> : p.text}</>
 }

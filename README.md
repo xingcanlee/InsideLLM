@@ -1,6 +1,6 @@
 # LLMInside
 
-本地交互式模型架构浏览器。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有 38 个文本主干、2347 个解码层，DeepSeek-V4.1-Flash 三个版本各自展示三个 DSpark 阶段。
+本地交互式模型架构浏览器。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有 47 个文本主干、2947 个解码层，DeepSeek-V4.1-Flash 三个版本各自展示三个 DSpark 阶段。
 
 ![DeepSeek-V4.1-Flash-1214 模型全景](docs/figures/linked-map.png)
 
@@ -27,7 +27,9 @@ pnpm dev
 
 ## 模型覆盖
 
-打开左上角[模型菜单](docs/figures/menu.png)，选择系列或搜索版本号和机制名。输入 `IndexShare` 可筛选共享索引的 [GLM 版本](docs/figures/glm-menu.png)，输入 `QSA` 可比较 Qwen3.8-Flash-Next 和 Qwen4。方向键切换候选，回车打开模型。
+打开左上角[模型菜单](docs/figures/menu.png)，选择系列或搜索版本号和机制名。输入 `IndexShare` 可筛选共享索引的 [GLM 版本](docs/figures/glm-menu.png)，输入 `QSA` 可比较 Qwen3.8-Flash-Next 和 Qwen4。输入 `混元` 或 `HY` 可查看腾讯系列，`IndexPool` 可筛选三个 Flash 版本。方向键切换候选，回车打开模型。
+
+从 [Hy4 的 L3](http://127.0.0.1:5173/#/hy4/layer/3/attn) 可以回到提供 Top-K 位置的 L1，各层分别计算 MLA 的 KV。[Hy4.1-flash 的 L1](http://127.0.0.1:5173/#/hy41-flash/layer/1) 同时包含 Engram、iHC、IndexPool 和 LatentMoE。切到 L2 可比较滑窗层。HY 系列仅展示文本解码主干，不展开视觉编码器、辅助预测头或设备专属融合。
 
 ### 代表模型
 
@@ -43,6 +45,9 @@ pnpm dev
 | [MiniMax-M3.1-Flash](http://127.0.0.1:5173/#/minimax-m31-flash) | 60 | MSA 按块检索，L3 起为 128 选 4 加一个共享专家 |
 | [MiniMax-M2](http://127.0.0.1:5173/#/minimax-m2) | 62 | Q、K 分别跨头归一化，256 选 8，无共享专家 |
 | [GLM-5.4](http://127.0.0.1:5173/#/glm54) | 78 | L26 至 L53 共用权重执行两轮，全主干共执行 106 次。第二轮合并首轮稀疏 KV 与本轮 128 个位置的滑窗 |
+| [腾讯混元 Hy4.1-flash](http://127.0.0.1:5173/#/hy41-flash)、Hy4-flash、Hy4-flash-base | 42 | 12 层 IndexPool DSA 与 30 层滑窗 MLA，iHC、Engram 和 LatentMoE |
+| [腾讯混元 Hy4](http://127.0.0.1:5173/#/hy4)、Hy4-preview、Hy4-base | 78 | Gated MLA，跨层复用 Top-K 索引，四路 iHC，256 选 8 |
+| [腾讯混元 Hy3](http://127.0.0.1:5173/#/hy3)、Hy3-preview、Hy3-preview-Base | 80 | GQA，64 个查询头、8 组 KV，首层稠密，其余层 192 选 8 |
 | [Kimi-K3.1-Pro](http://127.0.0.1:5173/#/kimi-k31-pro) | 93 | 69 层 KDA 与 24 层 DSA，Top-2048，AttnRes，潜空间专家 |
 | [Kimi-K3](http://127.0.0.1:5173/#/kimi-k3) | 93 | 69 层 KDA 与 24 层 MLA，896 选 16，另有两个全宽共享专家 |
 | [Kimi-K2.6](http://127.0.0.1:5173/#/kimi-k26) | 61 | MLA，L0 为稠密前馈，L1 起为 384 选 8，另有一个共享专家 |

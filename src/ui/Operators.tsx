@@ -21,7 +21,7 @@ export function Operators(p: View) {
   const step = untrack(c.step)
   const ops = graphFor(m, l, step, phase)
   const layout = (catalog.layouts as unknown as Record<string, Layout>)[layoutKey(ops)]
-  const readout = isRead(step) && !m.gated && !ops.some((op) => op.id === "attnres")
+  const readout = isRead(step) && !m.hy4 && !m.gated && !ops.some((op) => op.id === "attnres")
   const multi = m.streams > 1
   const box = (i: number) =>
     readout ? readoutBox(ops[i].id, multi) : { x: layout.nodes[i][0], y: layout.nodes[i][1], ...size }
@@ -29,8 +29,8 @@ export function Operators(p: View) {
     memory: "gate",
     attn: inLoop(m, l) && c.route.path === 1 ? "joint" : "attn-score",
     ffn: l.experts ? "router" : "mul",
-    read: m.kimi ? "attnres" : "reduce",
-    mix: m.kimi ? "attnres" : "reduce",
+    read: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
+    mix: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
     write: "sum",
     inject: "sum",
     taps: "cat",

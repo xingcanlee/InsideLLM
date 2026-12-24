@@ -1,4 +1,4 @@
-import { range, type Layer, type Model } from "../domain/model"
+import { latentWidth, range, type Layer, type Model } from "../domain/model"
 import { sharing } from "../domain/mechanisms/flash"
 import { Matrix } from "./Glyphs"
 
@@ -68,7 +68,7 @@ export function AttentionGlyph(p: { kind: Layer["attention"] }) {
   )
 }
 export function FeedForwardGlyph(p: { l: Layer; m: Model }) {
-  if (p.m.kimi && p.l.experts)
+  if (latentWidth(p.m) && p.l.experts)
     return (
       <g data-glyph="latent">
         <path d="M0 1L7 4V9L0 12Z M21 4L28 1V12L21 9Z" fill="#bb527a" />

@@ -1,4 +1,4 @@
-import { moeName, expertWidth, type Layer, type Model } from "../domain/model"
+import { latentWidth, residualName, moeName, expertWidth, type Layer, type Model } from "../domain/model"
 import { describeLayer } from "../domain/overview"
 import { Formula } from "./Formula"
 import { Icon } from "../visuals"
@@ -126,12 +126,12 @@ export function LayerPreview(p: {
         <p>{line}</p>
       ))}
       <div class="mt-2 flex justify-between border-t border-line pt-2">
-        <span>{p.m.kimi && l.experts ? "路由专家" : "FFN"}</span>
+        <span>{latentWidth(p.m) && l.experts ? "路由专家" : "FFN"}</span>
         <Formula tex={`${expertWidth(p.m, l)} \\to ${l.intermediate} \\to ${expertWidth(p.m, l)}`} />
       </div>
       {p.m.streams > 1 && (
         <div class="flex justify-between">
-          <span>{p.m.gated ? "Gated residual" : "mHC"}</span>
+          <span>{residualName(p.m)}</span>
           {p.m.streams} 路残差流
         </div>
       )}

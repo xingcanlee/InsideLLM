@@ -264,5 +264,68 @@
     "rev": "c51ef0766d2cef8b78c972f97710245f9866c939",
     "sha256": "d95037631e3f23bf527a9f476f25209b231b46853a84877b9c56d5672b8d1202",
     "modelType": "kimi_linear"
+  },
+  {
+    "id": "hy41-flash",
+    "name": "tencent/Hy4.1-flash",
+    "rev": "0db369642c550cab91645d0c4a6bc1739da2ac0c",
+    "sha256": "ea28c5a4cd67012f4d5ba4a23f0fe6f7b7032eed2cc5c7cc700bbe721a3abb6f",
+    "modelType": "hy_v4_flash"
+  },
+  {
+    "id": "hy4-flash",
+    "name": "tencent/Hy4-flash",
+    "rev": "2c4299ecfbd53930f020d0ce4068d6682bf6e41d",
+    "sha256": "7d5bc3f3c80dce47e3b55c10fb39f9f1d9ccf7bd230c21f0527d7daac649753e",
+    "modelType": "hy_v4_flash"
+  },
+  {
+    "id": "hy4-flash-base",
+    "name": "tencent/Hy4-flash-base",
+    "rev": "82051a683eeb3e8e528b69c58fa6440b687898b6",
+    "sha256": "7f7d0c6b63fa9e018be943e95167ea7953087b1a4b00de546402430a18c06650",
+    "modelType": "hy_v4_flash"
+  },
+  {
+    "id": "hy4",
+    "name": "tencent/Hy4",
+    "rev": "d5189e504c89ca3bcf58a2d1b58e5a9f2ecdbe3d",
+    "sha256": "dab00b0f4c9265f650eabccc1033bd6aa29080cf1459856a9f2a06ae074d7714",
+    "modelType": "hy_v4"
+  },
+  {
+    "id": "hy4-preview",
+    "name": "tencent/Hy4-preview",
+    "rev": "705d81ee51566a186d645b74c974d642ef2828fe",
+    "sha256": "a2c0dc5ec7c5b85b83c5514d1f923dcaeb3510ac0aa0816c3c26a2418ee80f8d",
+    "modelType": "hy_v4"
+  },
+  {
+    "id": "hy4-base",
+    "name": "tencent/Hy4-base",
+    "rev": "0ba747eda9d6fda230a9145482eb9b331e4ce55d",
+    "sha256": "5d64a2eee88e2b209771d1850a08f32f012afb472fda1bb497c227bc7bcb3980",
+    "modelType": "hy_v4_vl"
+  },
+  {
+    "id": "hy3",
+    "name": "tencent/Hy3",
+    "rev": "a960ebc3da325ba167f069f76c41eb62c9280d22",
+    "sha256": "0c9daab42bff9cce1b6f058b10d7b730f76d583e583e28ad56e92b36373246f0",
+    "modelType": "hy_v3"
+  },
+  {
+    "id": "hy3-preview",
+    "name": "tencent/Hy3-preview",
+    "rev": "549c2b3a0fd5b9a6c6059a9935bf0d59ab69d75a",
+    "sha256": "0172ae631b01e8a9432d83f9aba7e2b84fa296e6855dc5d0be78e6acaa09f03d",
+    "modelType": "hy_v3"
+  },
+  {
+    "id": "hy3-preview-base",
+    "name": "tencent/Hy3-preview-Base",
+    "rev": "54a62bb00a50195423bffb6b55e91aa28b6a8ce2",
+    "sha256": "66b99ed5f2872d5fe0499be915d36db0bf45453f720267a521f691d291e06432",
+    "modelType": "hy_v3"
   }
 ]

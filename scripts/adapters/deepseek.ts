@@ -1,7 +1,10 @@
 import { range, type Layer, type Attention } from "../../src/domain/model.ts"
 import type { Config, Check } from "../schema.ts"
 
-type DeepSeekConfig = Exclude<Extract<Config, { q_lora_rank: number }>, { model_type: "kimi_linear" }>
+type DeepSeekConfig = Exclude<
+  Extract<Config, { q_lora_rank: number }>,
+  { model_type: "kimi_linear" } | { enable_ihc: true }
+>
 export function deepseek(c: DeepSeekConfig, check: Check) {
   const count = c.num_hidden_layers
   const v = c.model_type === "deepseek_v41_text" ? c : null

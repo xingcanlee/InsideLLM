@@ -35,6 +35,13 @@ export const categories = {
 } as const
 export type OperatorKind = keyof typeof categories
 const kinds: Record<string, OperatorKind> = {
+  "ihc-pre": "coefficient",
+  "ihc-post": "input",
+  "post-norm": "norm",
+  pool: "compression",
+  expand: "positions",
+  window: "positions",
+  offset: "elementwise",
   "stored-blocks": "input",
   bank: "concat",
   depth: "dot",

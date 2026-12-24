@@ -1,6 +1,7 @@
 import { outputProjection, sharing, draftContext } from "./mechanisms/flash.ts"
 import {
   attnRes,
+  latentWidth,
   denseName,
   moeName,
   gatedShared,
@@ -13,6 +14,7 @@ import {
   type Phase,
 } from "./model.ts"
 
+import { gatedMLA } from "./mechanisms/hunyuan.ts"
 export type Part = "engram" | "mhc" | "csa" | "moe" | "draft"
 export type StepId = "memory" | "read" | "attn" | "inject" | "mix" | "ffn" | "write" | "taps" | "head"
 export type Rows = [string, string][]
@@ -32,6 +34,7 @@ export type Step = {
 export const isRead = (s: Step) => s.id === "read" || s.id === "mix"
 export const isFFN = (s: Step) => ["mix", "ffn", "write"].includes(s.id)
 export function paths(m: Model, l: Layer): string[] {
+  if (m.hy4?.flash && l.attention === "DSA") return ["MLA 潜变量", "IndexPool"]
   const k = "Top-K / " + m.budget
   switch (l.attention) {
     case "KDA":
@@ -55,6 +58,7 @@ export function paths(m: Model, l: Layer): string[] {
 }
 
 function attention(m: Model, l: Layer, phase: Phase): Step {
+  if (m.hy4) return gatedMLA(m, l)
   const a = l.attention,
     q = `${m.heads} \\times ${m.width}`
   const rows: Rows = [
@@ -260,6 +264,26 @@ function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write"): 
   const name = multi ? "mHC / " + (read ? "读出" : "写回") : read ? "RMSNorm" : "残差相加"
   const shape = dimension(m)
   const rows: Rows = [["残差输入", shape]]
+  if (m.hy4)
+    return {
+      id,
+      part: "mhc",
+      name: "iHC / " + (read ? "读出" : "写回"),
+      sub: block,
+      line: "",
+      rows: [
+        ...rows,
+        ["系数投影", `${m.streams * m.dim} \\to ${2 * m.streams}`],
+        ["门控偏移量", String(m.hy4.eps)],
+        ["输出", read ? String(m.dim) : shape],
+      ],
+      body: read
+        ? "展平各路残差，按均方根缩放投影结果。两组系数分别经缩放、偏置和 Sigmoid 得到本子层的读出门和写回门。加权读出后做 RMSNorm。"
+        : "各路残差保持恒等连接。写回门使用本子层读出时生成的系数，按流缩放子层输出后分别相加。",
+      formula: read
+        ? "h=\\operatorname{RMSNorm}(\\sum_i p_i x_i),\\quad p_i=\\sigma(a_i)+\\varepsilon"
+        : "y_j=x_j+q_j z,\\quad q_j=2\\sigma(b_j)+\\varepsilon",
+    }
   if (m.kimi) {
     const { boundary, blocks } = attnRes(m, l, ffn)
     return {
@@ -363,7 +387,8 @@ function feedForward(m: Model, l: Layer): Step {
   if (m.swigluOai)
     rows.push(["SwiGLU-OAI 系数", String(m.swigluOai.alpha)], ["限幅", String(m.swigluOai.limit)])
   if (m.flash) rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU 限幅", String(m.flash.limit)])
-  if (m.kimi && moe)
+  if (m.hy4 && moe) rows.push(["路由专家限幅", String(m.hy4.limit)])
+  if (latentWidth(m) && moe)
     rows.push(["路由分支", `${m.dim} \\to ${d} \\to ${m.dim}`], ["共享专家", `${l.shared} \\times ${m.dim}`])
   if (moe) rows.unshift(["路由投影", `${m.dim} \\to ${l.experts}`], ["专家 ID / 权重", String(l.top)])
   const routing = l.hash
@@ -382,6 +407,12 @@ function feedForward(m: Model, l: Layer): Step {
     sub: moe ? `${l.top} routed${l.shared ? " + " + l.shared + " shared" : ""}` : `${d} \\to ${k} \\to ${d}`,
     rows,
     body:
+      (m.hy4 && moe ? `仅路由专家限幅，Gate 上限和 Up 对称限幅均为 ${m.hy4.limit}。` : "") +
+      (m.hy4?.flash
+        ? (moe
+            ? `路由使用 ${m.dim} 维输入。选中专家在 ${d} 维空间计算，汇总升维后与全宽共享分支相加。`
+            : "") + "输出再经 RMSNorm。"
+        : "") +
       (inLoop(m, l) ? "两轮共用专家权重，路由分别计算。" : "") +
       (m.kimi
         ? `SiTU-GLU 对 Gate 和 Up 分别以 ${m.kimi.beta}、${m.kimi.upBeta} 为尺度做双曲正切限幅。` +
@@ -397,16 +428,20 @@ function feedForward(m: Model, l: Layer): Step {
         : m.kimi
           ? ""
           : "所有 Token 通过同一个前馈网络。Gate 分支经 SiLU 激活后与 Up 分支逐元素相乘，降回隐藏维度。"),
-    formula: m.kimi
+    formula: m.hy4?.flash
       ? moe
-        ? "y=P_u\\operatorname{RMSNorm}(\\sum_i w_i E_i(P_d x))+S(x)"
-        : `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g),\\quad y=W_d(a\\odot ${m.kimi.upBeta}\\tanh(u/${m.kimi.upBeta}))`
-      : moe
-        ? "y=\\sum_{i\\in\\mathcal{I}}w_i E_i(x)" +
-          (l.shared ? (gatedShared(m) ? "+\\sigma(g)S(x)" : " + S(x)") : "")
-        : m.swigluOai
-          ? `y=W_d(\\bar g\\sigma(${m.swigluOai.alpha}\\bar g)\\odot(1+\\bar u))`
-          : "y=W_d(\\operatorname{SiLU}(W_g x)\\odot W_u x)",
+        ? "y=\\operatorname{RMSNorm}(P_u\\sum_i w_i E_i(P_d x)+S(x))"
+        : "y=\\operatorname{RMSNorm}(\\operatorname{SwiGLU}(x))"
+      : m.kimi
+        ? moe
+          ? "y=P_u\\operatorname{RMSNorm}(\\sum_i w_i E_i(P_d x))+S(x)"
+          : `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g),\\quad y=W_d(a\\odot ${m.kimi.upBeta}\\tanh(u/${m.kimi.upBeta}))`
+        : moe
+          ? "y=\\sum_{i\\in\\mathcal{I}}w_i E_i(x)" +
+            (l.shared ? (gatedShared(m) ? "+\\sigma(g)S(x)" : " + S(x)") : "")
+          : m.swigluOai
+            ? `y=W_d(\\bar g\\sigma(${m.swigluOai.alpha}\\bar g)\\odot(1+\\bar u))`
+            : "y=W_d(\\operatorname{SiLU}(W_g x)\\odot W_u x)",
     line: m.modelType === "deepseek_v4" ? "546-L645" : m.id === "dsv32" ? "646-L805" : "811-L905",
   }
 }
@@ -457,9 +492,11 @@ export function stepsFor(m: Model, l: Layer, phase: Phase) {
       part: "engram",
       name: "Engram",
       sub: "N-gram 查表与注入",
-      body: "四条残差流分别计算门值，共享同一个记忆向量。查询和记忆键的通道权重逐元素相乘。图像等被掩码屏蔽的位置保持原样。",
+      body: m.hy4
+        ? "二元和三元组分别哈希查表。归一化后投影为逐流键和共享值。每路对缩放点积做带符号开方与 Sigmoid，用门值和逐通道偏移量调制归一化的共享值。无有效哈希时保留原输入。"
+        : "四条残差流分别计算门值，共享同一个记忆向量。查询和记忆键的通道权重逐元素相乘。图像等被掩码屏蔽的位置保持原样。",
       line: "335-L365",
-      formula: "x'_j=x_j+g_j V",
+      formula: m.hy4 ? "x'_j=x_j+m(g_j+s_j)\\odot\\operatorname{RMSNorm}(V)" : "x'_j=x_j+g_j V",
       rows: [
         ["哈希索引", String(count)],
         ["查表结果", `${count} \\times ${width}`],

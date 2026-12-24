@@ -1,5 +1,5 @@
 import { outputProjection } from "./mechanisms/flash.ts"
-import { expertWidth, type Layer, type Model } from "./model.ts"
+import { latentWidth, expertWidth, type Layer, type Model } from "./model.ts"
 import type { Step } from "./steps.ts"
 
 // Count logical scalar weights. Projection storage formats and quantization scales are independent.
@@ -18,7 +18,7 @@ export function metrics(m: Model, l: Layer, s: Step) {
     const single = 3 * m.dim * l.intermediate
     const routed = 3 * expertWidth(m, l) * l.intermediate
     // The latent pair runs once per token, outside the top-k expert dispatch.
-    const latent = m.kimi && l.experts ? m.kimi.latent : 0
+    const latent = l.experts ? (latentWidth(m) ?? 0) : 0
     const pair = 2 * m.dim * latent
     const total = routed * Math.max(1, l.experts) + single * l.shared + pair
     const active = routed * Math.max(1, l.top) + single * l.shared + pair
@@ -50,7 +50,7 @@ export function metrics(m: Model, l: Layer, s: Step) {
     }
   }
   if (s.part === "mhc" && m.streams > 1 && !m.gated) {
-    const k = m.streams * (m.streams + 2)
+    const k = m.streams * (m.hy4 ? 2 : m.streams + 2)
     return {
       title: "系数投影",
       formula: `${m.streams} \\times ${m.dim} \\times ${k}`,
