@@ -1,5 +1,16 @@
 import { outputProjection, sharing, draftContext } from "./mechanisms/flash.ts"
-import { dimension, label, type Model, type Layer, type Phase } from "./model.ts"
+import {
+  attnRes,
+  denseName,
+  gatedShared,
+  expertWidth,
+  inLoop,
+  dimension,
+  label,
+  type Model,
+  type Layer,
+  type Phase,
+} from "./model.ts"
 
 export type Part = "engram" | "mhc" | "csa" | "moe" | "draft"
 export type StepId = "memory" | "read" | "attn" | "inject" | "mix" | "ffn" | "write" | "taps" | "head"
@@ -22,6 +33,7 @@ export const isFFN = (s: Step) => ["mix", "ffn", "write"].includes(s.id)
 export function paths(m: Model, l: Layer): string[] {
   const k = "Top-K / " + m.budget
   switch (l.attention) {
+    case "KDA":
     case "GDN":
       return ["局部卷积", "递归状态"]
     case "GQA":
@@ -54,6 +66,7 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
   const prefill = l.draft && phase === "prefill"
   const plan = sharing(m, l)
   switch (a) {
+    case "KDA":
     case "GDN": {
       const x = m.linear!
       rows.splice(
@@ -67,6 +80,16 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
       )
       body =
         "因果卷积提取局部信息，门控 Delta 规则更新每个头的递归状态。这一层没有按历史长度增长的完整 KV 表。"
+      if (a === "KDA") {
+        rows.push(
+          ["逐通道衰减", `${x.keys} \\times ${x.kWidth}`],
+          ["对数衰减下界", String(m.kimi!.gateFloor)],
+        )
+        body =
+          "Q、K、V 先做因果短卷积。每个键通道独立衰减，按头预测更新强度，使用 Delta 规则修正递归状态。读出结果经归一化和输出门控。"
+        formula = String.raw`\bar S_t=\mathrm{diag}(\alpha_t)S_{t-1},\quad S_t=\bar S_t+\beta_t k_t(v_t^\top-k_t^\top\bar S_t)`
+        break
+      }
       formula = "y_t = \\operatorname{Gate}(\\operatorname{Norm}(q_t S_t))"
       break
     }
@@ -113,11 +136,19 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
         1,
         1,
         ["KV latent", String(m.kvRank)],
-        ["RoPE", String(m.rope)],
+        [m.kimi ? "共享键（NoPE）" : "RoPE", String(m.kimi?.extraKey ?? m.rope)],
         ["V", `${m.heads} \\times ${m.vHead}`],
       )
+      if (m.kimi) {
+        rows.push(["输出门", `${m.heads} \\times ${m.vHead}`])
+        body =
+          `共享 ${m.kimi.extraKey} 维键分量，Q、K 均不做旋转。` +
+          (a === "DSA" ? `索引器选择至多 ${m.budget} 个历史位置。` : "读取全部可见位置。") +
+          "输出经 Sigmoid 门控后投影。"
+        formula = "y=W_o(\\sigma(W_g h)\\odot\\operatorname{Attn}(Q,K,V))"
+        break
+      }
       if (a === "MLA") {
-        rows.push(["Q latent", String(m.qRank)])
         body = "共享低秩 KV 潜变量和独立的旋转位置分量，读取所有可见位置。"
         formula = "c_t=W_{DKV}h_t,\\quad V_t=W_{UV}c_t"
         break
@@ -128,6 +159,14 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
       if (l.selection !== null && l.selection !== l.index) {
         body = `复用 L${l.selection} 的 Top-K 位置，本层独立计算 Q 和 MLA 的 KV 潜变量。`
         formula = `\\mathcal I_{${l.index}}=\\mathcal I_{${l.selection}}`
+      }
+      if (inLoop(m, l)) {
+        rows.push(
+          ["第二轮滑窗", String(m.loop!.window)],
+          ["执行位置", `${l.index},\\;${l.index + m.loop!.length}`],
+        )
+        body += ` 第二轮沿用首轮 Top-K 位置，用新查询对首轮稀疏 KV 和本轮最近 ${m.loop!.window} 个位置的 KV 联合打分，只做一次 Softmax。`
+        formula = "y_2=\\operatorname{Attn}(Q_2,[K_1[\\mathcal I];K_{2,W}],[V_1[\\mathcal I];V_{2,W}])"
       }
       line = "498-L609"
       break
@@ -164,7 +203,7 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
   if (m.modelType === "deepseek_v4") line = "436-L544"
   if (prefill) rows.shift()
   if (m.window) rows.push(["窗口大小", String(m.window)], ["RoPE", String(m.rope)])
-  if (m.qRank && !prefill) rows.unshift(["Q latent", String(m.qRank)])
+  if (m.qRank && a !== "KDA" && !prefill) rows.unshift(["Q latent", String(m.qRank)])
   if (l.ratio) rows.push(["位置步长", String(l.ratio)])
   if (l.selection !== null || a === "DSA")
     rows.push(
@@ -190,7 +229,7 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
     name: a,
     sub: prefill
       ? "写入 KV"
-      : a === "GDN"
+      : a === "GDN" || a === "KDA"
         ? "Conv + Delta"
         : paths(m, l)
             .map((p) => p.split(" / ")[0])
@@ -213,6 +252,35 @@ function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write"): 
   const name = multi ? "mHC / " + (read ? "读出" : "写回") : read ? "RMSNorm" : "残差相加"
   const shape = dimension(m)
   const rows: Rows = [["残差输入", shape]]
+  if (m.kimi) {
+    const { boundary, blocks } = attnRes(m, l, ffn)
+    return {
+      id,
+      part: "mhc",
+      name: read ? (blocks ? "AttnRes" : "RMSNorm") : boundary ? "新块起点" : "块内累加",
+      sub: block,
+      line: "",
+      rows: [
+        ["块大小", String(m.kimi.block)],
+        ["已存块", String(blocks)],
+        ["输出", shape],
+      ],
+      body: read
+        ? blocks
+          ? "已存块与当前块前缀一起参与深度注意力。对归一化向量打分，跨块 Softmax 后加权汇总原向量，再做 RMSNorm。"
+          : "首层直接归一化输入，原始嵌入作为第一个已存块。"
+        : boundary
+          ? "保存原前缀，Attention 输出直接初始化新块。"
+          : "把子层输出累加到当前块前缀，供下一个子层读取。",
+      formula: read
+        ? blocks
+          ? "p=\\operatorname{softmax}(\\operatorname{RMSNorm}(B)w),\\quad h=\\operatorname{RMSNorm}(B^\\top p)"
+          : "h=\\operatorname{RMSNorm}(x)"
+        : boundary
+          ? "x'=z"
+          : "x'=x+z",
+    }
+  }
   if (m.gated)
     return {
       id,
@@ -273,7 +341,7 @@ function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write"): 
 }
 
 function feedForward(m: Model, l: Layer): Step {
-  const d = m.dim,
+  const d = expertWidth(m, l),
     k = l.intermediate,
     moe = l.experts > 0
   const rows: Rows = [
@@ -284,7 +352,9 @@ function feedForward(m: Model, l: Layer): Step {
   if (m.swigluOai)
     rows.push(["SwiGLU-OAI 系数", String(m.swigluOai.alpha)], ["限幅", String(m.swigluOai.limit)])
   if (m.flash) rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU 限幅", String(m.flash.limit)])
-  if (moe) rows.unshift(["路由投影", `${d} \\to ${l.experts}`], ["专家 ID / 权重", String(l.top)])
+  if (m.kimi && moe)
+    rows.push(["路由分支", `${m.dim} \\to ${d} \\to ${m.dim}`], ["共享专家", `${l.shared} \\times ${m.dim}`])
+  if (moe) rows.unshift(["路由投影", `${m.dim} \\to ${l.experts}`], ["专家 ID / 权重", String(l.top)])
   const routing = l.hash
     ? "按 Token ID 查表选专家，使用路由分数计算对应权重。"
     : m.id === "dsv32"
@@ -297,21 +367,35 @@ function feedForward(m: Model, l: Layer): Step {
   return {
     id: "ffn",
     part: "moe",
-    name: moe ? "MoE" : "SwiGLU",
+    name: moe ? "MoE" : denseName(m),
     sub: moe ? `${l.top} routed${l.shared ? " + " + l.shared + " shared" : ""}` : `${d} \\to ${k} \\to ${d}`,
     rows,
     body:
+      (inLoop(m, l) ? "两轮共用专家权重，路由分别计算。" : "") +
+      (m.kimi
+        ? `SiTU-GLU 对 Gate 和 Up 分别以 ${m.kimi.beta}、${m.kimi.upBeta} 为尺度做双曲正切限幅。` +
+          (moe
+            ? `路由专家在 ${d} 维潜空间计算，加权后归一化并升维，与 ${l.shared} 个全宽共享专家的输出相加。`
+            : "")
+        : "") +
       (m.swigluOai ? "SwiGLU-OAI 对 Gate 作上限裁剪，对 Up 作对称裁剪后加一。" : "") +
       (moe
         ? (m.flash ? `路由使用 Sqrt-Softplus 评分。Gate 上限为 ${m.flash.limit}，Up 对称限幅。` : "") +
           routing +
-          (l.shared ? (m.linear ? "另有一个门控共享专家。" : "共享专家始终参与。") : "")
-        : "所有 Token 通过同一个前馈网络。Gate 分支经 SiLU 激活后与 Up 分支逐元素相乘，降回隐藏维度。"),
-    formula: moe
-      ? "y=\\sum_{i\\in\\mathcal{I}}w_i E_i(x)" + (l.shared ? (m.linear ? "+\\sigma(g)S(x)" : " + S(x)") : "")
-      : m.swigluOai
-        ? `y=W_d(\\bar g\\sigma(${m.swigluOai.alpha}\\bar g)\\odot(1+\\bar u))`
-        : "y=W_d(\\operatorname{SiLU}(W_g x)\\odot W_u x)",
+          (l.shared ? (gatedShared(m) ? "另有一个门控共享专家。" : "共享专家始终参与。") : "")
+        : m.kimi
+          ? ""
+          : "所有 Token 通过同一个前馈网络。Gate 分支经 SiLU 激活后与 Up 分支逐元素相乘，降回隐藏维度。"),
+    formula: m.kimi
+      ? moe
+        ? "y=W_u\\operatorname{RMSNorm}(\\sum_i w_i E_i(W_d x))+S(x)"
+        : `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g),\\quad y=W_d(a\\odot ${m.kimi.upBeta}\\tanh(u/${m.kimi.upBeta}))`
+      : moe
+        ? "y=\\sum_{i\\in\\mathcal{I}}w_i E_i(x)" +
+          (l.shared ? (gatedShared(m) ? "+\\sigma(g)S(x)" : " + S(x)") : "")
+        : m.swigluOai
+          ? `y=W_d(\\bar g\\sigma(${m.swigluOai.alpha}\\bar g)\\odot(1+\\bar u))`
+          : "y=W_d(\\operatorname{SiLU}(W_g x)\\odot W_u x)",
     line: m.modelType === "deepseek_v4" ? "546-L645" : m.id === "dsv32" ? "646-L805" : "811-L905",
   }
 }

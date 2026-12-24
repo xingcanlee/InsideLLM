@@ -137,7 +137,7 @@ export function AttentionMask(p: { x: number; y: number; sparse?: boolean; all?:
 }
 export function SparsePath(p: View & { interactive?: boolean }) {
   const { attention: a } = p.ctx.l
-  if (a === "GDN")
+  if (a === "GDN" || a === "KDA")
     return (
       <>
         <Wire d="M0 74H52" />
@@ -347,10 +347,10 @@ export function ExpertPath(p: View) {
             y="119"
             height="25"
             width="104"
-            fill={p.c.route.expert === l.experts ? "var(--accent)" : "var(--mark)"}
+            fill={p.c.route.expert >= l.experts ? "var(--accent)" : "var(--mark)"}
           />
           <text x="401" y="137" class="mid" fill="white">
-            Shared
+            {l.shared > 1 ? `Shared · ${l.shared}` : "Shared"}
           </text>
           <Wire d="M453 132H586V91" />
           <Wire d="M540 74H569" />
@@ -365,7 +365,9 @@ export function ExpertPath(p: View) {
           ? "SwiGLU-OAI"
           : p.ctx.m.flash
             ? `SwiGLU · 限幅 ${p.ctx.m.flash!.limit}`
-            : "SwiGLU"}
+            : p.ctx.m.kimi
+              ? "SiTU-GLU"
+              : "SwiGLU"}
       </text>
     </>
   )

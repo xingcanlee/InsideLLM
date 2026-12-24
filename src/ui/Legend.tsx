@@ -1,3 +1,4 @@
+import { residualName } from "../domain/model"
 import { For } from "solid-js"
 import type { View } from "../controller"
 import type { Model } from "../domain/model"
@@ -9,7 +10,7 @@ import { Icon } from "../visuals"
 function LegendGlyph(p: { name: string; m: Model }) {
   const a = p.m.layers.find((l) => l.attention === p.name)?.attention
   const layer = p.m.layers.find((l) => (p.name === "MoE" ? l.experts : p.name === "Dense" && !l.experts))
-  if (!a && !layer && !["mHC", "Residual", "Gated residual"].includes(p.name))
+  if (!a && !layer && !["mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name))
     return <i aria-hidden="true" class="size-2 rounded-[2px]" style={{ background: accents[p.name] }} />
   return (
     <svg width="20" height="14" viewBox="0 0 28 16" aria-hidden="true">
@@ -41,11 +42,12 @@ export function Legend(p: View) {
       "复用 Top-K",
       "PLE",
       "Hash",
+      "Loop",
     ].filter((t) => available.has(t)),
     ...(m.memory ? ["Engram"] : []),
     ...(m.layers.some((l) => l.experts) ? ["MoE"] : []),
     ...(m.layers.some((l) => !l.experts) ? ["Dense"] : []),
-    m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual",
+    residualName(m),
     ...(m.spark ? ["DSpark"] : []),
   ]
   let dialog!: HTMLDialogElement

@@ -1,5 +1,5 @@
 import { untrack } from "solid-js"
-import { range } from "../domain/model"
+import { gatedShared, range } from "../domain/model"
 import type { Op } from "../domain/graph"
 import type { View } from "../controller"
 import { Matrix, Wire, MathLabel, Add, Summation } from "./Glyphs"
@@ -252,7 +252,13 @@ function Calculation(p: View & { op: Op }) {
     return <AttentionMask x={-31} y={-21} draft={l.draft && p.ctx.phase === "decode"} />
   if (id === "topk" || id === "blocks" || id === "candidates") return <AttentionMask x={-31} y={-21} sparse />
   if (id === "index-key" || (id === "kv" && m.kvRank > 0)) return <Strip rows={4} />
-  if (id === "attn-score")
+  if (id === "banks" || id === "bank") return <Segments parts={2} />
+  if (id === "saved") return <AttentionMask x={-31} y={-21} sparse />
+  if (id === "pass-window") return <AttentionMask x={-31} y={-21} />
+  if (id === "pass-values") return symbol(expressions.reduce)
+  if (id === "gates" && m.kimi) return symbol("\\alpha_{t,d},\\,\\beta_t")
+  if (id === "delta" && m.kimi) return symbol("q_t^\\top S_t")
+  if (id === "attn-score" || id === "pass-score")
     return (
       <Matrix
         x={-34}
@@ -263,7 +269,7 @@ function Calculation(p: View & { op: Op }) {
         fill={(r, c) => (c > r + 3 ? "#e3ebf7" : (r + c) % 3 ? "var(--pale)" : "var(--mark)")}
       />
     )
-  if (id === "softmax") return symbol("\\operatorname{softmax}(s)")
+  if (id === "softmax" || id === "joint") return symbol("\\operatorname{softmax}(s)")
   if (id === "compress" && l.ratio > 1)
     return (
       <>
@@ -298,7 +304,7 @@ function Calculation(p: View & { op: Op }) {
       <Projection label={`W_{${projection[id]}}`} rows={id === "down" ? 5 : 4} cols={id === "down" ? 5 : 8} />
     )
   if (id === "sum" || id === "mul") return <Add x={0} y={0} times={id === "mul"} />
-  if (id === "router" || id === "index-score" || id === "top")
+  if (id === "router" || id === "depth" || id === "index-score" || id === "top")
     return <ScoreBars x={-36} y={21} top={id === "top" ? l.top : undefined} scale={0.81} />
   if (id === "norm" && !Object.keys(inputs).length)
     return <SignalBars x={-25} y={2} normalized scale={0.84} />
@@ -310,7 +316,11 @@ function Calculation(p: View & { op: Op }) {
         <SignalBars x={17} y={4} normalized scale={0.7} />
       </>
     )
-  if (id === "shared") return symbol(m.linear ? "\\sigma(g)S(h)" : "S(h)")
+  if (id === "shared") return symbol(gatedShared(m) ? "\\sigma(g)S(h)" : "S(h)")
+  if (id === "q-nope" || id === "pass-q") return <Projection label="W_Q" />
+  if (id === "latent-in" || id === "latent-out" || id === "pass-out")
+    return <Projection label={id === "latent-in" ? "W_d" : id === "latent-out" ? "W_u" : "W_O"} />
+  if (id === "attnres") return <Combine weighted count={Number(inputs.probs.shape)} />
   if (id === "q" || id === "kv-rope" || id === "kv")
     return (
       <g>

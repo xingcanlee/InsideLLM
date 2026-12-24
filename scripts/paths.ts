@@ -147,10 +147,12 @@ function memory(ops: Op[]) {
 function experts(ops: Op[]) {
   const moe = ops.some((op) => op.id === "dispatch")
   const shared = ops.some((op) => op.id === "shared")
-  const f = new Flow(ops, moe ? 1240 : 888, moe ? (shared ? 630 : 486) : 273)
+  const latent = ops.some((o) => o.id === "latent-in")
+  const f = new Flow(ops, moe ? 1240 : 888, latent ? 767 : moe ? (shared ? 630 : 486) : 273)
   const row = moe ? 250 : 47
   const x = moe ? 455 : 277
-  f.put("norm", 90, row)
+  f.put("norm", 90, latent ? 394 : row)
+  f.put("latent-in", 90, row)
   f.put("gate", x, row, 58)
   f.put("up", x, row + 144, 58)
   f.put("activation", x + 179, row, 55)
@@ -163,6 +165,7 @@ function experts(ops: Op[]) {
   // Route indices into dispatch; the weight line remains above the expert group.
   const hash = f.has("table")
   f.put("router", 90, 78)
+  if (latent) f.trunk("norm", "router", 8)
   f.put("token", 270, 78, 32)
   f.put("table", 455, 78)
   f.put("top", 270, 78, 50)
@@ -170,9 +173,12 @@ function experts(ops: Op[]) {
   f.rail("router", "weights", 14)
   if (hash) f.rail("table", "dispatch", 164)
   f.put("aggregate", 1150, row, 62)
-  f.put("shared", 455, 548, 68)
-  f.put("sum", 1150, 548, 20)
-  f.via("norm", "shared", [90, 548])
+  const bottom = latent ? 685 : 548
+  f.put("latent-norm", 1150, 395)
+  f.put("latent-out", 1150, 540)
+  f.put("shared", 455, bottom, 68)
+  f.put("sum", 1150, bottom, 20)
+  f.via("norm", "shared", [90, bottom])
   return f
 }
 
@@ -293,16 +299,39 @@ function attention(ops: Op[]) {
   }
   if (has("sink")) return flashLayout(ops)
   if (has("Qproj")) return grouped(ops)
-  if (!has("cache") && !has("topk")) return windowed(ops)
-  const f = new Flow(ops, 888, 553)
+  if (!has("cache") && !has("topk") && !has("q-nope")) return windowed(ops)
+  const f = new Flow(ops, has("pass-input") ? 952 : 888, 553)
   // Query across the top, independent window below, optional index in between.
   f.put("norm", 101, 46, 41)
   f.put("latent", 292, 46, 57)
   f.put("q", 492, 46, 53)
+  f.put("q-nope", 492, 46, 53)
+  f.inlet("q-nope", "attn-score", -18)
   f.put("attn-score", 776, 46, 51)
   f.put("softmax", 776, 188, 53)
   f.put("reduce", 776, 331, 67)
-  f.put("out", 776, 475, 58)
+  if (has("q-nope")) {
+    f.height = 695
+    f.put("gate", 101, 615)
+    f.trunk("norm", "gate", 6)
+    f.put("output-gate", 776, 475)
+    f.via("gate", "output-gate", [690, 615], [690, 475])
+    f.put("out", 776, 615, 58)
+  } else f.put("out", 776, 475, 58)
+  if (has("pass-input")) {
+    f.height = 974
+    f.put("saved", 492, 475)
+    f.put("pass-input", 101, 758)
+    f.put("pass-window", 292, 617)
+    f.via("pass-input", "pass-window", [101, 617])
+    f.put("banks", 492, 617)
+    f.put("pass-q", 292, 758)
+    f.put("pass-score", 492, 758)
+    f.put("joint", 492, 895)
+    f.put("pass-values", 676, 895)
+    f.via("banks", "pass-values", [676, 617])
+    f.put("pass-out", 858, 895)
+  }
   f.put("kv", 101, 475, 50)
   f.trunk("norm", "kv", 16)
   f.put("compress", 101, 188, 65)
@@ -315,8 +344,14 @@ function attention(ops: Op[]) {
     f.trunk("norm", "index-key", 194)
   }
   f.trunk("topk", "attn-score", 602)
-  f.via("kv", "attn-score", [661, 475], [661, 46])
-  f.via("kv", "reduce", [661, 475], [661, 331])
+  const route: Point[] = has("saved")
+    ? [
+        [101, 563],
+        [661, 563],
+      ]
+    : [[661, 475]]
+  f.via("kv", "attn-score", ...route, [661, 46])
+  f.via("kv", "reduce", ...route, [661, 331])
   f.via("cache", "attn-score", [101, 421], [632, 421], [632, 46])
   f.via("cache", "reduce", [101, 421], [632, 421], [632, 331])
   f.inlet("latent", "index-score", 16)
@@ -440,6 +475,29 @@ function embeddingInjection(ops: Op[]) {
   return f
 }
 export function paperLayout(ops: Op[], step: Step) {
+  if (ops.some((o) => o.id === "store")) {
+    const f = new Flow(ops, 570, 244)
+    f.put("x", 100, 48)
+    f.put("block", 100, 168)
+    f.put("store", 460, 48)
+    f.put("start", 460, 168)
+    return f.finish()
+  }
+  if (ops.some((o) => o.id === "attnres")) {
+    const f = new Flow(ops, 802, 390)
+    f.put("x", 100, 48)
+    f.put("stored-blocks", 100, 186)
+    f.put("bank", 300, 48)
+    f.via("stored-blocks", "bank", [201, 186], [201, 48])
+    f.inlet("stored-blocks", "bank", 12)
+    f.put("depth", 500, 48)
+    f.put("softmax", 700, 48)
+    f.put("attnres", 500, 186)
+    f.via("bank", "attnres", [300, 186])
+    f.via("softmax", "attnres", [700, 186])
+    f.put("norm", 500, 315)
+    return f.finish()
+  }
   if (ops.some((o) => o.id === "branch-norm")) return gatedResidual(ops).finish()
   if (ops.some((o) => o.id === "ple-key")) return embeddingInjection(ops).finish()
   switch (step.id) {

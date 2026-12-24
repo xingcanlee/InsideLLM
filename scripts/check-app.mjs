@@ -64,7 +64,7 @@ try {
   assert.equal(await el(".controls button").count(), 1)
   await el(".modelName").press("Enter")
   await el(".choicePopup [role=listbox]").waitFor()
-  assert.equal(await el(".choiceItem").count(), 34)
+  assert.equal(await el(".choiceItem").count(), 38)
   const search = el('input[role="combobox"]')
   await search.fill("QSA")
   assert.equal(await el(".choiceItem").count(), 2)
@@ -76,9 +76,9 @@ try {
   await el(".choicePopup").waitFor({ state: "detached" })
   await click(".modelName")
   await el(".modelPopup").getByRole("button", { name: "GLM", exact: true }).click()
-  assert.equal(await el(".choiceItem").count(), 9)
+  assert.equal(await el(".choiceItem").count(), 10)
   await search.fill("IndexShare")
-  assert.equal(await el(".choiceItem").count(), 2)
+  assert.equal(await el(".choiceItem").count(), 3)
   await search.fill("4.7-Flash")
   await search.press("Enter")
   await verify(".modelName", "GLM-4.7-Flash")
@@ -329,6 +329,10 @@ try {
     ["dsv4-pro-0813", 61, "HCA", 384],
     ["dsv41-1017", 40, "SWA", 384],
     ["glm53", 78, "DSA", 0],
+    ["glm54", 78, "DSA", 0],
+    ["kimi-k26", 61, "MLA", 0],
+    ["kimi-k3", 93, "KDA", 0],
+    ["kimi-k31-pro", 93, "KDA", 0],
     ["minimax-m31-flash", 60, "MSA", 0],
     ["qwen4-moe", 40, "GDN", 256],
     ["dsv41", 40, "CSA2", 384],
@@ -377,6 +381,18 @@ try {
       await verify(".moduleCard.engram b", "PLE")
       await open(3, "attn")
       await verify(".moduleCard.csa b", "QSA")
+    }
+    if (id === "glm54") {
+      await open(26, "attn")
+      await verify(".reading", "第二轮")
+    }
+    if (id === "kimi-k3" || id === "kimi-k31-pro") {
+      await open(3, "attn")
+      await verify(".moduleCard.csa b", id === "kimi-k3" ? "MLA" : "DSA")
+      await open(1, "ffn")
+      assert.equal(await el(".experts button").count(), 896)
+      await click('[aria-label="共享专家 1"]')
+      assert.equal(await el('[aria-label="共享专家 1"]').getAttribute("aria-pressed"), "true")
     }
     if (id === "glm53") {
       await open(3, "attn")
@@ -533,7 +549,7 @@ try {
     await width(1280)
   }
   assert.deepEqual(problems, [])
-  console.log(engine, "OK / 34-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
+  console.log(engine, "OK / 38-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
 } finally {
   await server?.close()
   await browser.close()

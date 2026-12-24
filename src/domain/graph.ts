@@ -1,6 +1,16 @@
 import { classify, logicalShape, type OperatorKind, type RepeatGroup } from "./mechanisms/operators.ts"
 import { flashAttention, flashMath } from "./mechanisms/flash.ts"
-import { dimension, label, type Model, type Layer, type Phase } from "./model.ts"
+import {
+  attnRes,
+  expertWidth,
+  gatedShared,
+  inLoop,
+  dimension,
+  label,
+  type Model,
+  type Layer,
+  type Phase,
+} from "./model.ts"
 import { isFFN, isRead, type Step } from "./steps.ts"
 
 export type Port = { node: string; port: string; shape: string }
@@ -175,6 +185,28 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
     case "mhc": {
       const h = x(),
         part = isFFN(step) ? "FFN" : l.attention
+      if (m.kimi) {
+        const { boundary, blocks: n } = attnRes(m, l, isFFN(step))
+        if (isRead(step)) {
+          if (!n) {
+            add("norm", "RMSNorm", d, { x: h })
+            break
+          }
+          const blocks = add("stored-blocks", "Stored blocks", n + " \\times " + d)
+          const bank = add("bank", "Block stack", n + 1 + " \\times " + d, { blocks, h })
+          const scores = add("depth", "RMSNorm + score", String(n + 1), { bank })
+          const probs = add("softmax", "Depth softmax", scores.shape, { scores })
+          const mix = add("attnres", "AttnRes", d, { bank, probs }, undefined, "r=B^\\top p")
+          add("norm", "RMSNorm", d, { x: mix })
+        } else {
+          const z = add("block", part + " output", d)
+          if (boundary) {
+            add("store", "Save prefix", d, { h })
+            add("start", "New prefix", d, { z })
+          } else add("sum", "Add", d, { residual: h, update: z })
+        }
+        break
+      }
       if (m.gated) {
         const normalized = add(
           "branch-norm",
@@ -243,6 +275,7 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
     }
     case "moe": {
       const h = raw(),
+        width = String(expertWidth(m, l)),
         k = String(l.intermediate)
       let weights: Port | undefined,
         hidden = h
@@ -286,45 +319,49 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         hidden = add(
           "dispatch",
           "Dispatch",
-          d,
-          { h, indices },
+          width,
+          { h: m.kimi ? add("latent-in", "Latent projection", width, { h }) : h, indices },
           undefined,
-          String.raw`h_i=h,\quad i\in\mathcal I`,
+          m.kimi ? "h_i=W_d h" : String.raw`h_i=h,\quad i\in\mathcal I`,
         )
       }
       const gate = add("gate", "Gate projection", k, { h: hidden })
       const a = add(
         "activation",
-        m.swigluOai ? "SwiGLU-OAI gate" : m.flash ? "Clamped SiLU" : "SiLU",
+        m.kimi ? "SiTU" : m.swigluOai ? "SwiGLU-OAI gate" : m.flash ? "Clamped SiLU" : "SiLU",
         k,
         { gate },
         undefined,
-        m.swigluOai
-          ? `a=g'\\sigma(${m.swigluOai.alpha}g'),\\ g'=\\min(g,${m.swigluOai.limit})`
-          : m.flash
-            ? String.raw`a=\operatorname{SiLU}(\min(g,${m.flash.limit}))`
-            : undefined,
+        m.kimi
+          ? `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g)`
+          : m.swigluOai
+            ? `a=g'\\sigma(${m.swigluOai.alpha}g'),\\ g'=\\min(g,${m.swigluOai.limit})`
+            : m.flash
+              ? String.raw`a=\operatorname{SiLU}(\min(g,${m.flash.limit}))`
+              : undefined,
       )
       const up = add(
         "up",
-        m.swigluOai ? "Shifted up" : m.flash ? "Clamped up" : "Up projection",
+        m.kimi ? "Bounded up" : m.swigluOai ? "Shifted up" : m.flash ? "Clamped up" : "Up projection",
         k,
         { h: hidden },
         undefined,
-        m.swigluOai
-          ? `u=1+\\operatorname{clip}(W_u h,-${m.swigluOai.limit},${m.swigluOai.limit})`
-          : m.flash
-            ? String.raw`u=\operatorname{clip}(W_u h,-${m.flash.limit},${m.flash.limit})`
-            : undefined,
+        m.kimi
+          ? `u=${m.kimi.upBeta}\\tanh(W_u h/${m.kimi.upBeta})`
+          : m.swigluOai
+            ? `u=1+\\operatorname{clip}(W_u h,-${m.swigluOai.limit},${m.swigluOai.limit})`
+            : m.flash
+              ? String.raw`u=\operatorname{clip}(W_u h,-${m.flash.limit},${m.flash.limit})`
+              : undefined,
       )
-      const down = add("down", "Down projection", d, {
+      const down = add("down", "Down projection", width, {
         x: add(
           "mul",
           "Multiply",
           k,
           { a, up },
           undefined,
-          m.flash || m.swigluOai ? "y=a\\odot u" : undefined,
+          m.flash || m.swigluOai || m.kimi ? "y=a\\odot u" : undefined,
         ),
       })
       if (weights) {
@@ -339,15 +376,26 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         const routed = add(
           "aggregate",
           "Weighted sum",
-          d,
+          width,
           { weights, expert },
           undefined,
           String.raw`y=\sum_{i\in\mathcal I}w_i E_i(h)`,
         )
         if (l.shared)
           add("sum", "Add", d, {
-            routed,
-            shared: add("shared", m.linear ? "Gated shared expert" : "Shared expert", d, { h }),
+            routed: m.kimi
+              ? add("latent-out", "Restore width", d, { x: add("latent-norm", "RMSNorm", width, { routed }) })
+              : routed,
+            shared: add(
+              "shared",
+              m.kimi
+                ? `Shared experts (${l.shared})`
+                : gatedShared(m)
+                  ? "Gated shared expert"
+                  : "Shared expert",
+              d,
+              { h },
+            ),
           })
       }
       break
@@ -359,16 +407,28 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       }
       const a = l.attention
       const h = raw()
-      if (a === "GDN") {
+      if (a === "GDN" || a === "KDA") {
         const g = m.linear!
         const v = String(g.values * g.vWidth)
         const qkv = add("proj", "QKV", String(g.keys * g.kWidth * 2 + g.values * g.vWidth), { h })
         const conv = add("conv", "Causal Conv1d", qkv.shape, { qkv })
-        const delta = add("delta", "Gated Delta", v, {
-          conv,
-          state: add("state", "Previous state", `${g.values} \\times ${g.kWidth} \\times ${g.vWidth}`),
-          gates: add("gates", "Decay + beta", String(g.values * 2), { h }),
-        })
+        const delta = add(
+          "delta",
+          m.kimi ? "Channel Delta" : "Gated Delta",
+          v,
+          {
+            conv,
+            state: add("state", "Previous state", `${g.values} \\times ${g.kWidth} \\times ${g.vWidth}`),
+            gates: add(
+              "gates",
+              "Decay + beta",
+              m.kimi ? `${g.values} \\times (${g.kWidth}+1)` : String(g.values * 2),
+              { h },
+            ),
+          },
+          undefined,
+          m.kimi ? step.formula : undefined,
+        )
         add("out", "Output projection", d, {
           x: add("gate", "Norm + Gate", v, { delta, z: add("z", "Z projection", v, { h }) }),
         })
@@ -401,13 +461,15 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       }
       const q = grouped
         ? add("q", "Q RoPE", qShape, { q: project("Q", qShape) })
-        : add("q", "Q + RoPE", qShape, { qr })
+        : m.kimi
+          ? add("q-nope", "Q NoPE", qShape, { qr })
+          : add("q", "Q + RoPE", qShape, { qr })
       const kv = grouped
         ? add("kv", "K RoPE", kvShape, { k: project("K", kvShape) })
         : add(
             "kv",
             m.kvRank ? "KV latent" : m.window ? "Window KV" : "Grouped KV",
-            m.kvRank ? String(m.kvRank + m.rope) : m.kvHeads + " \\times " + m.width,
+            m.kvRank ? String(m.kvRank + (m.kimi?.extraKey ?? m.rope)) : m.kvHeads + " \\times " + m.width,
             { h },
           )
       const v = grouped ? add("v", m.qkvBias ? "V projection + bias" : "V projection", kvShape, { h }) : kv
@@ -466,6 +528,31 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           })
         : weighted
       add("out", "Output projection", d, { out })
+      if (inLoop(m, l)) {
+        const second = add("pass-input", "Pass 2 input", d)
+        const local = add("pass-window", "Local KV", `${m.loop!.window} \\times ${kv.shape}`, { second })
+        const saved = add("saved", "Pass 1 sparse KV", `K \\times ${kv.shape}`, { kv, indices: read.indices })
+        const query = add("pass-q", "Pass 2 query", qShape, { second })
+        const banks = add("banks", "Joint KV", "(K+W) \\times " + kv.shape, { saved, local })
+        const scores = add("pass-score", "Recompute scores", "H \\times (K+W)", { query, banks })
+        const joint = add(
+          "joint",
+          "Joint softmax",
+          scores.shape,
+          { scores },
+          undefined,
+          "a=\\operatorname{softmax}([s_1;s_{2,W}])",
+        )
+        const result = add(
+          "pass-values",
+          "Weighted values",
+          weighted.shape,
+          { joint, banks },
+          undefined,
+          step.formula,
+        )
+        add("pass-out", "Pass 2 output", d, { result })
+      }
     }
   }
   return ops

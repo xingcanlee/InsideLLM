@@ -5,7 +5,7 @@ import { ChoiceMenu } from "./ChoiceMenu"
 import { Formula } from "./Formula"
 import { For, Show, createMemo } from "solid-js"
 import type { View } from "../controller"
-import { label, hf, pressed, slots, windowStart } from "../domain/model"
+import { denseName, label, hf, pressed, slots, windowStart } from "../domain/model"
 import { tabs } from "../domain/navigation"
 import { isFFN, type Step } from "../domain/steps"
 import { boundaries, defaults, gate } from "../domain/fusion"
@@ -24,6 +24,15 @@ function codeLink(p: View, s: Step) {
   if (m.swigluOai && s.part === "moe") return vllm + "models/minimax_m3/nvidia/model.py#L425-L643"
   if (m.implementation?.startsWith("models/deepseek_v32/") && s.part !== "csa")
     return vllm + "models/deepseek_v32/nvidia/model.py#L50-L171"
+  if (m.modelType === "kimi_k2")
+    return (
+      vllm +
+      m.implementation +
+      "#L" +
+      (s.part === "csa" ? "939-L1188" : s.part === "moe" ? "247-L457" : "1189-L1369")
+    )
+  if (m.loop) return m.implementation!
+  if (m.kimi && s.part === "csa") return vllm + "models/kimi_k3/nvidia/" + l.attention.toLowerCase() + ".py"
   if (m.implementation) return vllm + m.implementation
   const root = vllm + "models/" + (m.flash ? "deepseek_v41" : m.modelType) + "/"
   if (m.flash) return root + sourcePath(s.id, l.draft, p.ctx.phase, "vllm")
@@ -65,7 +74,7 @@ function Fusion(p: View) {
     <div class="fusion text-[13px]">
       <div class="links my-2.5 flex flex-wrap items-center gap-1.5">
         <a class={button} href={codeLink(p, c.step())} target="_blank" rel="noreferrer">
-          vLLM <Icon name="link" />
+          {m.loop ? "SGLang" : "vLLM"} <Icon name="link" />
         </a>
         {link() && (
           <a class={button} href={link()!} target="_blank" rel="noreferrer">
@@ -225,7 +234,7 @@ function AttentionInfo(p: View) {
   const go = (i: number) => c.jump(m.layers[i], "attn")
   return (
     <>
-      {a !== "GDN" && <TokenPosition {...p} />}
+      {a !== "GDN" && a !== "KDA" && <TokenPosition {...p} />}
       {plan.indexOnly && (
         <button class={button} disabled={plan.localIndex} onClick={() => go(l.selection!)}>
           Top-K · {plan.localIndex ? "本层" : "L" + l.selection}
@@ -242,7 +251,7 @@ function AttentionInfo(p: View) {
             ],
           ]}
         />
-      ) : a === "GDN" ? (
+      ) : a === "GDN" || a === "KDA" ? (
         <p class={paragraph}>
           {r.path
             ? "递归状态随序列更新，存储量取决于头数和状态宽度。"
@@ -250,7 +259,8 @@ function AttentionInfo(p: View) {
         </p>
       ) : (a === "DSA" || a === "MLA") && r.path === 0 ? (
         <p class={paragraph}>
-          KV 秩 {m.kvRank}，另有 {m.rope} 个 RoPE 分量。
+          KV 秩 {m.kvRank}，另有 {m.kimi?.extraKey ?? m.rope} 个{m.kimi ? "共享键分量（NoPE）" : " RoPE 分量"}
+          。
         </p>
       ) : history() && !count() ? (
         <p class={paragraph}>还没有完整的压缩槽。</p>
@@ -398,13 +408,13 @@ function PartInfo(p: View & { step: Step }) {
             rows={[
               [
                 "路由状态",
-                r.expert === l.experts
+                r.expert >= l.experts
                   ? "共享分支"
                   : c.selected().includes(r.expert)
                     ? "示例选中"
                     : "示例未选",
               ],
-              ["激活函数", "SwiGLU"],
+              ["激活函数", denseName(m)],
               ["路由缩放", String(m.scale)],
             ]}
           />
@@ -415,13 +425,13 @@ function PartInfo(p: View & { step: Step }) {
               type="number"
               min={0}
               max={l.experts - 1}
-              value={r.expert === l.experts ? "" : r.expert}
+              value={r.expert >= l.experts ? "" : r.expert}
               placeholder="Shared"
               onChange={(e) => {
                 const input = e.currentTarget
                 if (input.validity.valid && Number.isInteger(input.valueAsNumber))
                   c.update({ expert: input.valueAsNumber })
-                else input.value = r.expert === l.experts ? "" : String(r.expert)
+                else input.value = r.expert >= l.experts ? "" : String(r.expert)
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") e.currentTarget.blur()
@@ -518,7 +528,7 @@ export function Inspector(p: View) {
           config.json <Icon name="link" />
         </a>
         <a target="_blank" rel="noreferrer" href={ref()}>
-          {m.implementation ? "vLLM" : "model.py"} <Icon name="link" />
+          {m.loop ? "SGLang" : m.implementation ? "vLLM" : "model.py"} <Icon name="link" />
         </a>
       </div>
     </aside>

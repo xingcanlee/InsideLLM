@@ -1,3 +1,4 @@
+import { denseName, residualName } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
 import { DensePath } from "./Projections"
@@ -87,7 +88,7 @@ function Residual(p: View) {
   return (
     <Block
       part="mhc"
-      name={m.gated ? "Gated residual" : multi ? "mHC" : "Residual"}
+      name={residualName(m)}
       preview={multi ? <ResidualPath {...p} /> : undefined}
       meta={
         m.gated
@@ -190,7 +191,7 @@ function Attention(p: View) {
     a = l.attention
   const kvReaders = m.layers.filter((other) => other.kv === l.index && other.index > l.index)
   const axis =
-    a === "GDN"
+    a === "GDN" || a === "KDA"
       ? `${m.linear!.keys} K / ${m.linear!.values} V`
       : a === "DSA" || a === "MLA"
         ? `${m.heads} Q / MLA`
@@ -202,11 +203,11 @@ function Attention(p: View) {
       </Block>
     )
   function summary(): Rows {
-    if (a === "GDN")
+    if (a === "GDN" || a === "KDA")
       return [
         ["卷积核", String(m.linear!.kernel)],
         ["状态 / 头", `${m.linear!.kWidth} \\times ${m.linear!.vWidth}`],
-        ["状态更新", "Delta"],
+        ["状态更新", a === "KDA" ? "逐通道衰减" : "Delta"],
       ]
 
     if (a === "MSA" || a === "QSA")
@@ -219,12 +220,12 @@ function Attention(p: View) {
       return [
         ["Q latent", String(m.qRank)],
         ["KV latent", String(m.kvRank)],
-        ["RoPE", String(m.rope)],
+        [m.kimi ? "共享键（NoPE）" : "RoPE", String(m.kimi?.extraKey ?? m.rope)],
       ]
     if (a === "DSA")
       return [
         ["KV latent", String(m.kvRank)],
-        ["RoPE", String(m.rope)],
+        [m.kimi ? "共享键（NoPE）" : "RoPE", String(m.kimi?.extraKey ?? m.rope)],
         l.selection !== null && l.selection !== l.index
           ? ["Top-K", "复用 L" + l.selection]
           : ["Indexer", `${m.indexHeads} \\times ${m.indexWidth}`],
@@ -284,8 +285,8 @@ function FFN(p: View) {
   const select = (i: number) => c.show("ffn", { tab: 0, expert: i })
   if (!l.experts)
     return (
-      <Block part="moe" name="SwiGLU" meta={`${m.dim} \\to ${l.intermediate} \\to ${m.dim}`}>
-        <svg class="paper inlineWeights h-auto w-full" viewBox="272 46 718 200" aria-label="SwiGLU">
+      <Block part="moe" name={denseName(m)} meta={`${m.dim} \\to ${l.intermediate} \\to ${m.dim}`}>
+        <svg class="paper inlineWeights h-auto w-full" viewBox="272 46 718 200" aria-label={denseName(m)}>
           <ArrowTip />
           <DensePath {...p} />
         </svg>
@@ -299,20 +300,24 @@ function FFN(p: View) {
         {l.shared > 0 && (
           <div class="relative grid justify-items-center gap-1.5">
             <span class="absolute top-0.5 -left-2">+</span>
-            <button
-              class="size-5 rounded-sm bg-hit outline outline-offset-2 outline-accent aria-pressed:outline-3"
-              title="共享专家"
-              aria-label="共享专家"
-              aria-pressed={pressed(r.expert === l.experts)}
-              onClick={() => select(l.experts)}
-            />
+            {range(l.shared).map((i) => (
+              <button
+                class="size-5 rounded-sm bg-hit outline outline-offset-2 outline-accent aria-pressed:outline-3"
+                title={`共享专家 ${i}`}
+                aria-label={l.shared === 1 ? "共享专家" : `共享专家 ${i}`}
+                aria-pressed={pressed(r.expert === l.experts + i)}
+                onClick={() => select(l.experts + i)}
+              />
+            ))}
             <small>shared</small>
           </div>
         )}
       </div>
       <div class="w-1/3 text-center">
         <Projections />
-        <small>SwiGLU · {l.intermediate}</small>
+        <small>
+          {denseName(m)} · {l.intermediate}
+        </small>
       </div>
     </Block>
   )

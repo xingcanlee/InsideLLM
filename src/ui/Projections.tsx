@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { range } from "../domain/model"
+import { attnRes, range } from "../domain/model"
 import type { View } from "../controller"
 import { Wire, Matrix, Area, Add, MathLabel } from "./Glyphs"
 
@@ -68,7 +68,7 @@ function Normalize(p: View & { ffn: boolean }) {
   return (
     <Area {...p} id={p.ffn ? "mix" : "read"} x={88} y={68} w={178} h={155}>
       <text class="symbol" x="122" y="97">
-        RMSNorm
+        {p.ctx.m.kimi && (p.ffn || p.ctx.l.index > 0) ? "AttnRes" : "RMSNorm"}
       </text>
       <SignalBars x={99} y={144} />
       <SignalBars x={196} y={144} normalized />
@@ -77,7 +77,13 @@ function Normalize(p: View & { ffn: boolean }) {
         x={176}
         y={202}
         width={186}
-        tex={p.ctx.m.swigluOai ? "(1+\\gamma)\\odot x/\\mathrm{rms}(x)" : "\\gamma\\odot x/\\mathrm{rms}(x)"}
+        tex={
+          p.ctx.m.kimi && (p.ffn || p.ctx.l.index > 0)
+            ? "\\operatorname{Norm}(B^\\top p)"
+            : p.ctx.m.swigluOai
+              ? "(1+\\gamma)\\odot x/\\mathrm{rms}(x)"
+              : "\\gamma\\odot x/\\mathrm{rms}(x)"
+        }
       />
     </Area>
   )
@@ -166,7 +172,7 @@ function DenseFFN(p: View) {
     <Area {...p} id="ffn" x={287} y={43} w={690} h={196}>
       <rect x="288" y="44" width="688" height="194" class="field" />
       <text x="307" y="70" class="heading">
-        SwiGLU
+        {p.ctx.m.kimi ? "SiTU-GLU" : "SwiGLU"}
       </text>
       <DensePath {...p} />
     </Area>
@@ -198,7 +204,7 @@ export function DensePath(p: View) {
         fill="none"
       />
       <text x="604" y="131" class="caption">
-        {m.swigluOai ? "OAI gate" : "SiLU"}
+        {m.kimi ? "SiTU" : m.swigluOai ? "OAI gate" : "SiLU"}
       </text>
       <Wire d="M650 96H705V125" />
       {m.swigluOai && (
@@ -224,7 +230,16 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
       <Wire d="M51 39V137" />
       {[false, true].map((ffn, i) => (
         <g transform={`translate(0 ${i * 276})`}>
-          <path d="M51 144V34H1034V127" class="skip" marker-end="url(#arr)" />
+          {attnRes(m, l, ffn).boundary ? (
+            <>
+              <path d="M51 144V34H557" class="skip" marker-end="url(#arr)" />
+              <text class="caption" x="608" y="38">
+                存入块
+              </text>
+            </>
+          ) : (
+            <path d="M51 144V34H1034V127" class="skip" marker-end="url(#arr)" />
+          )}
           <circle cx="51" cy="144" r="4" fill="#0e8276" />
           <Wire d="M51 144H90" />
           <Normalize {...p} ffn={ffn} />
@@ -261,7 +276,11 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
           )}
           <Area {...p} id={ffn ? "write" : "inject"} x={991} y={96} w={87} h={98}>
             <Wire d="M976 144H1016" />
-            <Add x={1034} y={144} />
+            {attnRes(m, l, ffn).boundary ? (
+              <path class="skip" d="M1016 144H1034V159" />
+            ) : (
+              <Add x={1034} y={144} />
+            )}
           </Area>
         </g>
       ))}

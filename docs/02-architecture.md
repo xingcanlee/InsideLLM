@@ -120,3 +120,9 @@ type Mapping = {
 ## 图形依据
 
 多流的读出、旁路与写回参考 [mHC 图 1](https://arxiv.org/pdf/2512.24880#page=1)。条件记忆的检索与门控参考 [Engram 图 1](https://arxiv.org/pdf/2601.07372#page=3)。共享与路由专家的并行分支参考 [DeepSeek-V3 图 2](https://arxiv.org/pdf/2412.19437#page=7)。这些论文用于选择图形表达，具体模型的数据和顺序由本项目固定的实现与配置决定。Qwen3 的 Q、K 按头归一化后再做旋转位置编码，V 独立进入值聚合，见 [vLLM Qwen3Attention](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/model_executor/models/qwen3.py#L201-L219)。
+
+## 循环层和混合注意力
+
+[GLM-5.4 配置](../models/glm54/config.json)按物理层编号。L0 至 L25 执行一次，L26 至 L53 共用权重执行两轮，L54 至 L77 执行一次。全景和链接保留 78 个物理层编号。循环区的注意力算子图同时展示两次调用，第二轮的输入来自再次进入该层的隐状态。两轮共享首轮选取的位置，第二轮用新查询合并首轮稀疏 KV 与本轮局部 KV 的分数。每轮在循环入口计算门值，在出口调节更新量。参见 [SGLang 实现说明](https://www.sglang.io/blog/glm-5.4-day0-support)。
+
+[Kimi-K2.6](../models/kimi-k26/config.json) 走标准 MLA 分支。[Kimi-K3](../models/kimi-k3/config.json) 与 [Kimi-K3.1-Pro](../models/kimi-k31-pro/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享键，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。潜空间路由专家与全宽共享专家分别统计 Gate、Up 和 Down 权重。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。

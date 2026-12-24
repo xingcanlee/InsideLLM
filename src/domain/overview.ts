@@ -1,13 +1,11 @@
+import { denseName, residualName, inLoop } from "./model.ts"
 import { label, role, type Layer, type Model } from "./model.ts"
 import { sharing } from "./mechanisms/flash.ts"
 
 export function describeLayer(m: Model, l: Layer) {
   const s = sharing(m, l)
-  const tags = [
-    l.attention,
-    l.experts ? "MoE" : "Dense",
-    m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual",
-  ]
+  const tags = [l.attention, l.experts ? "MoE" : "Dense", residualName(m)]
+  if (inLoop(m, l)) tags.push("Loop")
   if (l.ple) tags.push("PLE")
   if (l.memory) tags.push("Engram")
   if (l.draft) tags.push("DSpark")
@@ -35,8 +33,9 @@ export function describeLayer(m: Model, l: Layer) {
             ? "全复用"
             : ""
   const summary =
-    action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? "MoE" : "SwiGLU"))
+    action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? "MoE" : denseName(m)))
   const details = [
+    inLoop(m, l) ? `循环 ${m.loop!.cycles} 轮，第二轮额外读取 ${m.loop!.window} 个局部位置` : null,
     l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
     s.indexOnly
       ? "本层独立计算 MLA 的 KV"
@@ -52,7 +51,7 @@ export function describeLayer(m: Model, l: Layer) {
               ? `窗口 ${m.window} 个位置`
               : m.blockSize && l.attention !== "GDN"
                 ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
-                : l.attention === "GDN" && m.linear
+                : (l.attention === "KDA" || l.attention === "GDN") && m.linear
                   ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
                   : l.attention === "GQA"
                     ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
@@ -109,6 +108,7 @@ export function overviewBands(m: Model, capacity = 8) {
     if (
       !band ||
       !prev ||
+      inLoop(m, prev) !== inLoop(m, l) ||
       prev.experts !== l.experts ||
       prev.shared !== l.shared ||
       prev.top !== l.top ||
@@ -170,8 +170,11 @@ export const terms: Record<string, string> = {
   PLE: "融合多个阶数的哈希嵌入，通过门控与短卷积注入残差。",
   "Gated residual": "使用低秩门控进行多路读出，写回时保留每条原始残差。",
   GQA: "多个查询头共用同一组键和值。",
+  KDA: "Kimi Delta Attention，逐通道衰减并更新每个头的递归状态。",
+  AttnRes: "在已存残差块与当前块前缀上做深度注意力，按权重汇总各块。",
+  Loop: "同一组层使用相同权重执行两轮。每轮入口根据归一化输入生成门值，控制出口保留的更新量。第二轮联合读取首轮稀疏 KV 与本轮滑窗。",
   GDN: "Gated DeltaNet，通过门控的 Delta 规则更新状态。",
-  MLA: "用低秩向量压缩键和值，位置分量单独缓存。",
+  MLA: "用低秩向量压缩键和值，额外的共享键可按模型配置使用旋转位置编码。",
   DSA: "使用稀疏索引选取历史位置。",
   CSA: "窗口与稀疏压缩槽联合读取。",
   HCA: "读取窗口以及全部可见的高压缩槽。",

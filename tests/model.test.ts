@@ -5,6 +5,7 @@ import { loadFacts, parseSnapshot, manifest } from "../scripts/sources"
 import sources from "../docs/sources.json"
 import { compile } from "../scripts/models"
 import { stepsFor } from "../src/domain/steps"
+import { metrics } from "../src/domain/metrics"
 import { exampleExperts, slots, windowStart } from "../src/domain/model"
 import { graphFor, layoutKey, validateGraph, size, type Layout } from "../src/domain/graph"
 import { initial, parseRoute, href } from "../src/domain/navigation"
@@ -15,6 +16,63 @@ import catalog from "../src/generated/catalog.json"
 const facts = await loadFacts()
 const models = facts.map(compile)
 const [v41, v4, v32, dense, moe, hybrid] = models
+describe("loop and hybrid text backbones", () => {
+  const get = (id: string) => models.find((m) => m.id === id)!
+  function inspect(id: string, i: number, step: string) {
+    const m = get(id),
+      l = m.layers[i],
+      s = stepsFor(m, l, "decode").find((s) => s.id === step)!
+    return {
+      s,
+      ops: Object.fromEntries(graphFor(m, l, s, "decode").map((op) => [op.id, op])),
+      counts: metrics(m, l, s),
+    }
+  }
+  it("keeps physical GLM layer numbers and reuses sparse positions in the second pass", () => {
+    const m = get("glm54")
+    expect(m.loop).toEqual({ start: 26, length: 28, cycles: 2, window: 128 })
+    expect(m.layers).toHaveLength(78)
+    for (const i of [25, 54]) expect(inspect(m.id, i, "attn").ops.joint).toBeUndefined()
+    for (const i of [26, 27, 53]) {
+      const { ops } = inspect(m.id, i, "attn")
+      expect(ops.saved.inputs.indices.node).toBe("topk")
+      expect(ops.banks.inputs.local.node).toBe("pass-window")
+      expect(ops["pass-score"].inputs.query.node).toBe("pass-q")
+      expect(ops.joint.inputs.scores.node).toBe("pass-score")
+    }
+    expect(inspect(m.id, 27, "attn").ops.topk.sourceLayer).toBe(26)
+  })
+  it.each([
+    ["kimi-k3", "MLA"],
+    ["kimi-k31-pro", "DSA"],
+  ])("%s maps one-based schedules, NoPE and block residuals", (id, kind) => {
+    const m = get(id)
+    expect(m.layers.filter((l) => l.attention === "KDA")).toHaveLength(69)
+    expect(m.layers.filter((l) => l.attention === kind)).toHaveLength(24)
+    expect(m.layers.slice(-2).map((l) => l.attention)).toEqual([kind, kind])
+    expect(inspect(id, 0, "attn").s.rows).toContainEqual(["逐通道衰减", "96 \\times 128"])
+    const { ops } = inspect(id, 3, "attn")
+    expect(ops["q-nope"].kind).toBe("projection")
+    expect(ops.kv.outputs.out).toBe("576")
+    expect(!!ops.topk).toBe(kind === "DSA")
+    expect(ops.out.inputs.out.node).toBe("output-gate")
+    expect(inspect(id, 12, "read").ops["stored-blocks"].outputs.out).toBe("1 \\times 7168")
+    expect(inspect(id, 12, "mix").ops["stored-blocks"].outputs.out).toBe("2 \\times 7168")
+    expect(inspect(id, 12, "inject").ops.store).toBeDefined()
+    const ffn = inspect(id, 1, "ffn")
+    expect(ffn.ops.down.outputs.out).toBe("3584")
+    expect(ffn.ops.shared.outputs.out).toBe("7168")
+    expect(ffn.ops.sum.inputs.routed.node).toBe("latent-out")
+    expect(ffn.counts?.active).toBe(3 * 3072 * (16 * 3584 + 2 * 7168))
+  })
+  it("keeps the Kimi K2 dense prefix and causal MLA independent of K3", () => {
+    const m = get("kimi-k26")
+    expect(m.layers.every((l) => l.attention === "MLA")).toBe(true)
+    expect(m.layers[0].experts).toBe(0)
+    expect(m.layers[1]).toMatchObject({ experts: 384, top: 8, shared: 1 })
+    expect(m.rope).toBe(64)
+  })
+})
 describe("model plans", () => {
   it("rejects a changed snapshot or a mismatched text architecture", async () => {
     const [source] = await manifest()
@@ -380,7 +438,6 @@ describe("state", () => {
   })
 })
 
-import { metrics } from "../src/domain/metrics"
 import { parseScenario } from "../src/domain/navigation"
 it("counts memory tables and logical expert matrices without multiplying shared weights", () => {
   const memory = v41.layers.reduce(

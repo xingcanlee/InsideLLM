@@ -1,5 +1,5 @@
 import { outputProjection } from "./mechanisms/flash.ts"
-import type { Layer, Model } from "./model.ts"
+import { expertWidth, type Layer, type Model } from "./model.ts"
 import type { Step } from "./steps.ts"
 
 // Count logical scalar weights. Projection storage formats and quantization scales are independent.
@@ -16,11 +16,15 @@ export function metrics(m: Model, l: Layer, s: Step) {
   }
   if (s.part === "moe") {
     const single = 3 * m.dim * l.intermediate
-    const total = single * Math.max(1, l.experts + l.shared)
-    const active = single * Math.max(1, l.top + l.shared)
+    const routed = 3 * expertWidth(m, l) * l.intermediate
+    const total = routed * Math.max(1, l.experts) + single * l.shared
+    const active = routed * Math.max(1, l.top) + single * l.shared
     return {
       title: l.experts ? "专家投影" : "前馈投影",
-      formula: `3 \\times ${m.dim} \\times ${l.intermediate}`,
+      formula:
+        m.kimi && l.experts
+          ? `3 \\times ${l.intermediate} (${l.experts}\\times ${m.kimi.latent} + ${l.shared}\\times ${m.dim})`
+          : `3 \\times ${m.dim} \\times ${l.intermediate}`,
       total,
       active,
       note: l.experts

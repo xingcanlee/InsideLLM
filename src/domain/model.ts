@@ -1,4 +1,4 @@
-export type Attention = "SWA" | "CSA2" | "CSA" | "HCA" | "MLA" | "DSA" | "GQA" | "GDN" | "QSA" | "MSA"
+export type Attention = "SWA" | "CSA2" | "CSA" | "HCA" | "MLA" | "DSA" | "GQA" | "GDN" | "KDA" | "QSA" | "MSA"
 export type Phase = "prefill" | "decode"
 export type Layer = {
   index: number
@@ -52,6 +52,8 @@ export type Model = {
     vocab: number
   }
   swigluOai?: { limit: number; alpha: number }
+  loop?: { start: number; length: number; cycles: number; window: number }
+  kimi?: { block: number; latent: number; beta: number; upBeta: number; gateFloor: number; extraKey: number }
   implementation?: string
   flash?: { groups: number; rank: number; limit: number; score: string }
   checkpoint?: {
@@ -97,4 +99,22 @@ export function exampleExperts(l: Layer, q: number) {
 export function role(l: Layer) {
   if (l.draft) return "草稿阶段"
   return l.hash ? "哈希路由" : l.experts ? "专家层" : "稠密层"
+}
+
+export const inLoop = (m: Model, l: Layer) =>
+  !!m.loop && l.index >= m.loop.start && l.index < m.loop.start + m.loop.length
+export const expertWidth = (m: Model, l: Layer) => (l.experts && m.kimi ? m.kimi.latent : m.dim)
+export const denseName = (m: Model) => (m.kimi ? "SiTU-GLU" : "SwiGLU")
+export const gatedShared = (m: Model) => !!m.linear && !m.kimi
+export const residualName = (m: Model) =>
+  m.kimi ? "AttnRes" : m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual"
+
+// At a block boundary attention reads the old prefix, then archives it before the FFN reads.
+export function attnRes(m: Model, l: Layer, ffn: boolean) {
+  if (!m.kimi) return { boundary: false, blocks: 0 }
+  const size = m.kimi.block
+  return {
+    boundary: !ffn && l.index % size === 0,
+    blocks: ffn ? Math.floor(l.index / size) + 1 : Math.ceil(l.index / size),
+  }
 }

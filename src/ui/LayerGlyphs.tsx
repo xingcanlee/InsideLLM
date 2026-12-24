@@ -1,7 +1,7 @@
 import { range, type Layer } from "../domain/model"
 import { Matrix } from "./Glyphs"
 
-export const color = (a: string) => (["SWA", "GDN", "HCA"].includes(a) ? "#10857c" : "#4176ca")
+export const color = (a: string) => (["SWA", "GDN", "KDA", "HCA"].includes(a) ? "#10857c" : "#4176ca")
 export const accents: Record<string, string> = {
   "计算 KV": "#245eb7",
   "计算 Top-K": "#245eb7",
@@ -13,6 +13,7 @@ export const accents: Record<string, string> = {
   Engram: "#7649be",
   DSpark: "#af732f",
   全复用: "#7390b7",
+  Loop: "#245eb7",
   Hash: "#a53761",
 }
 export function AttentionGlyph(p: { kind: Layer["attention"] }) {
@@ -27,7 +28,7 @@ export function AttentionGlyph(p: { kind: Layer["attention"] }) {
       cols={6}
       fill={(i, j) => {
         const faint = "#e1e9f3"
-        if (a === "GDN") return i === j % 4 ? ink : "#b9dfda"
+        if (a === "GDN" || a === "KDA") return i === j % 4 ? ink : "#b9dfda"
         if (a === "GQA") return j >> 1 === i % 3 ? ink : faint
         if (j > i + 2) return faint
         if (a === "QSA" || a === "MSA") return j >= i + 1 || (j >> 1) % 2 === 0 ? ink : faint

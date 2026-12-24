@@ -2,7 +2,7 @@ import { MemoryPath, TapPath, CachePath, DraftHead, SparsePath, ExpertPath } fro
 import { MultiStream, streamHeight } from "./MultiStream"
 import { DensePath, SingleStream } from "./Projections"
 import type { Context, View } from "../controller"
-import { range } from "../domain/model"
+import { attnRes, range, inLoop } from "../domain/model"
 import { paths } from "../domain/steps"
 import { Matrix, Area, Add, MathLabel, Wire } from "./Glyphs"
 
@@ -58,7 +58,7 @@ function Attention(p: View) {
         {l.attention}
       </text>
       <text x="535" y="105" class="note">
-        {l.ratio ? "步长 " + l.ratio : m.heads + " heads"}
+        {inLoop(m, l) ? `第 2 轮 SWA ${m.loop!.window}` : l.ratio ? "步长 " + l.ratio : m.heads + " heads"}
       </text>
       {names.map((name, i) => {
         const x = names.length === 1 ? 757 : 712 + i * 107
@@ -80,7 +80,7 @@ function Attention(p: View) {
                       : c <= r + 1 && c > r - 3
                     : a === "HCA" || a === "MLA"
                       ? c <= r + 1
-                      : (a === "GDN" || c <= r + 1) && (r * 3 + c * 7) % 9 < 3)
+                      : (a === "GDN" || a === "KDA" || c <= r + 1) && (r * 3 + c * 7) % 9 < 3)
                 return filled ? "var(--mark)" : "#e3edf9"
               }}
             />
@@ -99,7 +99,7 @@ function CompactFFN(p: View) {
     <Area {...p} id="ffn" x={504} y={5} w={392} h={136}>
       <rect class="field" x="516" y="15" width="369" height="122" />
       <text class="symbol" x="523" y="35">
-        {moe ? "MoE" : "SwiGLU"}
+        {moe ? "MoE" : p.ctx.m.kimi ? "SiTU-GLU" : "SwiGLU"}
       </text>
       {moe ? (
         <g transform="translate(525 45) scale(.55)">
@@ -208,7 +208,7 @@ export function NarrowLayer(p: View) {
                 )),
               )}
               <text x="280" y="35" class="mid">
-                {m.gated ? "Gated mix" : "RMSNorm"}
+                {m.kimi && (ffn || l.index > 0) ? "AttnRes" : m.gated ? "Gated mix" : "RMSNorm"}
               </text>
               <Wire d="M280 45V72" />
             </Area>
@@ -248,7 +248,11 @@ export function NarrowLayer(p: View) {
                 </>
               )}
               {multi && <Wire d="M165 211H67" />}
-              <Add x={50} y={211} />
+              {attnRes(m, l, ffn).boundary ? (
+                <circle cx="50" cy="211" r="5" fill="var(--mark)" />
+              ) : (
+                <Add x={50} y={211} />
+              )}
             </Area>
           </g>
         ))

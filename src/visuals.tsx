@@ -136,7 +136,7 @@ export function AttentionGrid(p: {
                 const visible = () => {
                   const a = p.l.attention
                   if (a === "MLA") return i === 0 ? c < 12 : c <= r + 8
-                  if (a === "GDN")
+                  if (a === "GDN" || a === "KDA")
                     return i === 0 ? c <= r + 8 && c > r + 8 - p.m.linear!.kernel : (c * 7 + r * 3) % 11 < 6
                   return i === 0 ? c < 12 : c <= r + 8 && (r * 11 + c * 7) % 13 < 4
                 }
@@ -178,7 +178,7 @@ export function AttentionGrid(p: {
 }
 
 export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
-  const cols = p.count === 384 ? 32 : 16
+  const cols = p.count >= 384 ? 32 : 16
   return (
     <div
       class={cn(
@@ -192,7 +192,7 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
       <Repeat count={p.count}>
         {(i) => (
           <button
-            tabindex={p.value === i || (p.value === p.count && i === 0) ? 0 : -1}
+            tabindex={p.value === i || (p.value >= p.count && i === 0) ? 0 : -1}
             title={`Expert ${i}`}
             aria-label={`专家 ${i}`}
             class={clsx(

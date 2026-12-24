@@ -1,14 +1,23 @@
 import { range, type Layer, type Attention } from "../../src/domain/model.ts"
 import type { Config, Check } from "../schema.ts"
 
-type DeepSeekConfig = Extract<Config, { q_lora_rank: number }>
+type DeepSeekConfig = Exclude<Extract<Config, { q_lora_rank: number }>, { model_type: "kimi_linear" }>
 export function deepseek(c: DeepSeekConfig, check: Check) {
   const count = c.num_hidden_layers
   const v = c.model_type === "deepseek_v41_text" ? c : null
   const multi = "hc_mult" in c ? c : null
-  const glm = c.model_type === "glm_moe_dsa" ? c : null
+  const gl = c.model_type === "glm_loop_text" ? c : null
+  const glm = c.model_type === "glm_moe_dsa" ? c : gl
+  if (gl) {
+    check(
+      gl.loop_prelude_layers + gl.loop_layers + gl.loop_coda_layers === count &&
+        gl.layer_types.length === count,
+      "invalid loop partition",
+    )
+    check(gl.indexer_types[gl.loop_prelude_layers] === "full", "loop must start with a fresh index")
+  }
   const mla = "kv_lora_rank" in c ? c : null
-  const lite = c.model_type === "glm4_moe_lite"
+  const lite = c.model_type === "glm4_moe_lite" || c.model_type === "kimi_k2"
   const sources: number[] = []
   if (glm) {
     check(glm.qk_head_dim === glm.qk_nope_head_dim + glm.qk_rope_head_dim, "inconsistent QK dimensions")
@@ -120,11 +129,23 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
       ? { groups: v.o_groups, rank: v.o_lora_rank, limit: v.swiglu_limit, score: v.scoring_func }
       : undefined,
     router: glm || lite ? ("sigmoid" as const) : undefined,
-    implementation: lite
-      ? "model_executor/models/glm4_moe_lite.py#L100-L224"
-      : glm
-        ? "models/deepseek_v32/attention.py#L165-L250"
-        : undefined,
+    loop: gl
+      ? {
+          start: gl.loop_prelude_layers,
+          length: gl.loop_layers,
+          cycles: gl.loop_cycles,
+          window: gl.loop_swa_window,
+        }
+      : undefined,
+    implementation: gl
+      ? "https://www.sglang.io/blog/glm-5.4-day0-support#inside-the-second-pass"
+      : c.model_type === "kimi_k2"
+        ? "model_executor/models/deepseek_v2.py"
+        : lite
+          ? "model_executor/models/glm4_moe_lite.py#L100-L224"
+          : glm
+            ? "models/deepseek_v32/attention.py#L165-L250"
+            : undefined,
     width: "head_dim" in c ? c.head_dim : c.qk_nope_head_dim + c.qk_rope_head_dim,
     qRank: c.q_lora_rank,
     kvRank: mla?.kv_lora_rank ?? 0,
@@ -133,9 +154,9 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
     streams: multi?.hc_mult ?? 1,
     iterations: multi?.hc_sinkhorn_iters ?? 0,
     window: multi?.sliding_window ?? 0,
-    budget: lite ? 0 : c.index_topk,
-    indexWidth: lite ? 0 : c.index_head_dim,
-    indexHeads: lite ? 0 : c.index_n_heads,
+    budget: "index_topk" in c ? c.index_topk : 0,
+    indexWidth: "index_head_dim" in c ? c.index_head_dim : 0,
+    indexHeads: "index_n_heads" in c ? c.index_n_heads : 0,
     scale: c.routed_scaling_factor,
     memory: v
       ? { heads: v.engram_n_heads, width: v.engram_head_dim, max: v.engram_max_ngram_size }

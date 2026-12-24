@@ -130,12 +130,17 @@ function Navigator(p: View) {
       {overview() ? (
         <span class="overviewStats -order-1 flex items-center gap-4.5 text-[13px] font-medium text-soft before:h-4.5 before:w-px before:bg-line max-sm:hidden">
           <span>
-            {m.layers.length} 主干层{m.spark && ` · ${m.draft.length} DSpark 阶段`}
+            {m.layers.length} 主干层
+            {m.loop && ` · ${m.layers.length + m.loop.length * (m.loop.cycles - 1)} 次执行`}
+            {m.spark && ` · ${m.draft.length} DSpark 阶段`}
           </span>
           <span title="每个 Token 的隐藏向量宽度">
             <Formula tex={`d = ${m.dim}`} />
           </span>
-          <span title="并行传递的残差向量数">{m.streams} 路残差流</span>
+          <span title="并行传递的残差向量数">
+            {m.kimi ? `AttnRes · 每 ${m.kimi.block} 层一块` : `${m.streams} 路残差流`}
+          </span>
+          {(m.loop || m.kimi || m.modelType === "kimi_k2") && <span>仅文本主干</span>}
           {m.checkpoint && (
             <span title={`仅展示文本主干，未展开 ${m.checkpoint.visionLayers} 层视觉编码器`}>仅文本主干</span>
           )}

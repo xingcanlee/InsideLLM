@@ -1,3 +1,4 @@
+import { residualName } from "../domain/model"
 import { Popover } from "@kobalte/core/popover"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import { models, type Controller } from "../controller"
@@ -5,7 +6,12 @@ import { nameOf, pressed, type Model } from "../domain/model"
 import { Icon } from "../visuals"
 import { cn, trigger } from "./styles"
 
-const families: Record<string, string> = { "deepseek-ai": "DeepSeek", "zai-org": "GLM", MiniMaxAI: "MiniMax" }
+const families: Record<string, string> = {
+  "deepseek-ai": "DeepSeek",
+  "zai-org": "GLM",
+  MiniMaxAI: "MiniMax",
+  moonshotai: "Kimi",
+}
 function describe(m: Model) {
   const org = m.name.split("/")[0],
     family = families[org] ?? org
@@ -22,13 +28,15 @@ function describe(m: Model) {
     m.kvRank ? "MLA" : "",
     m.memory ? "Engram" : "",
     m.spark ? "DSpark" : "",
-    m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual",
+    residualName(m),
+    m.loop ? "Loop SWA" : "",
+    m.kimi ? "LatentMoE SiTU NoPE" : "",
   ]
   return {
     m,
     family,
     label: nameOf(m),
-    kind: features.includes("IndexShare") ? "DSA / IndexShare" : kinds.join(" / "),
+    kind: m.loop ? "DSA / Loop" : features.includes("IndexShare") ? "DSA / IndexShare" : kinds.join(" / "),
     text: [m.id, family, nameOf(m), ...kinds, ...features].join(" ").toLowerCase(),
   }
 }

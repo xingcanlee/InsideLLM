@@ -1,3 +1,4 @@
+import { denseName, inLoop } from "../domain/model"
 import { accents, color, LayerGlyph } from "./LayerGlyphs"
 import { createMemo, For } from "solid-js"
 import type { View } from "../controller"
@@ -93,14 +94,19 @@ function Embedding(p: { x: number }) {
     </>
   )
 }
-function Output(p: { x: number; y: number }) {
+function Output(p: { x: number; y: number; attnRes: boolean }) {
   return (
     <g transform={`translate(${p.x} ${p.y})`}>
       <ellipse rx="51" ry="18" class="normShape" />
       <text class="mid" y="5">
-        RMSNorm
+        {p.attnRes ? "AttnRes" : "RMSNorm"}
       </text>
 
+      {p.attnRes && (
+        <text class="caption" y="34">
+          RMSNorm
+        </text>
+      )}
       <path d="M100 -13L192 -21V21L100 13Z" class="normShape" />
       <text x="146" class="mid" y="5">
         LM head
@@ -239,9 +245,10 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
     m = p.ctx.m
   const ffn = l.experts
     ? (l.hash ? "Hash MoE" : "MoE") + " " + l.top + (l.shared ? " + " + l.shared : "")
-    : "SwiGLU"
-  const detail =
-    kinds.length > 1
+    : denseName(m)
+  const detail = inLoop(m, l)
+    ? `循环 ${m.loop!.cycles} 轮`
+    : kinds.length > 1
       ? ""
       : l.ratio
         ? l.attention === "CSA2"
@@ -403,7 +410,7 @@ export function ModelFigure(p: MapView) {
           ))}
         </g>
       ))}
-      <Output x={g.out} y={g.tail} />
+      <Output x={g.out} y={g.tail} attnRes={!!p.ctx.m.kimi} />
       {p.ctx.m.draft.length > 0 && <DraftLink {...p} />}
       <Traces {...p} />
     </>
