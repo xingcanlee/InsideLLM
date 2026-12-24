@@ -6,28 +6,17 @@ export function sharing(m: Model, l: Layer) {
   const indexed = l.attention === "CSA2" || indexOnly
   const producer = indexed && l.kv === l.index
   const publishes = producer && l.index === m.candidate?.source
-  const reselect = !indexOnly && indexed && !producer && l.selection === l.index
-  const kind = indexOnly
-    ? l.selection === l.index
-      ? "索引源"
-      : "复用"
-    : publishes
-      ? "候选源"
-      : producer
-        ? "KV 源"
-        : reselect
-          ? "重选"
-          : indexed
-            ? "复用"
-            : l.attention
+  const localIndex = indexed && l.selection === l.index
+  const reuseKV = indexed && !indexOnly && !producer
   return {
     indexed,
     indexOnly,
     producer,
     publishes,
-    reselect,
-    kind,
-    localIndex: producer || reselect || kind === "索引源",
+    reselect: reuseKV && localIndex,
+    localIndex,
+    reuseKV,
+    reuseTopK: indexed && !localIndex,
     kv: l.kv,
     index: l.selection,
     candidate: l.candidates,

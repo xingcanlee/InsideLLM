@@ -72,13 +72,13 @@ export function AttentionDetails(p: View) {
         </p>
       ) : plan.indexed ? (
         <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-soft">
-          <span>{plan.producer ? "本层计算长程 KV" : `复用 L${plan.kv} 的 KV`}</span>
+          <span>{plan.producer ? "本层计算长程 KV" : `复用 L${plan.kv} 的长程 KV`}</span>
           {plan.localIndex ? (
             <button class="text-primary hover:underline" onClick={() => p.c.update({ op: "index-weights" })}>
-              Indexer / {m.indexHeads} 头加权
+              {plan.reselect ? "重算 Top-K" : "计算 Top-K"} · Indexer / {m.indexHeads} 头加权
             </button>
           ) : (
-            <span>复用 L{plan.index} 的 Top-K</span>
+            <span>{`复用 L${plan.index} 的 Top-K`}</span>
           )}
           {plan.publishes && (
             <button class="text-primary hover:underline" onClick={() => p.c.update({ op: "blocks" })}>

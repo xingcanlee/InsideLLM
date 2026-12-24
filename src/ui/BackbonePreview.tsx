@@ -84,11 +84,9 @@ export function LayerPreview(p: {
         )}
       </div>
       {l.ple && <p>PLE 哈希嵌入与短卷积</p>}
-      {t.details
-        .filter((line) => line && !(t.sharing.kind === "复用" && line.startsWith("KV")))
-        .map((line) => (
-          <p>{line}</p>
-        ))}
+      {t.details.map((line) => (
+        <p>{line}</p>
+      ))}
       <div class="mt-2 flex justify-between border-t border-line pt-2">
         <span>FFN</span>
         <Formula tex={`${p.m.dim} \\to ${l.intermediate} \\to ${p.m.dim}`} />

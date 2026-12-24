@@ -1,6 +1,6 @@
 # 03 · DeepSeek-V4.1-Flash 模型依据和实现映射
 
-论文中的 Causal Encoder（L0 至 L19）和 Decoder（L20 至 L39）指主干内部的分段。全景按 SWA、CSA2 的压缩比例及共享关系组织，L20 是 1:1 候选池的起点。
+论文中的 Causal Encoder（L0 至 L19）和 Decoder（L20 至 L39）指主干内部的分段。全景按 SWA、CSA2 的压缩比例及共享关系组织，L20 计算 1:1 长程 KV 和 Top-K，并生成候选池。
 
 ## 版本和证据
 
@@ -14,21 +14,21 @@
 
 ## 1. 生成层计划
 
-[论文图 3 和第 2.1 节](https://arxiv.org/pdf/2609.19969#page=7)将主干分为因果编码器（L0 至 L19）和解码器（L20 至 L39）。解码器以编码器输出构建全局 KV。全景展示各层的逻辑关系，未逐 Token 模拟 Prefill 对部分解码层计算的跳过。论文中的 Full、Reindex、Reuse 在图中分别对应源层、重选层、复用层。L20 还负责发布候选块。
+[论文图 3 和第 2.1 节](https://arxiv.org/pdf/2609.19969#page=7)将主干分为因果编码器（L0 至 L19）和解码器（L20 至 L39）。解码器以编码器输出构建全局 KV。全景展示各层的逻辑关系，未逐 Token 模拟 Prefill 对部分解码层计算的跳过。论文中的 Full、Reindex、Reuse 分别对应计算长程 KV 和 Top-K、仅重算 Top-K、同时复用长程 KV 和 Top-K。L20 还负责生成候选池。
 
-`text_config` 给出 40 个主干层。`compress_ratios` 有 43 项，先截取前 40 项，剩余项不能扩展主干。设 i 为层号。非零 ratio 下分别取不超过 i 的最近 KV 源与最近 Index 源，找不到或 KV 压缩比不匹配则构建失败。来源等于本层时创建生产端口，禁止自引用。
+`text_config` 给出 40 个主干层。`compress_ratios` 有 43 项，先截取前 40 项，剩余项不能扩展主干。设 i 为层号。当 ratio 非零时，分别查找截至第 i 层最近一次计算长程 KV 和 Top-K 的层，找不到或 KV 压缩比不匹配则构建失败。来源等于本层时创建生产端口，禁止自引用。
 
 | 层 | ratio | KV / Index | 该层额外工作 |
 | --- | --- | --- | --- |
 | 0、1 | 0 | 无共享路径 | 仅 SWA，1 另有 Engram |
-| 2、8、14 | 2 | 本层 / 本层 | 生成两类状态，14 另有 Engram |
-| 3–7、9–13、15–19 | 2 | 最近源 / 最近源 | 读取最近 2、8 或 14 的结果 |
-| 20 | 1 | 20 / 20 | 同时发布候选块和供后续重选的索引键 |
+| 2、8、14 | 2 | 本层 / 本层 | 计算 2:1 压缩 KV 和 Top-K，L14 另有 Engram |
+| 3–7、9–13、15–19 | 2 | 组内首层 / 组内首层 | 复用各组首层的长程 KV 和 Top-K |
+| 20 | 1 | 20 / 20 | 计算 1:1 长程 KV 和 Top-K，提供候选池和索引键 |
 | 21–23 | 1 | 20 / 20 | 直接使用 20 的 Top-K |
-| 24、28、32、36 | 1 | 20 / 本层 | 在 20 发布的候选块内重新选取 Top-K |
-| 其余 25–39 | 1 | 20 / 最近索引源 | 复用重选结果 |
+| 24、28、32、36 | 1 | 20 / 本层 | 在 L20 的候选池内重算 Top-K |
+| 其余 25–39 | 1 | 20 / 本组首层 | 复用 L20 的长程 KV 和本组首层的 Top-K |
 
-KV 源为 2、8、14、20，索引源再增加 24、28、32、36。候选过滤取决于 **索引源是否大于 20**。L26 有两条直接的跨层读取边，其候选块来源需沿 L24 的上游追踪。L21 不做候选过滤。
+“计算 KV”会选中 L2、L8、L14 和 L20。“计算 Top-K”还会选中 L24、L28、L32 和 L36。后四层在 L20 的候选池内重算 Top-K，因此属于“复用 KV”，不属于“全复用”。L26 有两条直接的跨层读取边，其候选块来源需沿 L24 的上游追踪。L21 不做候选过滤。
 
 ```mermaid
 flowchart LR
@@ -43,11 +43,11 @@ flowchart LR
 
 主路径为 5120 → 1280 → 64 × 512 的 Q，单 KV 头，RoPE 宽 64，输出分 8 组，输出低秩维度 1024。索引路径 32 × 128，Top-K 上限 512。候选块最多 2048 个，每块 8 个位置。这三个数量分别代表索引预算、块数和块大小。
 
-- 所有主干层保留 128 的本地窗口。Q 和窗口 KV 分别归一化。压缩器直接从子层 RMSNorm 输出分支，与窗口投影并行。ratio 为 1 的路径仍可复用和重选。
-- 自建索引和重选均使用 `weights_proj` 把 5120 维输入映射到 32 个头权重，查询来自归一化后的 Q latent。[重选图](figures/reselect.png)中候选块限制打分范围，后续复用层直接读取选择结果。
+- 所有主干层保留 128 的本地窗口。Q 和窗口 KV 分别归一化。压缩器直接从子层 RMSNorm 输出分支，与窗口投影并行。ratio 为 1 时，各层仍可复用或重算 Top-K。
+- 计算和重算 Top-K 时均使用 `weights_proj` 把 5120 维输入映射到 32 个头权重，查询来自归一化后的 Q latent。[重算 Top-K 示意图](figures/reselect.png)中候选块限制打分范围，后续复用层直接读取选择结果。
 - 每个查询头的 `attn_sink` 在 Softmax 分母中增加一项。加权聚合并逆旋转后，每组 8 个头拼成 4096 维向量，`wo_a` 独立投影到 1024 维。8 组拼成 8192 维后通过 `wo_b` 输出 5120 维。两级权重合计 75,497,472 个逻辑参数，仅统计输出投影。
 - [参考实现](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/inference/model.py#L724-L789)先用旋转前 latent 生成索引相关结果，压缩 KV 再进行 RoPE、量化和缓存写入。把窗口与历史的 KV 及位置集合拼接后执行稀疏注意力。压缩槽尚为空时历史读取为空。
-- [Ascend Indexer](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/indexer.py#L156-L224) 与 [vLLM 分派示例](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/deepseek_v41/amd/rocm.py#L884-L903)用于辨认生产、重选与复用。CSA2 是本项目给这组路径的展示名，原始配置仍显示各字段。不同平台的函数名不强行统一。
+- [Ascend Indexer](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/indexer.py#L156-L224) 与 [vLLM 分派示例](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/deepseek_v41/amd/rocm.py#L884-L903)用于区分计算 KV 和 Top-K、重算 Top-K 与全复用。CSA2 是本项目给这组路径的展示名，原始配置仍显示各字段。不同平台的函数名不强行统一。
 
 ## 3. Engram
 

@@ -35,7 +35,7 @@ function Product(p: { indexed?: boolean; stream?: number }) {
         <Add x={0} y={0} />
         <Wire d="M30 0H17" />
         <Add x={46} y={0} times />
-        <MathLabel x={46} y={-32} tex="g_j" />
+        <MathLabel x={24} y={-29} width={32} tex="g_j" />
       </>
     )
   return (

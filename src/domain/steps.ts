@@ -143,11 +143,11 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
       body =
         (plan.producer
           ? plan.publishes
-            ? "本层按原位置生成槽，省去分组池化，并发布索引键与候选块。"
-            : "本层生成压缩 KV 和索引，后续层可直接复用。"
+            ? "本层计算 1:1 长程 KV 和 Top-K，同时生成候选池，供后续层重算 Top-K。"
+            : "本层计算压缩后的长程 KV 和 Top-K，供后续层复用。"
           : plan.reselect
-            ? `使用 L${plan.kv} 的 KV 和候选块，重新计算 Top-K。`
-            : `读取 L${plan.kv} 的 KV 和 L${plan.index} 选好的 Top-K。`) + "本地窗口和历史槽共同参与注意力。"
+            ? `复用 L${plan.kv} 的长程 KV，在 L${plan.candidate} 的候选池内重算 Top-K。`
+            : `复用 L${plan.kv} 的长程 KV 和 L${plan.index} 的 Top-K。`) + "本地窗口和历史槽共同参与注意力。"
       formula = "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}},\\mathrm{KV}_{\\mathcal I}]"
       break
     case "SWA":
@@ -168,10 +168,7 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
   if (l.ratio) rows.push(["位置步长", String(l.ratio)])
   if (l.selection !== null || a === "DSA")
     rows.push(
-      [
-        plan.kind === "复用" ? `索引头 · L${plan.index}` : "索引头",
-        `${m.indexHeads} \\times ${m.indexWidth}`,
-      ],
+      [plan.reuseTopK ? `索引头 · L${plan.index}` : "索引头", `${m.indexHeads} \\times ${m.indexWidth}`],
       ["Top-K", "\\leq " + m.budget],
     )
   if (m.flash && !prefill) {

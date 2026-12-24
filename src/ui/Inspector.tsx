@@ -309,7 +309,7 @@ function AttentionInfo(p: View) {
             {consumers.map((t) => (
               <button class={button} onClick={() => go(t.index)}>
                 {label(t)} · {t.kv === l.index ? "KV" : ""}
-                {t.selection === l.index ? " 索引" : ""}
+                {t.selection === l.index ? " Top-K" : ""}
               </button>
             ))}
           </div>

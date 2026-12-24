@@ -226,7 +226,7 @@ function Attention(p: View) {
         ["KV latent", String(m.kvRank)],
         ["RoPE", String(m.rope)],
         l.selection !== null && l.selection !== l.index
-          ? ["索引来源", "L" + l.selection]
+          ? ["Top-K", "复用 L" + l.selection]
           : ["Indexer", `${m.indexHeads} \\times ${m.indexWidth}`],
       ]
     if (a === "SWA")
@@ -239,8 +239,8 @@ function Attention(p: View) {
     if (l.kv !== l.index)
       return [
         ...rows,
-        ["KV 来源", "L" + l.kv],
-        ["索引来源", l.selection === l.index ? "本层重选" : "L" + l.selection],
+        ["长程 KV", "复用 L" + l.kv],
+        ["Top-K", l.selection === l.index ? "本层重算" : "复用 L" + l.selection],
       ]
     rows.push(["Indexer", a === "HCA" ? "无" : `${m.indexHeads} \\times ${m.indexWidth}`])
     if (kvReaders.length) rows.push(["KV 复用", `L${kvReaders[0].index} 至 ${kvReaders.at(-1)!.index}`])

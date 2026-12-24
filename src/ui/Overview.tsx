@@ -133,22 +133,27 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
   }
   const match = () => p.c.highlight() === "全部" || t.tags.includes(p.c.highlight())
   const selected = () => p.c.highlight() !== "全部" && match()
-  const role = t.sharing.indexed && t.sharing.kind !== "复用" ? t.sharing.kind : ""
+  const { sharing: s, action } = t
   const memory = l.memory ? "Engram" : l.ple ? "PLE" : ""
-  const title = memory || role || (p.mixed ? l.attention : "")
-  const dual = !!role && !!memory
-  const stacked = dual && h >= 50
-  const tint = accents[role || title] ?? color(l.attention)
-  const reserved = dual && !stacked ? 80 : memory ? 62 : 56
-  const glyphScale = Math.min((w - reserved) / 58, (h - 11) / 27, 1.2)
-  const textX = (w - glyphScale * 58 - 4) / 2
-  const gx = w - 58 * glyphScale - Math.max(7, (textX - 32) * 0.45)
-  const gy = h / 2 - (p.ctx.m.streams > 1 ? 13 : 10) * glyphScale
+  const title = action || memory || (p.mixed ? l.attention : "")
+  const dual = !!action && !!memory
+  const narrow = s.indexed && p.layout.narrowSharing
+  const tint = s.publishes
+    ? accents.生成候选池
+    : s.producer
+      ? accents["计算 KV"]
+      : (accents[title] ?? color(l.attention))
+  // Narrow tiles give the action its own line below the layer number and glyph.
+  const reserved = narrow ? 62 : s.producer ? 100 : action ? 80 : memory ? 62 : 56
+  const glyphScale = Math.min((w - reserved) / 58, (h - (narrow ? 24 : 11)) / 27, 1.2)
+  const gx = w - 58 * glyphScale - 7
+  const textX = gx / 2
+  const gy = (h - (narrow ? 16 : 0)) / 2 - (p.ctx.m.streams > 1 ? 13 : 10) * glyphScale
   return (
     <g
       data-layer={t.name}
       data-trace={trace()}
-      data-role={t.sharing.kind}
+      data-role={action || l.attention}
       data-highlight={selected() ? "yes" : undefined}
       transform={`translate(${x - w / 2} ${y - h / 2})`}
       opacity={trace() ? 1 : !match() ? 0.2 : p.relations.size ? 0.48 : 1}
@@ -165,10 +170,10 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
           height={h}
           rx="5"
           fill={
-            role
-              ? role === "重选"
+            s.localIndex
+              ? s.reselect
                 ? "#fff7e9"
-                : role === "候选源"
+                : s.publishes
                   ? "#f1f1ff"
                   : "#eef5ff"
               : memory
@@ -184,27 +189,27 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
                   ? "#8aadd8"
                   : trace()
                     ? "#3f73c8"
-                    : role || memory
+                    : s.localIndex || memory
                       ? tint
                       : "#ccdaea"
           }
-          stroke-opacity={trace() || selected() ? 1 : role || memory ? 0.45 : 1}
+          stroke-opacity={trace() || selected() ? 1 : s.localIndex || memory ? 0.45 : 1}
           stroke-width={selected() || trace() ? 2 : 1.15}
         />
         <text
           class="layerNumber"
-          x={dual && !stacked ? textX - 18.5 : textX}
-          y={stacked ? 14 : h / 2 + (title ? -4 : 5)}
-          fill={role || memory ? tint : "#213855"}
+          x={dual && !narrow ? textX - 25 : textX}
+          y={dual && narrow ? 16 : h / 2 + (title ? -4 : 5)}
+          fill={s.localIndex || memory ? tint : "#213855"}
         >
           {t.name}
         </text>
         {title && (
           <text
             class="mid"
-            x={textX}
-            y={stacked ? 46 : h / 2 + 13.5}
-            fill={accents[title] ?? tint}
+            x={narrow ? w / 2 : textX}
+            y={narrow ? h - 5 : h / 2 + 13.5}
+            fill={s.reuseTopK ? "#607997" : tint}
             style={{ "font-size": title.length > 5 ? "11.5px" : "12px" }}
           >
             {title}
@@ -213,12 +218,12 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
         {dual && (
           <text
             class="mid"
-            fill={tint}
-            x={stacked ? textX : textX + 18.5}
-            y={stacked ? 30 : h / 2 - 4}
+            fill={accents[memory]}
+            x={narrow ? textX : textX + 17}
+            y={narrow ? 33 : h / 2 - 4}
             style={{ "font-size": "11.5px" }}
           >
-            {role}
+            {memory}
           </text>
         )}
         <g transform={`translate(${gx} ${gy}) scale(${glyphScale})`}>
@@ -239,7 +244,11 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
     kinds.length > 1
       ? ""
       : l.ratio
-        ? `${l.ratio}:1`
+        ? l.attention === "CSA2"
+          ? l.ratio === 1
+            ? "1:1 不压缩"
+            : `${l.ratio}:1 压缩`
+          : `${l.ratio}:1`
         : l.attention === "MSA"
           ? `${m.budget} blocks`
           : l.attention === "GQA"
@@ -250,14 +259,25 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
   const title = kinds.join(" / "),
     span = l === last ? "L" + l.index : `L${l.index} - L${last.index}`
   const source = l.index === m.candidate?.source
+  const groupSize = l.attention === "CSA2" ? m.layers.filter((t) => t.selection === l.index).length : 0
+  const sharingNote = !groupSize
+    ? []
+    : source
+      ? [`L${l.index} 提供 KV 和候选池`, `每 ${groupSize} 层重算 Top-K`]
+      : [`每 ${groupSize} 层一组`, "首层计算 KV 和 Top-K"]
   return p.layout.compact ? (
-    <g transform={`translate(25 ${y - 42})`}>
+    <g transform={`translate(25 ${y - (sharingNote.length ? 60 : 42)})`}>
       <text class="sectionTitle" fill={color(l.attention)}>
         {title}
       </text>
       <text class="note" x={p.layout.width - 51} style={{ "text-anchor": "end", "font-size": "13px" }}>
-        {[detail, source ? "候选池 L" + l.index : "", ffn, span].filter(Boolean).join("  /  ")}
+        {[detail, ffn, span].filter(Boolean).join("  /  ")}
       </text>
+      {sharingNote.length > 0 && (
+        <text y="18" class="note" style={{ "font-size": "13px" }}>
+          {sharingNote.join("，")}
+        </text>
+      )}
     </g>
   ) : (
     <g transform={`translate(10 ${y})`}>
@@ -270,11 +290,11 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
       <text y="14" class="note" style={{ "font-size": "13px" }}>
         {[detail, ffn].filter(Boolean).join("   /   ")}
       </text>
-      {source && (
-        <text y="36" class="note" style={{ "font-size": "13px" }}>
-          候选池 L{l.index}
+      {sharingNote.map((line, i) => (
+        <text y={36 + i * 18} class="note" style={{ "font-size": "13px" }}>
+          {line}
         </text>
-      )}
+      ))}
     </g>
   )
 }

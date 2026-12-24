@@ -4,7 +4,7 @@
 
 ![DeepSeek-V4.1-Flash-1214 模型全景](docs/figures/linked-map.png)
 
-[模型菜单](docs/figures/menu.png) · [Layer 14](docs/figures/main14.png) · [CSA2](docs/figures/deepseek-linked.png) · [L24 重选](docs/figures/reselect.png) · [草稿缓存](docs/figures/dsswa.png) · [mHC 算子图](docs/figures/ops14.png) · [RMSNorm](docs/figures/opsnorm.png) · [DSpark](docs/figures/dspark.png) · [Qwen3-8B](docs/figures/qwen3.png) · [GQA 分组](docs/figures/gqa.png) · [L26 算子图](docs/figures/ops26.png) · [手机布局](docs/figures/linked-phone.png)
+[模型菜单](docs/figures/menu.png) · [Layer 14](docs/figures/main14.png) · [CSA2](docs/figures/deepseek-linked.png) · [L24 重算 Top-K](docs/figures/reselect.png) · [草稿缓存](docs/figures/dsswa.png) · [mHC 算子图](docs/figures/ops14.png) · [RMSNorm](docs/figures/opsnorm.png) · [DSpark](docs/figures/dspark.png) · [Qwen3-8B](docs/figures/qwen3.png) · [GQA 分组](docs/figures/gqa.png) · [L26 算子图](docs/figures/ops26.png) · [手机布局](docs/figures/linked-phone.png)
 
 [四个系列的层图与算子图对照](docs/01-product.md) · [Qwen4 路由专家与加权求和](docs/figures/qwen-router.png)
 
@@ -59,7 +59,7 @@ pnpm dev
 
 层号从 0 开始。拖动画布平移，用滚轮、双指或右上角的控件缩放。点击一层查看残差旁路和各子层的计算路径，点击对应图形打开单个模块的计算公式、张量、融合条件与算子图。层图和详情同步选中同一模块，拖动分隔条调整宽度。悬停或用键盘聚焦层卡片可查看来源，触屏轻点可固定预览。点击图例或在「查找层」中按机制筛选，可高亮对应的层。点击面包屑或使用浏览器后退即可返回。
 
-[DeepSeek 第 14 层](http://127.0.0.1:5173/#/dsv41/layer/14)可点开 Engram、mHC、CSA2 和 MoE。对照 [L24 重选](http://127.0.0.1:5173/#/dsv41/layer/24/attn?op=index-score) 和 [L26 复用](http://127.0.0.1:5173/#/dsv41/layer/26/attn?op=topk) 可追踪 L20 提供的 KV、索引键和候选块。在 [mHC 读出算子图](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=root)中，选中 Weighted sum，通过右侧上游输入追溯 L13 FFN 的系数，或沿下游进入 [RMSNorm](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=norm) 查看均方根缩放与增益。[DSpark 第二阶段](http://127.0.0.1:5173/#/dsv41/dspark/2)可切换查看缓存构建与草稿生成路径。
+[DeepSeek 第 14 层](http://127.0.0.1:5173/#/dsv41/layer/14)可点开 Engram、mHC、CSA2 和 MoE。对照 [L24 重算 Top-K](http://127.0.0.1:5173/#/dsv41/layer/24/attn?op=index-score) 和 [L26 全复用](http://127.0.0.1:5173/#/dsv41/layer/26/attn?op=topk) 可追踪 L20 提供的 KV、索引键和候选块。在 [mHC 读出算子图](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=root)中，选中 Weighted sum，通过右侧上游输入追溯 L13 FFN 的系数，或沿下游进入 [RMSNorm](http://127.0.0.1:5173/#/dsv41/layer/14/read?op=norm) 查看均方根缩放与增益。[DSpark 第二阶段](http://127.0.0.1:5173/#/dsv41/dspark/2)可切换查看缓存构建与草稿生成路径。
 
 [Qwen3-8B 第 0 层](http://127.0.0.1:5173/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](http://127.0.0.1:5173/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。Prefill 和 Decode 仅在 DSpark 分支切换。Engram、位置相关的注意力和 MoE 在机制页提供示例位置，改变它可以观察查表列对应的上下文、可见位置或路由示意。复制链接会记录选择和融合假设，接收方须能打开同一站点或文件。
 

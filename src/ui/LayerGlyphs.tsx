@@ -3,14 +3,16 @@ import { Matrix } from "./Glyphs"
 
 export const color = (a: string) => (["SWA", "GDN", "HCA"].includes(a) ? "#10857c" : "#4176ca")
 export const accents: Record<string, string> = {
-  "KV 源": "#245eb7",
-  索引源: "#245eb7",
-  候选源: "#5254b2",
-  重选: "#a45b0d",
+  "计算 KV": "#245eb7",
+  "计算 Top-K": "#245eb7",
+  生成候选池: "#5254b2",
+  "重算 Top-K": "#a45b0d",
+  "复用 KV": "#7390b7",
+  "复用 Top-K": "#7390b7",
   PLE: "#7649be",
   Engram: "#7649be",
   DSpark: "#af732f",
-  复用: "#a1b2cc",
+  全复用: "#7390b7",
   Hash: "#a53761",
 }
 export function AttentionGlyph(p: { kind: Layer["attention"] }) {

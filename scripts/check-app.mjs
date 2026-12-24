@@ -132,14 +132,20 @@ try {
   await el(".pickerDialog").waitFor({ state: "hidden" })
   await click(".pickLayer")
   assert.equal(await el(".pickerDialog input").inputValue(), "")
-  await el(".filterList").getByText("KV 源", { exact: true }).click()
+  await el(".filterList").getByText("复用 KV", { exact: true }).click()
+  assert.equal(await el(".pickList button").count(), 34)
+  await verify(".pickList button", "重算 Top-K")
+  await el(".filterList").getByText("全复用", { exact: true }).click()
+  assert.equal(await el(".pickList button").count(), 30)
+  await el(".filterList").getByText("计算 KV", { exact: true }).click()
   await el(".pickerDialog").getByText("全景高亮").click()
   assert.equal(await el("[data-highlight=yes]").count(), 4)
+  await page.mouse.move(0, 0)
   await el('[aria-label="L14"]').focus()
-  await verify('[data-preview="L14"]', "2:1 KV 源")
+  await verify('[data-preview="L14"]', "按 2:1 压缩长程 KV")
   await el(".legend").getByText(/清除/).click()
   await el('[data-layer="L26"] .target').focus()
-  await verify('[data-preview="L26"]', "KV L20 / 索引 L24")
+  await verify('[data-preview="L26"]', "复用 L24 的 Top-K")
   assert.equal(await el('[data-layer="L20"]').getAttribute("data-trace"), "kv")
   assert.equal(await el('[data-layer="L24"]').getAttribute("data-trace"), "index")
   assert.equal(await el('[data-band="24"] [data-layer]').count(), 4)
@@ -150,7 +156,7 @@ try {
   await verify('[role="dialog"][data-preview="L14"]', "Engram")
   await page.keyboard.press("Escape")
   await el(".legend").getByText("术语", { exact: true }).click()
-  await verify(".legend dialog[open]", "本层计算索引")
+  await verify(".legend dialog[open]", "计算 Top-K")
   assert.doesNotMatch(await el(".legend dialog[open]").textContent(), /Causal Encoder|Decoder/)
   await page.keyboard.press("Escape")
   await layer(39)
@@ -213,6 +219,12 @@ try {
   await click(".openGraph")
   await verify(".implementation", "fused_engram_gate_a3")
   assert.equal(await el(".mapped").count(), 4)
+  const gateClearance = await el('[data-op="update"]').evaluate((op) => {
+    const label = op.querySelectorAll("math")[1].getBoundingClientRect()
+    const product = op.querySelectorAll("circle")[1].getBoundingClientRect()
+    return (product.left + product.right) / 2 - label.right
+  })
+  assert.ok(gateClearance > 5, "Engram gate label clears the incoming arrow")
   await click('[aria-label="关闭算子图"]')
   await click(".layerBack")
   await step("read")
@@ -281,7 +293,7 @@ try {
       Math.abs(picker.y + picker.height / 2 - viewport.height / 2) < 2,
     "layer picker is centered",
   )
-  await el(".filterList").getByText("重选", { exact: true }).click()
+  await el(".filterList").getByText("重算 Top-K", { exact: true }).click()
   assert.equal(await el(".pickList button").count(), 4)
   await click(".pickList button")
   await click(".homeMap")
@@ -392,7 +404,7 @@ try {
   await el(".paper").first().waitFor()
   await click(".homeMap")
   await width(320)
-  await verify('[data-layer="L14"]', "KV 源")
+  await verify('[data-layer="L14"]', "算 KV + Top-K")
   await verify('[data-layer="L14"]', "Engram")
   await el('[aria-label="L14"]').tap()
   await verify('[data-preview="L14"]', "Engram")
@@ -485,6 +497,19 @@ try {
         for (let i = 0; i < 5; i++) {
           await new Promise((resolve) => requestAnimationFrame(resolve))
           const viewport = svg.getBoundingClientRect()
+          for (const tile of svg.querySelectorAll("[data-layer] .target")) {
+            const glyph = tile.querySelector('g[aria-hidden="true"]').getBoundingClientRect()
+            const box = tile.getBoundingClientRect()
+            for (const text of tile.querySelectorAll("text")) {
+              const rect = text.getBoundingClientRect()
+              if (
+                rect.left < box.left ||
+                rect.right > box.right ||
+                (rect.right > glyph.left && rect.top < glyph.bottom && rect.bottom > glyph.top)
+              )
+                return tile.outerHTML.slice(0, 150)
+            }
+          }
           for (const node of svg.querySelectorAll("[data-layer],.target,[data-flow],.caption,.mid")) {
             const rect = node.getBoundingClientRect()
             if (rect.left < viewport.left - 1 || rect.right > viewport.right + 1)

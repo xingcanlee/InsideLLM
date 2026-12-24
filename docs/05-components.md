@@ -115,7 +115,7 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 | --- | --- |
 | [mHC 写回](figures/ops02.png) | 混合投影分出残差混合矩阵、当前 post 和下一子层 pre。选中的列与输出流对应。 |
 | [Engram](figures/opsMemory.png) | 查表后拆出多路键和共享值。归一化点积经过带符号平方根、Sigmoid 和掩码，最后加回残差。 |
-| [CSA2 自建](figures/opsCSA.png) 与[跨层复用](figures/ops26.png) | 区分本层构建、重选和复用。索引只参与选择，值聚合读取窗口与压缩缓存。 |
+| [CSA2 自建](figures/opsCSA.png) 与[跨层复用](figures/ops26.png) | 区分计算 KV 和 Top-K、重算 Top-K 与全复用。索引只参与选择，值聚合读取窗口与压缩缓存。 |
 | [MoE](figures/qwen-router.png) | 专家索引控制分发和权重计算。每个专家输出宽度为 d，选中 k 个专家后，按 k 个权重对 k 行输出做加权求和。共享专家绕过路由，哈希层从 Token ID 查表。 |
 | [DSpark 主干取值](figures/opsTaps.png) 与[草稿头](figures/opsHead.png) | 对各层的流求均值再拼接。采样使用叠加 Markov 偏置的 logits，置信度使用最终读出与 Markov 嵌入。 |
 

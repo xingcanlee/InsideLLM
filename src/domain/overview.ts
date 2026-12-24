@@ -12,66 +12,65 @@ export function describeLayer(m: Model, l: Layer) {
   if (l.memory) tags.push("Engram")
   if (l.draft) tags.push("DSpark")
   if (l.hash) tags.push("Hash")
-  if (s.producer) tags.push("KV 源")
-  if (s.localIndex) tags.push(s.indexOnly ? "索引源" : "本层计算索引")
-  if (s.publishes) tags.push("候选源")
-  if (s.reselect) tags.push("重选")
-  if (s.kind === "复用") tags.push("复用")
+  if (s.producer) tags.push("计算 KV")
+  if (s.localIndex) tags.push("计算 Top-K")
+  if (s.publishes) tags.push("生成候选池")
+  if (s.reselect) tags.push("重算 Top-K")
+  if (s.reuseKV) tags.push("复用 KV")
+  if (s.reuseTopK) tags.push(s.indexOnly ? "复用 Top-K" : "全复用")
   const tap = !l.draft && m.spark?.targets.includes(l.index)
   if (tap) tags.push("DSpark 输入")
   const name = label(l)
-  const summary = s.indexOnly
+  const action = s.indexOnly
     ? s.localIndex
-      ? "DSA / 索引源"
-      : `DSA / 索引 L${s.index}`
+      ? "计算 Top-K"
+      : "复用 Top-K"
     : s.publishes
-      ? "1:1 候选源"
+      ? "KV + 候选池"
       : s.producer
-        ? `${l.ratio}:1 KV 源`
+        ? "算 KV + Top-K"
         : s.reselect
-          ? "重选索引"
-          : s.indexed
-            ? `KV L${s.kv} / 索引 L${s.index}`
-            : l.draft || l.hash
-              ? role(l)
-              : l.attention + " / " + (l.experts ? "MoE" : "SwiGLU")
+          ? "重算 Top-K"
+          : s.reuseTopK
+            ? "全复用"
+            : ""
+  const summary =
+    action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? "MoE" : "SwiGLU"))
   const details = [
     l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
     s.indexOnly
-      ? "本层独立计算 MLA 的 KV 潜变量"
-      : s.indexed
-        ? `KV 取自 L${s.kv}，索引取自 L${s.index}`
-        : l.draft
-          ? `读取 DS${l.index} 的主干窗口和草稿块`
-          : m.window
-            ? `窗口 ${m.window} 个位置`
-            : m.blockSize && l.attention !== "GDN"
-              ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
-              : l.attention === "GDN" && m.linear
-                ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
-                : l.attention === "GQA"
-                  ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
-                  : `${m.heads} 个查询头`,
-    s.publishes
-      ? `发布至多 ${m.candidate!.blocks} 个候选块，每块 ${m.candidate!.size} 个位置`
-      : s.candidate !== null
-        ? s.reselect
-          ? `候选块来自 L${s.candidate}`
-          : `沿用 L${s.index} 在 L${s.candidate} 候选池中的选择`
-        : null,
+      ? "本层独立计算 MLA 的 KV"
+      : s.producer
+        ? l.ratio === 1
+          ? "按原始位置计算长程 KV，不压缩"
+          : `按 ${l.ratio}:1 压缩长程 KV`
+        : s.reuseKV
+          ? `复用 L${s.kv} 的长程 KV`
+          : l.draft
+            ? `读取 DS${l.index} 的主干窗口和草稿块`
+            : m.window
+              ? `窗口 ${m.window} 个位置`
+              : m.blockSize && l.attention !== "GDN"
+                ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
+                : l.attention === "GDN" && m.linear
+                  ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
+                  : l.attention === "GQA"
+                    ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
+                    : `${m.heads} 个查询头`,
+    s.reselect
+      ? `在 L${s.candidate} 的候选池内重算 Top-${m.budget}`
+      : s.localIndex
+        ? `本层运行 Indexer，计算 Top-${m.budget}`
+        : s.reuseTopK
+          ? `复用 L${s.index} 的 Top-K`
+          : null,
+    s.publishes ? `生成至多 ${m.candidate!.blocks} 个候选块，每块 ${m.candidate!.size} 个位置` : null,
     l.experts ? `路由专家 ${l.top} / ${l.experts}${l.shared ? `，共享专家 ${l.shared}` : ""}` : "稠密前馈",
     tap ? "DSpark 在此层输入处抽取残差" : null,
   ].filter(Boolean)
-  const secondary = s.indexed
-    ? s.indexOnly
-      ? s.localIndex
-        ? "索引源"
-        : `索引 L${s.index}`
-      : summary
-    : l.hash
-      ? "哈希路由"
-      : ""
+  const secondary = action || (l.hash ? "哈希路由" : "")
   return {
+    action,
     secondary,
     layer: l,
     name,
@@ -79,7 +78,15 @@ export function describeLayer(m: Model, l: Layer) {
     tags,
     details,
     sharing: s,
-    text: [name, summary, ...tags].join(" ").toLowerCase(),
+    text: [
+      name,
+      summary,
+      ...tags,
+      ...(s.reuseTopK ? ["复用 Top-K", `Top-K L${s.index}`] : []),
+      ...(s.reuseKV ? [`KV L${s.kv}`] : []),
+    ]
+      .join(" ")
+      .toLowerCase(),
   }
 }
 
@@ -146,12 +153,13 @@ export const terms: Record<string, string> = {
   d: "每个 Token 的隐藏向量宽度。残差流数表示并行传递的向量数。",
   SWA: "只访问局部滑动窗口。草稿阶段还可访问当前草稿块。",
   CSA2: "局部窗口与跨层共享的长程 KV 共同参与注意力。",
-  "KV 源": "生成长程 KV 和索引键。2:1 表示两个位置压缩为一个槽。",
-  本层计算索引: "包含生成长程 KV 的源层，以及在候选池内重选的层。",
-  索引源: "计算 Top-K 位置，后续层可以沿用选择结果。",
-  候选源: "按 1:1 生成长程 KV，并为后续重选提供候选块。",
-  重选: "沿用先前的长程 KV，在候选块内重新打分选取位置。",
-  复用: "沿用先前计算的索引或 KV，聚焦层号查看来源。",
+  "计算 KV": "本层计算长程 KV。2:1 将两个位置压缩为一个槽，1:1 保留原始位置。",
+  "复用 KV": "读取已有的长程 KV。部分层会用自己的 Q 重算 Top-K。",
+  "计算 Top-K": "本层运行 Indexer，按得分选出注意力要读取的位置。",
+  生成候选池: "本层计算长程 KV 和 Top-K，同时筛出候选块，供后续层重算 Top-K。",
+  "重算 Top-K": "复用长程 KV，用本层的 Q 在候选池内重新打分，选出 Top-K。",
+  全复用: "长程 KV 和 Top-K 都沿用已有结果，可以来自不同层。窗口 KV 仍由本层计算。",
+  "复用 Top-K": "各层只共享 Top-K 位置，MLA 的 KV 由每层独立计算。",
   Engram: "根据相邻 Token 查找记忆，按门控结果更新残差。",
   mHC: "跨多路残差进行加权读出、混合和写回。",
   MoE: "浅色为本次选中的路由专家，深色为共享专家。聚焦层号可查看数量。",

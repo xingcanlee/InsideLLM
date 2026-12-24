@@ -60,7 +60,8 @@ export function overviewLayout(m: Model, available: number) {
     104,
     Math.min(compact ? 134 : 161, Math.floor((available - gutter - 26 + gap) / columns) - gap),
   )
-  const h = compact ? 52 : count > 9 ? 38 : count > 7 ? 40 : 52
+  const narrowSharing = w < 136
+  const h = m.candidate && narrowSharing ? 56 : compact ? 52 : count > 9 ? 38 : count > 7 ? 40 : 52
   const pitch = h + (compact ? 20 : count > 9 ? 13 : count > 7 ? 16 : 25)
   const left = compact ? Math.max(gutter, (398 - ((gap + w) * columns - gap)) / 2) : gutter,
     right = left + (gap + w) * columns - gap
@@ -68,7 +69,7 @@ export function overviewLayout(m: Model, available: number) {
   const graph = backbone(m)
   let cursor = compact ? 106 : 70
   const bands = rows.map((group, i) => {
-    if (i) cursor += compact ? 36 : 6
+    if (i) cursor += compact ? (group[0][0].attention === "CSA2" ? 54 : 36) : 6
     const y = cursor
     const lines = group.map((row) => {
       const line = row.map((l, j) => ({ l, x: left + w / 2 + j * (w + gap), y: cursor, w, h }))
@@ -134,5 +135,6 @@ export function overviewLayout(m: Model, available: number) {
     taps,
     stacked,
     compact,
+    narrowSharing,
   }
 }

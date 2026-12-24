@@ -39,14 +39,28 @@ describe("V4.1 semantic contract", () => {
     for (const row of rows)
       expect(row.every((l) => l.kv === row[0].kv && l.selection === row[0].selection)).toBe(true)
   })
+  it.each(["glm52", "glm53"])("%s shares only Top-K positions", (id) => {
+    const glm = models.find((model) => model.id === id)!
+    for (const l of glm.layers) {
+      const item = describeLayer(glm, l)
+      expect(item.action).toBe(l.selection === l.index ? "计算 Top-K" : "复用 Top-K")
+      expect(item.tags).toContain(item.action)
+      expect(item.tags).not.toContain("复用 KV")
+      expect(item.tags).not.toContain("全复用")
+    }
+  })
   it("derives the panorama, search and attention plan from the same producers", () => {
     const entries = m.layers.map((l) => describeLayer(m, l))
     const byTag = (tag: string) => entries.filter((x) => x.tags.includes(tag)).map((x) => x.layer.index)
-    expect(byTag("KV 源")).toEqual([2, 8, 14, 20])
-    expect(byTag("候选源")).toEqual([20])
-    expect(byTag("重选")).toEqual([24, 28, 32, 36])
-    expect(byTag("本层计算索引")).toEqual([2, 8, 14, 20, 24, 28, 32, 36])
-    expect(byTag("复用")).toHaveLength(30)
+    expect(byTag("计算 KV")).toEqual([2, 8, 14, 20])
+    expect(byTag("生成候选池")).toEqual([20])
+    expect(byTag("重算 Top-K")).toEqual([24, 28, 32, 36])
+    expect(byTag("计算 Top-K")).toEqual([2, 8, 14, 20, 24, 28, 32, 36])
+    expect(byTag("全复用")).toHaveLength(30)
+    expect(byTag("复用 KV")).toHaveLength(34)
+    expect(entries[24].tags).toEqual(expect.arrayContaining(["复用 KV", "重算 Top-K"]))
+    expect(entries[24].tags).not.toContain("全复用")
+    expect(entries[25].details).toEqual(expect.arrayContaining(["复用 L20 的长程 KV", "复用 L24 的 Top-K"]))
     expect(byTag("DSpark 输入")).toEqual([37, 38, 39])
     for (const { layer, sharing: s } of entries) {
       const g = ports(layer)

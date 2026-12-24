@@ -31,7 +31,17 @@ export function Legend(p: View) {
   const available = new Set(m.layers.flatMap((l) => describeLayer(m, l).tags))
   const names = [
     ...kinds,
-    ...["KV 源", "索引源", "PLE", "候选源", "重选", "复用", "Hash"].filter((t) => available.has(t)),
+    ...[
+      "计算 KV",
+      "计算 Top-K",
+      "生成候选池",
+      "重算 Top-K",
+      "复用 KV",
+      "全复用",
+      "复用 Top-K",
+      "PLE",
+      "Hash",
+    ].filter((t) => available.has(t)),
     ...(m.memory ? ["Engram"] : []),
     ...(m.layers.some((l) => l.experts) ? ["MoE"] : []),
     ...(m.layers.some((l) => !l.experts) ? ["Dense"] : []),
@@ -85,12 +95,7 @@ export function Legend(p: View) {
           {m.checkpoint && (
             <p class="mb-2 text-soft">仅展示文本主干，未展开 {m.checkpoint.visionLayers} 层视觉编码器。</p>
           )}
-          {[
-            "d",
-            ...names,
-            ...(available.has("本层计算索引") ? ["本层计算索引"] : []),
-            ...(m.spark ? ["Markov"] : []),
-          ].map((t) => (
+          {["d", ...names, ...(m.spark ? ["Markov"] : [])].map((t) => (
             <div class="grid grid-cols-[106px_1fr] py-1 leading-5">
               <b>{t}</b>
               <span>{terms[t]}</span>
