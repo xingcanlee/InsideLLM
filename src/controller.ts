@@ -1,3 +1,4 @@
+import { compareHref, type Comparison } from "./domain/compareRoute"
 import { createEffect, createMemo, createSignal, createStore, onCleanup } from "solid-js"
 import { models } from "./domain/catalog"
 import { exampleExperts, label, nameOf, type Layer, type Phase } from "./domain/model"
@@ -39,11 +40,20 @@ export function createExplorer() {
       route.view !== "module" || route.step !== id,
     )
   }
+  function home() {
+    setHighlight("全部")
+    const m = model()
+    apply({ ...initial(m, m.layers[0]), view: "home" }, true)
+  }
   function overview(m = model()) {
     if (m !== model()) setHighlight("全部")
     const target = initial(m, m.layers[0])
     if (m === model() && route.view !== "model" && regions(m).length) target.focus = route.layer
     apply({ ...target, view: "model" }, true)
+  }
+  function compare(comparison: Comparison, push = true) {
+    setHighlight("全部")
+    apply(parseRoute(models, compareHref(comparison)), push)
   }
   function apply(next: Route, push = false) {
     if (
@@ -94,7 +104,12 @@ export function createExplorer() {
     },
   )
   createEffect(
-    () => (route.view === "model" ? "模型全景" : label(layer())) + " / " + nameOf(model()) + " / LLMInside",
+    () =>
+      route.view === "home"
+        ? "LLMInside · 交互式大模型架构与算子浏览器"
+        : route.comparison
+          ? "架构对比 / LLMInside"
+          : (route.view === "model" ? "模型全景" : label(layer())) + " / " + nameOf(model()) + " / LLMInside",
     (title) => {
       document.title = title
     },
@@ -124,8 +139,10 @@ export function createExplorer() {
     setHighlight,
     show,
     update,
+    home,
     overview,
     jump,
+    compare,
     token,
     copy,
   }

@@ -1,4 +1,5 @@
-import { latentWidth, attnRes, inLoop, range, type Model, type Layer } from "../domain/model"
+import { ffnPlan, latentSymbols } from "../domain/mechanisms/ffn"
+import { attnRes, inLoop, range, type Model, type Layer } from "../domain/model"
 import { SignalBars } from "./Projections"
 import { residualSources } from "../domain/regions"
 import { Add, MathLabel, Matrix, Summation, Wire } from "./Glyphs"
@@ -19,6 +20,7 @@ function Norm(p: { x: number; y: number }) {
 // Shared with the layer and module drawings. The router sees the full-width input.
 export function LatentExperts(p: Props & { selected?: number[]; expert?: number }) {
   const { m, l } = p
+  const plan = ffnPlan(m, l)
   return (
     <g class="moe" color="var(--accent)" data-mechanism="latent">
       <text class="layerNumber" x="25" y="79">
@@ -26,6 +28,8 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
       </text>
       <Wire d="M49 74H93" />
       <path class="shape" d="M94 49L138 62V86L94 99Z M447 62L491 49V99L447 86Z" />
+      <MathLabel x={116} y={75} width={44} tex={latentSymbols["latent-in"]} />
+      <MathLabel x={469} y={75} width={44} tex={latentSymbols["latent-out"]} />
       <text class="caption" x="116" y="115">
         降维
       </text>
@@ -52,11 +56,11 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
         />
       ))}
       <text class="layerNumber" x="206" y="115">
-        {latentWidth(m)}
+        {plan.width}
       </text>
       <Wire d="M246 74H270" />
       <Summation x={287} y={74} />
-      {m.kimi ? (
+      {plan.preUpNorm ? (
         <>
           <Wire d="M303 74H326" />
           <Norm x={375} y={74} />
@@ -65,19 +69,25 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
       ) : (
         <Wire d="M303 74H446" />
       )}
-      <Wire d="M491 74H527" />
-      <path class="wire" d="M65 74V134H225" />
-      <Wire d="M383 134H543V90" />
-      <text
-        class="mid"
-        x="304"
-        y="139"
-        fill={p.expert !== undefined && p.expert >= l.experts ? "var(--accent)" : "#52657b"}
-      >
-        {l.shared} 共享专家 · {m.dim}
-      </text>
-      <Add x={543} y={74} />
-      {m.hy4 ? (
+      {l.shared ? (
+        <>
+          <Wire d="M491 74H527" />
+          <path class="wire" d="M65 74V134H225" />
+          <Wire d="M383 134H543V90" />
+          <text
+            class="mid"
+            x="304"
+            y="139"
+            fill={p.expert !== undefined && p.expert >= l.experts ? "var(--accent)" : "var(--color-soft)"}
+          >
+            {l.shared} 共享专家 · {m.dim}
+          </text>
+          <Add x={543} y={74} />
+        </>
+      ) : (
+        <Wire d="M491 74H558" />
+      )}
+      {plan.postNorm ? (
         <>
           <Wire d="M558 74H580" />
           <SignalBars x={583} y={74} scale={0.55} normalized />
@@ -150,12 +160,12 @@ export function DepthResidual(p: Props & { ffn?: boolean; write?: boolean }) {
               width="70"
               height="10"
               rx="1"
-              fill={i === nodes.length - 1 ? "#638bdb" : "#74bfaf"}
+              fill={i === nodes.length - 1 ? "var(--color-mech-attn-mark)" : "var(--color-mech-mhc-pale)"}
             />
             <path
               d={`M223 ${y}C296 ${y} 287 74 ${nodes.length === 1 ? 432 : 348} 74`}
               fill="none"
-              stroke={i === nodes.length - 1 ? "#416ac4" : "#168777"}
+              stroke={i === nodes.length - 1 ? "var(--color-mech-attn)" : "var(--color-mech-mhc-mark)"}
               stroke-width="1.7"
             />
           </g>
@@ -194,7 +204,15 @@ export function SparseBanks(p: Props & { second: boolean }) {
           <Wire d="M161 74V113H210" />
           <MathLabel x={171} y={16} tex="Q_2" />
           <MathLabel x={165} y={134} tex="Q_2,KV_2" />
-          <rect x="213" y="8" width="162" height="52" rx="5" fill="#ecf9f6" stroke="#93cfbf" />
+          <rect
+            x="213"
+            y="8"
+            width="162"
+            height="52"
+            rx="5"
+            fill="var(--color-mech-mhc-wash)"
+            stroke="var(--color-mech-mhc-pale)"
+          />
           <text class="mid" x="294" y="29">
             首轮 L{l.index} KV
           </text>
@@ -231,7 +249,9 @@ export function SparseBanks(p: Props & { second: boolean }) {
             rows={6}
             cols={10}
             size={9}
-            fill={(i, j) => (j <= i + 4 && (i + j) % 3 ? "#487cc7" : "#dce8f7")}
+            fill={(i, j) =>
+              j <= i + 4 && (i + j) % 3 ? "var(--color-mech-attn-mark)" : "var(--color-matrix-empty)"
+            }
           />
           <Wire d="M356 74H416" />
           <text x="499" y="79" class="mid">
@@ -243,12 +263,12 @@ export function SparseBanks(p: Props & { second: boolean }) {
               <path
                 d="M311 103V129H393"
                 fill="none"
-                stroke="#13877d"
+                stroke="var(--color-mech-mhc-mark)"
                 stroke-dasharray="4 3"
                 stroke-width="1.7"
                 marker-end="url(#arr)"
               />
-              <text class="mid" fill="#0b746a" x="494" y="134">
+              <text class="mid" fill="var(--color-mech-mhc)" x="494" y="134">
                 保存 KV 与位置
               </text>
             </>

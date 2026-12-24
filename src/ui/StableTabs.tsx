@@ -43,10 +43,10 @@ export function StableTabs(p: {
     p.select(index)
   }
   return (
-    <nav aria-label={p.label} class="flex gap-6 border-b border-line px-5">
+    <nav aria-label={p.label} class="flex gap-5 border-b border-line bg-surface-subtle/40 px-5 max-xl:px-3.5">
       {p.labels.map((label, index) => (
         <button
-          class="min-w-8 border-b-2 border-transparent py-3 text-soft hover:text-primary aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
+          class="-mb-px min-w-8 border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
           aria-pressed={pressed(p.active === index)}
           onClick={(e) => choose(e.currentTarget, index)}
         >

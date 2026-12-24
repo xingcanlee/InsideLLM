@@ -63,11 +63,12 @@ export function kimi(c: Extract<Config, { model_type: "kimi_linear" }>, check: C
       vWidth: a.head_dim,
       kernel: a.short_conv_kernel_size,
     },
+    ffn: {
+      latent: { width: c.routed_expert_hidden_size, preUpNorm: true },
+      situ: { beta: c.activation_situ_beta, upBeta: c.activation_situ_linear_beta },
+    },
     kimi: {
       block: c.attn_res_block_size,
-      latent: c.routed_expert_hidden_size,
-      beta: c.activation_situ_beta,
-      upBeta: c.activation_situ_linear_beta,
       gateFloor: a.gate_lower_bound,
       extraKey: c.qk_rope_head_dim,
       indexNorm: dsa?.index_k_norm_type,

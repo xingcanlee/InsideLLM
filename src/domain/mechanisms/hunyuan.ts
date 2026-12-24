@@ -1,3 +1,4 @@
+import { attentionSink, sinkDescription } from "./terms.ts"
 import { attentionHeads, dimension, type IndexPool, type Model, type Layer } from "../model.ts"
 import type { Step, Rows } from "../steps.ts"
 import type { Add, Port } from "../graph.ts"
@@ -19,7 +20,7 @@ export function gatedMLA(m: Model, l: Layer): Step {
     ["KV latent", String(m.kvRank)],
     ["RoPE", String(m.rope)],
     ["V / 输出门", `${heads} \\times ${m.vHead}`],
-    ["Attention sink", String(heads)],
+    [attentionSink, String(heads)],
   ]
   if (window) rows.push(["窗口", String(m.window)])
   else {
@@ -44,7 +45,7 @@ export function gatedMLA(m: Model, l: Layer): Step {
     rows,
     body:
       path +
-      "每头有可学习的 Softmax 沉降项，读出后逐通道门控再投影。" +
+      `这里使用 ${attentionSink}。${sinkDescription}读出后逐通道门控再投影。` +
       (pool ? "输出经 RMSNorm 后写回。" : ""),
     formula:
       "y=" +
@@ -119,7 +120,7 @@ export function gatedMLAGraph(m: Model, l: Layer, add: Add) {
       : top
   }
   const score = add("attn-score", "Attention score", "H \\times K", { q, kv, indices })
-  const sink = add("sink", "Learnable sink", String(heads))
+  const sink = add("sink", attentionSink, String(heads))
   const prob = add(
     "softmax",
     "Softmax",

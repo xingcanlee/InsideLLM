@@ -1,13 +1,15 @@
+import { parseComparison, compareHref, type Comparison } from "./compareRoute.ts"
 import { parseFocus, type Focus } from "./regions.ts"
 import { defaults, type Scenario } from "./fusion.ts"
 import type { Model, Phase, Layer } from "./model.ts"
 import { exampleExperts } from "./model.ts"
 import { stepsFor, type StepId } from "./steps.ts"
 
-export const tabs = ["机制", "张量", "融合"]
+export const tabs = ["机制", "张量", "实现"]
 export type Route = {
   focus: Focus
-  view: "model" | "layer" | "module"
+  view: "home" | "model" | "layer" | "module" | "compare"
+  comparison: Comparison | null
   model: string
   supportsFusion: boolean
   layer: number
@@ -30,6 +32,7 @@ export function initial(m: Model, l: Layer, phase: Phase = "decode", step?: Step
   const token = Math.min(m.context - 1, Math.max(0, q))
   return {
     focus: null,
+    comparison: null,
     view: step ? "module" : "layer",
     model: m.id,
     supportsFusion: !!m.flash,
@@ -69,6 +72,8 @@ function accepts(r: Route, key: keyof Route) {
   return scope[r.step].includes(key)
 }
 export function href(r: Route, scenario: Scenario = defaults) {
+  if (r.view === "home") return "#/"
+  if (r.comparison) return compareHref(r.comparison)
   const root = `#/${r.model}`
   const layer = `${root}/${r.draft ? "dspark" : "layer"}/${r.layer}`
   const base = r.view === "model" ? root : r.view === "layer" ? layer : layer + "/" + r.step
@@ -123,8 +128,17 @@ export function parseScenario(hash: string): Scenario {
 export function parseRoute(models: Model[], hash: string): Route {
   const [path, query] = hash.split("?")
   const [, id, kind, n, step] = path.split("/")
+  if (!id) {
+    const m = models[0]
+    return { ...initial(m, m.layers[0]), view: "home" }
+  }
   const model = models.find((m) => m.id === id) ?? models[0]
   const params = new URLSearchParams(query)
+  if (id === "compare") {
+    const comparison = parseComparison(models, params)
+    const m = models.find((m) => m.id === comparison.items[0]?.id) ?? models[0]
+    return { ...initial(m, m.layers[0]), view: "compare", comparison }
+  }
   const num = (key: string, max: number, def = 0) => {
     const value = params.get(key)
     return value !== null && /^\d+$/.test(value) && Number(value) <= max ? Number(value) : def

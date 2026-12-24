@@ -73,9 +73,19 @@ export async function checkLayout(page, base, settle) {
         const target = "[data-region=" + choice + "] .target"
         await click(target)
         assert.equal(await el(target).getAttribute("aria-expanded"), "true")
+        const labels = await el("[data-region-view] text").allTextContents()
+        assert.doesNotMatch(labels.join(" "), /单击预览|双击进入/)
+        if (choice === "Loop") assert.ok(labels.some((label) => label.includes("层共享 Top-K")))
+        if (choice === "B7") {
+          const tile = el("[data-layer=L92] .target")
+          assert.match(await tile.getAttribute("aria-description"), /双击进入层图/)
+          assert.ok(await page.getByRole("button", { name: "进入 L84 层图" }).isVisible())
+        }
         assert.equal(await zoom(), scale)
         await stable(strip, initial)
       }
+      assert.doesNotMatch(await el(".boardBar").innerText(), /滚轮/)
+      assert.match(await el(".board .zoomBar").getAttribute("title"), /缩放/)
       const chrome = ".boardBar,.canvasViewport,.legend"
       const frame = await boxes(chrome)
       await click('button:text-is("全部层")')
@@ -117,6 +127,12 @@ export async function checkLayout(page, base, settle) {
     }
     await click(".pickLayer")
     const dialog = await boxes(".pickerDialog,.pickerDialog input")
+    const firstLayer = ".pickList section button[aria-pressed]"
+    const pickerTop = (await boxes(firstLayer))[0][1]
+    for (const filter of ["复用 KV", "全部"]) {
+      await click('.filterList button:text-is("' + filter + '")')
+      assert.equal((await boxes(firstLayer))[0][1], pickerTop)
+    }
     for (const query of ["not-a-layer", ""]) {
       await el(".pickerDialog input").fill(query)
       await settle()

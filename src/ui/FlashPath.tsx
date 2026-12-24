@@ -71,7 +71,7 @@ export function FlashPath(p: View & { interactive?: boolean }) {
           rows={4}
           cols={9}
           size={6.5}
-          fill={(i, j) => (l.draft || (j >= i && j <= i + 4) ? "var(--mark)" : "#e1eaf6")}
+          fill={(i, j) => (l.draft || (j >= i && j <= i + 4) ? "var(--mark)" : "var(--color-matrix-empty)")}
         />
         <text class="caption" x="29" y="42">
           {l.draft ? `Draft ${m.spark!.block}` : `SWA ${m.window}`}

@@ -1,5 +1,6 @@
+import { activationGate } from "../domain/mechanisms/ffn"
 import type { JSX } from "@solidjs/web"
-import { moeName, attnRes, range } from "../domain/model"
+import { denseName, moeName, attnRes, range } from "../domain/model"
 import type { View } from "../controller"
 import { Wire, Matrix, Area, Add, MathLabel } from "./Glyphs"
 
@@ -18,7 +19,14 @@ export function Weight(p: {
     h = p.rows * unit
   return (
     <g transform={`translate(${p.x} ${p.y})`}>
-      <rect x={-w / 2 - 1} y={-h / 2 - 1} width={w + 1} height={h + 1} stroke="var(--mark)" fill="white" />
+      <rect
+        x={-w / 2 - 1}
+        y={-h / 2 - 1}
+        width={w + 1}
+        height={h + 1}
+        stroke="var(--mark)"
+        fill="var(--color-paper)"
+      />
       <Matrix
         x={-w / 2}
         y={-h / 2}
@@ -48,7 +56,7 @@ export function ScoreBars(p: { x: number; y: number; top?: number; scale?: numbe
 export function SignalBars(p: { x: number; y: number; normalized?: boolean; scale?: number }) {
   return (
     <g transform={`translate(${p.x} ${p.y}) scale(${p.scale ?? 1})`}>
-      <path d="M-3 0H62" stroke="#80909f" stroke-width="1" />
+      <path d="M-3 0H62" stroke="var(--color-wire)" stroke-width="1" />
       {[21, -10, 37, 13, -14, -27, 9, 25, -16, 8].map((a, j) => {
         const h = a * (p.normalized ? 0.63 : 1)
         return (
@@ -68,7 +76,7 @@ function Normalize(p: View & { ffn: boolean }) {
   return (
     <Area {...p} id={p.ffn ? "mix" : "read"} x={88} y={68} w={178} h={155}>
       <text class="symbol" x="122" y="97">
-        {p.ctx.m.kimi && (p.ffn || p.ctx.l.index > 0) ? "AttnRes" : "RMSNorm"}
+        {attnRes(p.ctx.m, p.ctx.l, p.ffn).blocks > 0 ? "AttnRes" : "RMSNorm"}
       </text>
       <SignalBars x={99} y={144} />
       <SignalBars x={196} y={144} normalized />
@@ -78,7 +86,7 @@ function Normalize(p: View & { ffn: boolean }) {
         y={202}
         width={186}
         tex={
-          p.ctx.m.kimi && (p.ffn || p.ctx.l.index > 0)
+          attnRes(p.ctx.m, p.ctx.l, p.ffn).blocks > 0
             ? "\\operatorname{Norm}(B^\\top p)"
             : p.ctx.m.swigluOai
               ? "(1+\\gamma)\\odot x/\\mathrm{rms}(x)"
@@ -133,7 +141,13 @@ function GroupedAttention(p: View) {
                   y={y - 10}
                   height={20}
                   width={w - Math.min(w * 0.24, 1.1)}
-                  fill={group === 0 ? "#1d4e9d" : group % 2 ? "#9bbfec" : "#548dd2"}
+                  fill={
+                    group === 0
+                      ? "var(--color-mech-attn)"
+                      : group % 2
+                        ? "var(--color-mech-attn-pale)"
+                        : "var(--color-mech-attn-mark)"
+                  }
                 />
               )
             })}
@@ -150,7 +164,7 @@ function GroupedAttention(p: View) {
         rows={9}
         cols={9}
         size={8}
-        fill={(r, c) => (c <= r ? "var(--mark)" : "#dae7f7")}
+        fill={(r, c) => (c <= r ? "var(--mark)" : "var(--color-matrix-empty)")}
       />
       <text class="caption" x="828" y="203">
         Attention
@@ -172,7 +186,7 @@ function DenseFFN(p: View) {
     <Area {...p} id="ffn" x={287} y={43} w={690} h={196}>
       <rect x="288" y="44" width="688" height="194" class="field" />
       <text x="307" y="70" class="heading">
-        {p.ctx.m.kimi ? "SiTU-GLU" : "SwiGLU"}
+        {denseName(p.ctx.m)}
       </text>
       <DensePath {...p} />
     </Area>
@@ -188,6 +202,20 @@ export function denseViewBox(ctx: View["ctx"]) {
   const bottom = Math.max(246, Math.ceil(143 + halfHeight + 19 + 17 + 5))
   return `272 ${top} 718 ${bottom - top}`
 }
+export function GateCurve(p: View) {
+  const gate = activationGate(p.ctx.m, p.ctx.l)
+  return (
+    <path
+      d={`M${range(73)
+        .map((i) => `${i - 36} ${-10 * gate.evaluate((i - 36) / 10)}`)
+        .join("L")}`}
+      stroke="var(--accent)"
+      stroke-width="2.4"
+      fill="none"
+    />
+  )
+}
+
 export function DensePath(p: View) {
   const { m, l } = p.ctx
   const k = denseSize(p.ctx)
@@ -202,19 +230,11 @@ export function DensePath(p: View) {
         </g>
       ))}
       <path class="wire" d="M564 99H649M603 112V62" />
-      <path
-        d={`M${range(73)
-          .map((i) => {
-            const x = (i - 36) / 10
-            return `${567 + i} ${99 - (10 * x) / (1 + Math.exp(-x))}`
-          })
-          .join("L")}`}
-        stroke="var(--accent)"
-        stroke-width="2.4"
-        fill="none"
-      />
+      <g transform="translate(603 99)">
+        <GateCurve {...p} />
+      </g>
       <text x="604" y="131" class="caption">
-        {m.kimi ? "SiTU" : m.swigluOai ? "OAI gate" : "SiLU"}
+        {m.swigluOai ? "OAI gate" : activationGate(m, l).label}
       </text>
       <Wire d="M650 96H705V125" />
       {m.swigluOai && (
@@ -250,7 +270,7 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
           ) : (
             <path d="M51 144V34H1034V127" class="skip" marker-end="url(#arr)" />
           )}
-          <circle cx="51" cy="144" r="4" fill="#0e8276" />
+          <circle cx="51" cy="144" r="4" fill="var(--color-mech-mhc)" />
           <Wire d="M51 144H90" />
           <Normalize {...p} ffn={ffn} />
           <Wire d="M258 144H288" />

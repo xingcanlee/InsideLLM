@@ -1,8 +1,9 @@
 import { latentWidth, residualName, moeName, expertWidth, type Layer, type Model } from "../domain/model"
 import { describeLayer } from "../domain/overview"
-import { Formula } from "./Formula"
+
 import { Icon } from "../visuals"
 import { button, iconButton } from "./styles"
+import { badgeStyle } from "./tokens"
 import { createEffect } from "solid-js"
 
 export type Preview = { l: Layer; node: SVGGElement; pinned: boolean }
@@ -39,18 +40,15 @@ export function LayerPreview(p: {
         const options = [
           ...(pinned && margin >= 8 ? [[margin, Math.max(b.top + 8, middle)]] : []),
           ...(beyond + w <= innerWidth - 8 && beyond - b.right < 60 ? [[beyond, middle]] : []),
-          [center, b.bottom + 8],
+          ...(!pinned && margin >= 8 && b.left - (row?.left ?? b.left) < 60 ? [[margin, middle]] : []),
+          [b.right + 8, middle],
+          [b.left - w - 8, middle],
           [center, b.top - h - 8],
+          [center, b.bottom + 8],
           ...(reference
             ? [
                 [reference.right + 8, b.top - h - 8],
                 [reference.right + 8, b.bottom + 8],
-              ]
-            : []),
-          [b.right + 8, middle],
-          [b.left - w - 8, middle],
-          ...(reference
-            ? [
                 [reference.left - w - 8, middle],
                 [reference.right + 8, middle],
                 [center, reference.top - h - 8],
@@ -82,6 +80,8 @@ export function LayerPreview(p: {
       }
     },
   )
+  const secondary = t.secondary || (l.experts ? moeName(p.m) : "Dense")
+  const pill = badgeStyle(secondary)
   return (
     <div
       ref={card}
@@ -91,13 +91,18 @@ export function LayerPreview(p: {
       onPointerEnter={p.hold}
       onPointerLeave={p.leave}
       aria-label={pinned ? "固定层预览" : "层预览"}
-      class="fixed z-30 scroll-surface max-h-[80dvh] w-[min(264px,92vw)] overflow-auto rounded-xl border border-line bg-white p-3.5 text-xs leading-5 text-body shadow-lg"
+      class="fixed z-50 scroll-surface max-h-[80dvh] w-[min(264px,92vw)] overflow-auto rounded-xl border border-line bg-paper/95 p-3.5 text-caption leading-5 text-body shadow-lg backdrop-blur-md"
     >
-      <div class="mb-2 flex items-center justify-between gap-1">
-        <strong class="text-[14px] text-ink">
+      <div class="mb-2 flex items-center justify-between gap-1.5">
+        <strong class="text-prose font-semibold text-ink">
           {t.name} {l.attention}
         </strong>
-        <span class="text-primary">{t.secondary || (l.experts ? moeName(p.m) : "Dense")}</span>
+        <span
+          class="rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-medium"
+          style={{ color: pill.color, background: pill.bg, "border-color": pill.border }}
+        >
+          {secondary}
+        </span>
         {!pinned && (
           <button
             class={iconButton}
@@ -127,7 +132,9 @@ export function LayerPreview(p: {
       ))}
       <div class="mt-2 flex justify-between border-t border-line pt-2">
         <span>{latentWidth(p.m) && l.experts ? "路由专家" : "FFN"}</span>
-        <Formula tex={`${expertWidth(p.m, l)} \\to ${l.intermediate} \\to ${expertWidth(p.m, l)}`} />
+        <span>
+          {expertWidth(p.m, l)} → {l.intermediate} → {expertWidth(p.m, l)}
+        </span>
       </div>
       {p.m.streams > 1 && (
         <div class="flex justify-between">
@@ -142,8 +149,8 @@ export function LayerPreview(p: {
         </div>
       )}
       {pinned && (
-        <button class={button + " mt-2 w-full text-primary"} onClick={p.enter}>
-          进入{l.draft ? "阶段" : "层"}结构图
+        <button class={button + " mt-2.5 w-full text-primary"} onClick={p.enter}>
+          进入{l.draft ? "阶段" : "层"}图
         </button>
       )}
     </div>

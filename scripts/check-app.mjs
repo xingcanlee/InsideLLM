@@ -1,5 +1,6 @@
 import { chromium, firefox, webkit } from "@playwright/test"
 import assert from "node:assert/strict"
+import { checkCompare } from "./check-compare.mjs"
 import { checkLayout } from "./check-layout.mjs"
 
 const engine = process.env.ENGINE || "chromium"
@@ -21,7 +22,12 @@ try {
   page.on("pageerror", (e) => problems.push(e.message))
   page.on("request", (req) => {
     const url = new URL(req.url())
-    if (url.protocol.startsWith("http") && url.origin !== new URL(base).origin) problems.push(url.href)
+    const allowed = new Set([
+      new URL(base).origin,
+      "https://fonts.googleapis.com",
+      "https://fonts.gstatic.com",
+    ])
+    if (url.protocol.startsWith("http") && !allowed.has(url.origin)) problems.push(url.href)
   })
   page.setDefaultTimeout(4500)
   const el = (s) => page.locator(s)
@@ -73,8 +79,20 @@ try {
   }
 
   await page.goto(base)
+  await el(".homePage").waitFor()
+  assert.equal(await el("[data-home-model]").count(), 47)
+  await el('input[aria-label="搜索全部模型或机制"]').fill("IndexPool")
+  assert.equal(await el("[data-home-model]").count(), 3)
+  await page.getByRole("button", { name: "重置筛选", exact: true }).click()
+  assert.equal(await el("[data-home-model]").count(), 47)
+  await width(390)
+  await width(1280)
+  await page.getByRole("button", { name: "进入模型全景" }).click()
   await el(".paper").first().waitFor()
-  assert.equal(await el(".controls button").count(), 1)
+  assert.deepEqual(
+    await el(".controls button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label"))),
+    ["架构对比", "切换主题", "复制链接"],
+  )
   await el(".modelName").press("Enter")
   await el(".choicePopup [role=listbox]").waitFor()
   assert.equal(await el(".choiceItem").count(), 47)
@@ -144,9 +162,14 @@ try {
   await click(".zoomBar button:last-of-type")
   await click(".pickLayer")
   assert.equal(await el(".pickList [aria-pressed=true]").count(), 0)
+  const groupTitles = () => el(".pickList h2").allInnerTexts()
+  assert.deepEqual(await groupTitles(), ["主干层 40", "DSpark 草稿阶段 3"])
+  assert.equal((await el(".pickerDialog").innerText()).match(/主干层/g)?.length, 1)
+  assert.equal((await el(".pickerDialog").innerText()).match(/DSpark 草稿阶段/g)?.length, 1)
   const beforeSearch = await el(".pickerDialog").boundingBox()
   await el(".pickerDialog input").fill("not-a-layer")
   await verify(".pickerDialog", "未找到对应层")
+  assert.deepEqual(await groupTitles(), [])
   const emptySearch = await el(".pickerDialog").boundingBox()
   assert.deepEqual(emptySearch, beforeSearch)
   await page.keyboard.press("Escape")
@@ -154,10 +177,11 @@ try {
   await click(".pickLayer")
   assert.equal(await el(".pickerDialog input").inputValue(), "")
   await el(".filterList").getByText("复用 KV", { exact: true }).click()
-  assert.equal(await el(".pickList button").count(), 34)
-  await verify(".pickList button", "重算 Top-K")
+  assert.equal(await el(".pickList button[aria-pressed]").count(), 34)
+  assert.deepEqual(await groupTitles(), ["主干层 34"])
+  await verify(".pickList button[aria-pressed]", "重算 Top-K")
   await el(".filterList").getByText("全复用", { exact: true }).click()
-  assert.equal(await el(".pickList button").count(), 30)
+  assert.equal(await el(".pickList button[aria-pressed]").count(), 30)
   await el(".filterList").getByText("计算 KV", { exact: true }).click()
   await el(".pickerDialog").getByText("全景高亮").click()
   assert.equal(await el("[data-highlight=yes]").count(), 4)
@@ -188,6 +212,8 @@ try {
   await verify(".pickLayer", "Layer 39")
   assert.equal(new URL(page.url()).hash, "#/dsv41/layer/39")
   await click(".logo")
+  await el(".homePage").waitFor()
+  await page.goto(base + "#/dsv41")
   await layer(14)
   await verify(".pickLayer", "Layer 14")
   assert.equal(await el(".phase,.samples").count(), 0)
@@ -315,8 +341,8 @@ try {
     "layer picker is centered",
   )
   await el(".filterList").getByText("重算 Top-K", { exact: true }).click()
-  assert.equal(await el(".pickList button").count(), 4)
-  await click(".pickList button")
+  assert.equal(await el(".pickList button[aria-pressed]").count(), 4)
+  await click(".pickList button[aria-pressed]")
   await click(".homeMap")
   await click('[aria-label="DS0"]')
   await step("taps")
@@ -404,8 +430,9 @@ try {
           id + " region label spacing at " + w,
         )
         if (!loop && w === 768) {
-          const blocks = await el("[data-region]").evaluateAll((nodes) =>
-            nodes.map((n) => n.getBoundingClientRect().y),
+          // Firefox includes the active/hover outline in client bounds. Measure the tile origins.
+          const blocks = await el("[data-region] .tileOutline").evaluateAll((nodes) =>
+            nodes.map((n) => n.getScreenCTM().f),
           )
           assert.equal(new Set(blocks).size, 2)
           assert.equal(blocks[0], blocks[3])
@@ -436,8 +463,12 @@ try {
         await page.getByRole("button", { name: "第一轮 · DSA" }).click()
         await verify(".moduleCard", "复用 L26 索引")
       }
-      if (loop) await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).click()
-      else await click(".homeMap")
+      if (loop) {
+        await page.getByRole("button", { name: /Damp Gate.*查看公式/ }).click()
+        await verify("dialog[open]", "首轮混合结果返回 L26")
+        await page.keyboard.press("Escape")
+        await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).click()
+      } else await click(".homeMap")
       await page.waitForURL(/focus=27/)
       if (!loop) {
         await click('[aria-label="查看 LatentMoE"]')
@@ -782,8 +813,16 @@ try {
       return label && label.getBoundingClientRect().bottom < svg.getBoundingClientRect().bottom
     }),
   )
-  await click("nav button:last-child")
-  assert.doesNotMatch(await read(), /上方实现/)
+  await page.getByRole("button", { name: "实现", exact: true }).click()
+  await verify(".links", "KimiMLP")
+  await verify(".reading", "MXFP4")
+  assert.equal(await el(".fusion .boundary").count(), 0)
+  assert.doesNotMatch(await read(), /上方实现|尚未建立可判定/)
+  await page.goto(base + "#/glm54/layer/26/attn?tab=2")
+  await verify(".links", "SGLang · 技术说明")
+  await page.goto(base + "#/qwen35-27b/layer/0/attn?tab=2")
+  await verify(".links", "QwenGatedDeltaNetAttention")
+  await verify(".links", "enable_dense_sp")
 
   // Verify the actual scroll surface, even after a modified wheel event zooms the drawing.
   await page.setViewportSize({ width: 768, height: 800 })
@@ -829,8 +868,12 @@ try {
   await el("[data-layer=L85] .target").dblclick()
   await page.waitForURL(/layer\/85$/)
   await checkLayout(page, base, settle)
+  await checkCompare(page, base, settle)
   assert.deepEqual(problems, [])
-  console.log(engine, "OK / 47-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
+  console.log(
+    engine,
+    "OK / 47-model catalog, comparison, canvas, source links, graphs, history, fusion, DSpark, mobile",
+  )
 } finally {
   await server?.close()
   await browser.close()

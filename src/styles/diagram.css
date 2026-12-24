@@ -13,34 +13,34 @@
     .paper .stream {
       fill: none;
       stroke-width: 1.5;
-      stroke: #758aa2;
+      stroke: var(--color-wire);
       stroke-linejoin: round;
     }
     & .paper .tap {
-      stroke: #bb8243;
+      stroke: var(--color-mech-draft-mark);
       stroke-dasharray: 5 4;
     }
     & .paper .stream {
-      stroke: #288c84;
+      stroke: var(--color-mech-mhc-mark);
     }
     & .mathLabel {
       pointer-events: none;
     }
     & .paper .target {
       cursor: pointer;
-      color: var(--accent);
+      color: var(--accent, var(--color-primary));
     }
     & .paper .target:focus {
       outline: none;
     }
     & .paper .target:is(:hover, :focus-visible) .tileOutline {
-      stroke: var(--mark, #3156cc);
-      stroke-width: 2.5;
-      fill: var(--wash, #f4f8ff);
+      stroke: var(--mark, var(--color-primary));
+      stroke-width: 2.2;
+      fill: var(--wash, var(--color-primary-soft));
     }
     & .paper .target.draft:is(:hover, :focus-visible, .inspected) .tileOutline {
-      fill: #ffdfac;
-      stroke: #a4510b;
+      fill: var(--color-mech-draft-pale);
+      stroke: var(--color-mech-draft);
       stroke-width: 2;
     }
     & .paper .hotspot {
@@ -52,13 +52,14 @@
       stroke: var(--mark);
       stroke-width: 2;
       vector-effect: non-scaling-stroke;
-      rx: 6px;
+      rx: 8px;
     }
     & .paper .writeback:hover .hotspot,
     & .paper .target:is(:hover, :focus-visible) .hotspot {
-      fill: var(--wash, #edf3ff);
-      stroke: var(--mark, #3865c5);
+      fill: var(--wash, var(--color-primary-soft));
+      stroke: var(--mark, var(--color-primary));
       stroke-width: 1.7;
+      rx: 8px;
     }
     & .paper .writeback:is(:hover, :focus-within) .returnHit {
       fill: var(--pale);
@@ -70,14 +71,14 @@
       stroke-width: 1.6;
     }
     & .paper .boundary {
-      fill: white;
+      fill: var(--color-paper);
       stroke: var(--mark);
       stroke-dasharray: 5 3;
       stroke-width: 1.5;
     }
     & .paper .normShape {
-      fill: #f0f3f8;
-      stroke: #8495ab;
+      fill: var(--color-norm-fill);
+      stroke: var(--color-norm-stroke);
       stroke-width: 1.4;
     }
     & .paper .layerNumber,
@@ -87,32 +88,32 @@
       text-anchor: middle;
     }
     & .paper .layerNumber {
-      font: 650 16px var(--font-mono);
+      font: 600 16px var(--font-mono);
     }
     & .paper .attName {
       font-size: 14px;
       font-weight: 700;
     }
     & .paper .sectionTitle {
-      font-size: 17px;
-      font-weight: 650;
+      font-size: 16px;
+      font-weight: 600;
     }
     & .paper .note,
     .paper .caption {
-      font-size: 14px;
-      fill: #52657b;
+      font-size: 13.5px;
+      font-weight: 500;
+      fill: var(--color-soft);
     }
     & .paper .mid {
       font-weight: 600;
     }
     & .paper .heading {
-      font-size: 20px;
+      font-size: 19px;
       font-weight: 700;
-      fill: var(--accent, #273c56);
-      letter-spacing: -0.45px;
+      fill: var(--accent, var(--color-ink));
     }
     & .paper .symbol {
-      font-size: 17px;
+      font-size: 16px;
       font-weight: 700;
       fill: var(--accent);
     }
@@ -137,7 +138,7 @@
     }
 
     & :is(dl dd, .opShape, .ports button, .meta) .formula math {
-      font: 550 14px var(--font-sans);
+      font: 500 14px var(--font-sans);
     }
     & .ports .opEquation math {
       font:
@@ -146,7 +147,7 @@
         math;
     }
     & .graphSurface .edge {
-      stroke: #a7b6c9;
+      stroke: var(--color-wire-edge);
       stroke-width: 1.65;
       fill: none;
       stroke-linejoin: round;
@@ -161,6 +162,7 @@
       outline: none;
       & .opHotspot {
         fill: transparent;
+        rx: 8px;
         transition: fill 120ms;
       }
       & .selectionLine {
@@ -179,7 +181,7 @@
       &:is(:hover, :focus-visible, [aria-pressed="true"]) {
         & .opHotspot {
           fill: var(--wash);
-          fill-opacity: 0.82;
+          fill-opacity: 0.85;
         }
         & .selectionLine {
           stroke: var(--accent);
@@ -193,19 +195,20 @@
         stroke-width: 5;
       }
       & .rowTitle {
-        font: 650 16px var(--font-sans);
-        letter-spacing: -0.35px;
+        font: 600 15.5px var(--font-sans);
       }
     }
   }
+
   .explorer .paper .field {
     fill: var(--wash);
-    fill-opacity: 0.52;
+    fill-opacity: 0.55;
     stroke: var(--pale);
     stroke-width: 1.2;
+    rx: 6px;
   }
   .explorer .paper .skip {
-    stroke: #288e83;
+    stroke: var(--color-mech-mhc-mark);
     stroke-width: 1.7;
     fill: none;
   }
@@ -217,12 +220,13 @@
     cursor: pointer;
     fill: transparent;
     stroke: transparent;
+    rx: 6px;
   }
   .explorer .paper .pickRegion:is([aria-pressed="true"], :hover, :focus-visible) {
     stroke: var(--mark);
     stroke-width: 1.5;
     fill: var(--pale);
-    fill-opacity: 0.18;
+    fill-opacity: 0.22;
   }
 
   .explorer .pathPreview .pickRegion {
@@ -232,9 +236,10 @@
     outline: none;
     stroke-width: 2;
   }
+
   .explorer .graphSurface {
     & .rowShape .formula math {
-      font: 500 15px var(--font-sans);
+      font: 500 14px var(--font-sans);
       color: var(--color-soft);
     }
 
@@ -249,29 +254,28 @@
   .explorer .graphSurface .paper .flowNode {
     & .rowShape {
       text-align: center;
-      font: 500 14px var(--font-sans);
+      font: 500 13.5px var(--font-sans);
       color: var(--color-soft);
     }
     & .rowTitle {
-      font-size: 16px;
-      letter-spacing: -0.35px;
+      font-size: 15.5px;
     }
     & .mathLabel {
       font-size: 17px;
     }
     & .opHotspot {
-      fill-opacity: 0.32;
+      fill-opacity: 0.35;
     }
     &[aria-pressed="true"] .opHotspot {
       fill: var(--pale);
-      fill-opacity: 0.24;
+      fill-opacity: 0.3;
     }
     & .mathLabel math {
       white-space: nowrap;
     }
 
     &:is(:focus-visible, [aria-pressed="true"]) .rowTitle {
-      font-weight: 720;
+      font-weight: 700;
     }
     &:focus-visible:not([aria-pressed="true"]) .opHotspot {
       stroke: var(--accent);
@@ -280,7 +284,7 @@
   }
 
   .dot-grid {
-    background: radial-gradient(circle, #e7ecf4 0.8px, transparent 1px) center / 18px 18px;
+    background: radial-gradient(circle, var(--color-dot-grid) 0.9px, transparent 1px) center / 18px 18px;
   }
   .weights i {
     background:

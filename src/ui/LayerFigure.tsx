@@ -80,7 +80,7 @@ function Attention(p: View) {
                     : a === "HCA" || a === "MLA"
                       ? c <= r + 1
                       : (a === "GDN" || a === "KDA" || c <= r + 1) && (r * 3 + c * 7) % 9 < 3)
-                return filled ? "var(--mark)" : "#e3edf9"
+                return filled ? "var(--mark)" : "var(--color-matrix-empty)"
               }}
             />
             <text class="caption" x={x} y="117">
@@ -211,7 +211,7 @@ export function NarrowLayer(p: View) {
                 )),
               )}
               <text x="280" y="35" class="mid">
-                {m.kimi && (ffn || l.index > 0) ? "AttnRes" : m.gated ? "Gated mix" : "RMSNorm"}
+                {attnRes(m, l, ffn).blocks > 0 ? "AttnRes" : m.gated ? "Gated mix" : "RMSNorm"}
               </text>
               <Wire d="M280 45V72" />
             </Area>

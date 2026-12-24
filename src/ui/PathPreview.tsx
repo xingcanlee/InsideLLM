@@ -1,6 +1,6 @@
 import type { JSX } from "@solidjs/web"
 import type { View } from "../controller"
-import { range } from "../domain/model"
+import { range, residualName } from "../domain/model"
 import { isFFN, isRead } from "../domain/steps"
 import { PickRegion, Add, ArrowTip, MathLabel, Wire, Summation } from "./Glyphs"
 import { MixingMatrix } from "./MultiStream"
@@ -19,7 +19,8 @@ export function PathPreview(p: { children: JSX.Element }) {
 }
 
 export function ResidualPath(p: View) {
-  if (p.ctx.m.gated || p.ctx.m.hy4)
+  const kind = residualName(p.ctx.m)
+  if (kind === "Gated residual" || kind === "iHC")
     return (
       <>
         {range(p.ctx.m.streams).map((i) => (
@@ -38,7 +39,7 @@ export function ResidualPath(p: View) {
         <Summation x={137} y={41} />
         <Wire d="M153 41H210" />
         <text class="mid" x="271" y="46">
-          {p.ctx.m.hy4 ? "RMSNorm" : "Gated mean"}
+          {kind === "iHC" ? "RMSNorm" : "Gated mean"}
         </text>
         <Wire d="M330 41H370" />
         <rect class="shape" x="373" y="20" width="85" height="42" />
@@ -47,7 +48,7 @@ export function ResidualPath(p: View) {
         </text>
         <Wire d="M460 41H535" />
         <Add x={551} y={41} times />
-        <MathLabel x={551} y={10} tex={p.ctx.m.hy4 ? "q_j" : "q_i"} />
+        <MathLabel x={551} y={10} tex={kind === "iHC" ? "q_j" : "q_i"} />
         <Wire d="M551 58V96" />
         <Add x={551} y={114} />
       </>

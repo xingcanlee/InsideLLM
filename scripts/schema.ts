@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { metadata } from "./spec.ts"
 
 const positive = z.int().positive()
 const ids = z.array(z.int().nonnegative())
@@ -388,6 +389,7 @@ export const sourceSchema = z.discriminatedUnion("source", [
 // Build-only source metadata stays out of the public catalog.
 export const schema = profile.extend({
   config,
+  metadata,
   checkpoint: z
     .object({
       image_token_id: positive,

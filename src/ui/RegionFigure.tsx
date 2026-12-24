@@ -1,6 +1,6 @@
 import { createMemo, Show } from "solid-js"
 import type { View } from "../controller"
-import { inLoop, denseName, moeName, range, type Layer } from "../domain/model"
+import { inLoop, expertWidth, residualName, denseName, moeName, range, type Layer } from "../domain/model"
 import { describeLayer } from "../domain/overview"
 import { executionSlots, type RegionLayout, type Focus } from "../domain/regions"
 import { Embedding, Output } from "./Terminals"
@@ -10,12 +10,13 @@ import { DepthResidual, LatentExperts, SparseBanks } from "./MixingFigures"
 import type { JSX } from "@solidjs/web"
 
 type Region = RegionLayout["groups"][number]
-type Props = View & { g: RegionLayout; pick: (focus: Focus, reopen?: boolean) => void }
-const blue = "#305fbf",
-  teal = "#118477"
+type Props = View & { g: RegionLayout; openGate: () => void; pick: (focus: Focus, reopen?: boolean) => void }
+const blue = "var(--color-mech-attn)",
+  teal = "var(--color-mech-mhc)"
 function RegionButton(p: Props & { region: Region; x: number; y: number; width: number }) {
   const { region: r, x, y, width: w } = p
   const selected = p.g.active === r
+  const textX = w / 2 - (w < 112 ? 5 : 0)
   const accent = r.kind === "block" ? teal : blue
   const title = r.kind === "loop" ? `Loop · ${p.ctx.m.loop!.cycles} 轮` : r.label
   const span = `L${r.start} – L${r.end - 1}`
@@ -37,20 +38,26 @@ function RegionButton(p: Props & { region: Region; x: number; y: number; width: 
           width={w}
           height="52"
           rx="6"
-          fill={selected ? (r.kind === "block" ? "#e8f7f4" : "#ecf3ff") : "#f9fbff"}
-          stroke={selected ? accent : "#b8cbe1"}
+          fill={
+            selected
+              ? r.kind === "block"
+                ? "var(--color-mech-mhc-wash)"
+                : "var(--color-mech-attn-wash)"
+              : "var(--color-surface-subtle)"
+          }
+          stroke={selected ? accent : "var(--color-tile-border)"}
           stroke-width={selected ? 1.7 : 1.1}
         />
         <text
           class="mid"
-          x={w / 2}
+          x={textX}
           y="21"
           style={{ "font-size": w < 112 ? "12px" : w < 124 ? "14px" : "15px" }}
-          fill={selected ? accent : "#203956"}
+          fill={selected ? accent : "var(--color-ink)"}
         >
           {title}
         </text>
-        <text class="caption" x={w / 2} y="41" style={{ "font-size": "13px" }}>
+        <text class="caption" x={textX} y="41" style={{ "font-size": "13px" }}>
           {span}
         </text>
         <path
@@ -131,19 +138,27 @@ function LoopStrip(p: Props) {
         d={`M${entry} ${y}V${y + 32}Q${entry} ${y + 39} ${entry + 7} ${y + 39}H${gate - 7}Q${gate} ${y + 39} ${gate} ${y + 32}V${y + (compact ? 24 : 20)}`}
       />
       <g transform={`translate(${gate} ${y})`}>
-        <ellipse rx={gateWidth / 2} ry={compact ? 23 : 19} class="normShape" />
-        <text class="mid" y={compact ? -2 : 5} style={{ "font-size": compact ? "13px" : "15px" }}>
-          {compact ? (
-            <>
-              Damp
-              <tspan x="0" dy="14">
-                Gate
-              </tspan>
-            </>
-          ) : (
-            "Damp Gate"
-          )}
-        </text>
+        <Target name="Damp Gate" hint="查看门控公式和循环边界" action={p.openGate}>
+          <ellipse
+            rx={gateWidth / 2}
+            ry={compact ? 23 : 19}
+            class="tileOutline"
+            fill="var(--color-primary-soft)"
+            stroke="var(--color-primary-border)"
+          />
+          <text class="mid" y={compact ? -2 : 5} style={{ "font-size": compact ? "13px" : "15px" }}>
+            {compact ? (
+              <>
+                Damp
+                <tspan x="0" dy="14">
+                  Gate
+                </tspan>
+              </>
+            ) : (
+              "Damp Gate"
+            )}
+          </text>
+        </Target>
       </g>
       {g.inlineOutput && (
         <>
@@ -238,8 +253,8 @@ function Panel(p: {
           class="tileOutline"
           width={p.w}
           height={scale * 148 + 53}
-          fill="#fcfdff"
-          stroke="#dbe4f0"
+          fill="var(--color-paper)"
+          stroke="var(--color-line)"
           rx="8"
         />
         <text class="sectionTitle" x="16" y="26">
@@ -259,7 +274,7 @@ function Comparison(p: Props & { layer: Layer }) {
   const { g, layer: l } = p,
     m = p.ctx.m,
     slots = executionSlots(m, l)
-  if (m.kimi)
+  if (residualName(m) === "AttnRes")
     return (
       <>
         <Panel
@@ -273,7 +288,7 @@ function Comparison(p: Props & { layer: Layer }) {
         <Panel
           {...g.panels[1]}
           title={l.experts ? moeName(m) : denseName(m)}
-          meta={l.experts ? `路由 ${m.kimi.latent} · 共享 ${m.dim}` : "稠密前馈"}
+          meta={l.experts ? `路由 ${expertWidth(m, l)} · 共享 ${m.dim}` : "稠密前馈"}
           open={() => p.c.jump(l, "ffn")}
         >
           {l.experts ? (
@@ -286,8 +301,8 @@ function Comparison(p: Props & { layer: Layer }) {
               <Wire d="M109 74H179" />
               <path
                 d="M180 57L298 27V121L180 91Z M322 27L440 57V91L322 121Z"
-                fill="#f6deea"
-                stroke="#bc517b"
+                fill="var(--color-mech-moe-wash)"
+                stroke="var(--color-mech-moe-mark)"
               />
               <text x="310" y="18" class="caption">
                 {l.intermediate}
@@ -357,15 +372,17 @@ export function RegionFigure(p: Props) {
   return (
     <g data-region-view="">
       {m.loop ? <LoopStrip {...p} /> : <BlockStrip {...p} />}
-      {g.active ? (
+      {g.active && (
         <>
-          <path d={`M16 ${g.top + 3}H${g.width - 16}`} stroke="#dde6f1" />
+          <path d={`M16 ${g.top + 3}H${g.width - 16}`} stroke="var(--color-line)" />
           <text class="sectionTitle" x="22" y={g.top + 31}>
             {name} · {g.tiles.length} 层
           </text>
-          <text class="note" text-anchor="end" x={g.width - 22} y={g.top + 31}>
-            {g.active.kind === "loop" ? `每 ${share} 层共享 Top-K` : "选择层号查看计算路径"}
-          </text>
+          {g.active.kind === "loop" && (
+            <text class="note" text-anchor="end" x={g.width - 22} y={g.top + 31}>
+              每 {share} 层共享 Top-K
+            </text>
+          )}
           {g.tiles.map((tile, i) => {
             const prev = g.tiles[i - 1],
               x = tile.x - tile.w / 2
@@ -407,13 +424,21 @@ export function RegionFigure(p: Props) {
                       y="1"
                       width="107"
                       height="32"
-                      rx="6"
-                      fill="#eff5ff"
-                      stroke="#bdd2f7"
+                      rx="7"
+                      fill="var(--color-primary-soft)"
+                      stroke="var(--color-primary-border)"
                     />
-                    <text class="mid" fill={blue} x={g.width - 72} y="22">
+                    <text class="mid" fill={blue} x={g.width - 77} y="22">
                       进入层图
                     </text>
+                    <path
+                      d={`M${g.width - 37} 13l4.5 4.2 -4.5 4.2`}
+                      fill="none"
+                      stroke={blue}
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
                   </Target>
                 </g>
                 <Comparison {...p} layer={l} />
@@ -421,10 +446,6 @@ export function RegionFigure(p: Props) {
             )}
           </Show>
         </>
-      ) : (
-        <text x={g.width / 2} y={g.top + 13} class="caption">
-          选择分区展开层结构
-        </text>
       )}
     </g>
   )

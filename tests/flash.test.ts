@@ -8,7 +8,7 @@ import { describeLayer, overviewBands } from "../src/domain/overview"
 import { href, parseRoute } from "../src/domain/navigation"
 import { sourcePath } from "../src/domain/mechanisms/sources"
 import { nodeFormula } from "../src/domain/mechanisms/formulas"
-import catalog from "../src/generated/catalog.json"
+import layoutData from "../src/generated/layouts.json"
 
 import { models } from "../src/domain/catalog"
 const m = models.find((m) => m.id === "dsv41")!
@@ -149,7 +149,7 @@ describe("V4.1 semantic contract", () => {
           key = layoutKey(ops)
         if (seen.has(key)) continue
         seen.add(key)
-        const layout = (catalog.layouts as unknown as Record<string, Layout>)[key]
+        const layout = (layoutData as unknown as Record<string, Layout>)[key]
         const edges = ops.flatMap((n) => Object.values(n.inputs))
         const lines = layout.lines.flatMap((d, i) => {
           const pts = d

@@ -107,7 +107,8 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 - `DeepSeekPaths` 组合 Engram 查表、稀疏注意力、专家路由、DSpark 主干取值与草稿头。层图与机制详情复用路径，`MultiStream` 编排多流读写，`PathPreview` 提供局部选择。
 - [OperationFigure](../src/ui/OperationFigure.tsx) 复用层图的投影、路由分数、矩阵、查表、加法、乘法与求和组件。[布局函数](../scripts/paths.ts)按分支放置张量和算子，[算子公式](../src/domain/mechanisms/formulas.ts)提供公式。新增拓扑没有对应布局时可由 ELK 排版。选择一个算子后，可以通过端口跳转，侧栏优先展示该算子公式，只有模块公式时会标明范围。
 - [Readout](../src/ui/Readout.tsx) 将读出过程按输入、系数、加权和、RMSNorm 排列。四次乘法与求和共用同一个 reduce 节点，保持端口、融合边界和链接稳定。单流模型省略系数与汇总两行。
-- [ModelPicker](../src/ui/ModelPicker.tsx) 用 Kobalte Popover 承载系列筛选与模型搜索，候选项显示注意力类型和层数。方向键浏览，回车打开，Esc 关闭。融合条件使用 [ChoiceMenu](../src/ui/ChoiceMenu.tsx) 封装的 Kobalte Select。
+- [Compare](../src/ui/Compare.tsx) 展示矩阵和对比页。[对比行](../src/ui/CompareRows.tsx)同时用于模型规格、层结构和[算子依赖](../src/ui/OperatorDiff.tsx)。
+- [ModelPicker](../src/ui/ModelPicker.tsx) 用 Kobalte Popover 承载系列筛选与模型搜索，候选项显示上下文、可用的量化格式、前馈类型、注意力类型和层数。方向键浏览，回车打开，Esc 关闭。融合条件使用 [ChoiceMenu](../src/ui/ChoiceMenu.tsx) 封装的 Kobalte Select。
 
 ### 分支布局
 

@@ -16,6 +16,13 @@ function ModuleBody(p: View) {
   createEffect(p.c.step, () => {
     body.scrollTop = offset
   })
+  createEffect(
+    () => p.c.expanded(),
+    () => {
+      offset = 0
+      body.scrollTop = 0
+    },
+  )
   // Cards use the toolbar width while the scrollbar occupies the page margin.
   return (
     <div
@@ -41,7 +48,7 @@ function ModuleContent(p: View) {
         <Cards {...p} />
         <div
           class={cn(
-            "equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]",
+            "equationPanel scroll-surface overflow-x-auto rounded-xl border border-line bg-paper px-4 py-4 text-[clamp(13px,3.4cqw,21px)] shadow-2xs",
             c.step().part === "mhc" &&
               p.ctx.m.streams > 1 &&
               "grid min-h-[120px] grid-cols-1 items-center py-3",
@@ -92,7 +99,7 @@ export function LayerWorkspace(p: View) {
       e.isComposing ||
       !open() ||
       c.route.op ||
-      document.querySelector("dialog[open],.modelPopup,.choicePopup")
+      document.querySelector('dialog[open],.modelPopup,.choicePopup,[data-fullscreen="true"]')
     )
       return
     if (e.key === "Escape") return close()
@@ -126,7 +133,7 @@ export function LayerWorkspace(p: View) {
             aria-valuenow={size()}
             aria-valuemin={36}
             aria-valuemax={64}
-            class="hidden w-3.5 cursor-col-resize touch-none items-center justify-center rounded-lg before:h-12 before:w-1 before:rounded-full before:bg-slate-300 hover:before:bg-primary focus-visible:before:bg-primary sm:flex"
+            class="hidden w-3.5 cursor-col-resize touch-none items-center justify-center rounded-lg before:h-12 before:w-1 before:rounded-full before:bg-line-strong before:transition-colors hover:before:bg-primary focus-visible:before:bg-primary sm:flex"
             onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
             onPointerMove={(e) => {
               if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -151,7 +158,7 @@ export function LayerWorkspace(p: View) {
           )}
           style={{ "--pane": size() + "%" }}
         >
-          <div class="flex items-center gap-1 rounded-lg border border-line bg-white p-1 max-sm:sticky max-sm:top-0 max-sm:z-10">
+          <div class="flex items-center gap-1 rounded-xl border border-line bg-paper px-1.5 py-1 shadow-2xs max-sm:sticky max-sm:top-0 max-sm:z-10">
             <button
               class={iconButton}
               disabled={index() === 0}
@@ -162,7 +169,7 @@ export function LayerWorkspace(p: View) {
             >
               <Icon name="back" />
             </button>
-            <span class="text-xs font-medium text-soft tabular-nums">
+            <span class="px-1 text-caption font-medium text-soft tabular-nums">
               模块 {index() + 1} / {p.ctx.steps.length}
             </span>
             <button

@@ -17,10 +17,12 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
     step = (end - start) / m.draft.length
   return (
     <g transform={`translate(${x} ${y})`}>
-      <path class="shape" d="M-48 -20H48V20H-48Z" />
-      <text class="mid" y="5" fill="var(--accent)">
-        DSpark
-      </text>
+      <Target name="DSpark 输入抽取" hint="查看 DS0 主干输入抽取" action={() => p.c.jump(m.draft[0], "taps")}>
+        <path class="tileOutline" fill="var(--wash)" stroke="var(--mark)" d="M-48 -20H48V20H-48Z" />
+        <text class="mid" y="5" fill="var(--accent)">
+          DSpark
+        </text>
+      </Target>
       <text x="-48" y="41" class="note">
         层前输入
       </text>
@@ -58,21 +60,28 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
       })}
       <g transform={`translate(${end} 0)`}>
         <Wire dashed d={`M${33 - step} 0H-29`} />
-        {range(3).map((i) => (
-          <>
-            <circle
-              cx={-17 + i * 17}
-              cy="0"
-              r="6"
-              fill={i === 2 ? "var(--accent)" : "var(--pale)"}
-              stroke="var(--mark)"
-            />
-            {i < 2 && <path d={`M${-11 + i * 17} 0h5`} stroke="var(--accent)" />}
-          </>
-        ))}
-        <text class="mid" y="28">
-          Markov
-        </text>
+        <Target
+          name="Markov 采样"
+          hint="查看末级草稿的采样与置信度"
+          action={() => p.c.jump(m.draft.at(-1)!, "head")}
+        >
+          <rect class="hotspot" x="-32" y="-14" width="64" height="48" rx="5" />
+          {range(3).map((i) => (
+            <>
+              <circle
+                cx={-17 + i * 17}
+                cy="0"
+                r="6"
+                fill={i === 2 ? "var(--accent)" : "var(--pale)"}
+                stroke="var(--mark)"
+              />
+              {i < 2 && <path d={`M${-11 + i * 17} 0h5`} stroke="var(--accent)" />}
+            </>
+          ))}
+          <text class="mid" y="28">
+            Markov
+          </text>
+        </Target>
       </g>
     </g>
   )
@@ -120,7 +129,7 @@ export function LayerTile(
       : (accents[title] ?? color(l.attention))
   // Narrow tiles give the action its own line below the layer number and glyph.
   const reserved =
-    narrow || (p.narrowSharing && s.indexed) ? 62 : s.producer ? 100 : action ? 80 : memory ? 62 : 56
+    narrow || (p.narrowSharing && s.indexed) ? 62 : s.producer ? 100 : action ? 88 : memory ? 62 : 56
   const glyphScale = Math.min((w - reserved) / 58, (h - (narrow ? 24 : 11)) / 27, 1.2)
   const gx = w - 58 * glyphScale - 7
   const textX = gx / 2
@@ -142,8 +151,8 @@ export function LayerTile(
           l.attention,
           action,
           l.experts ? moeName(p.ctx.m) : "Dense",
-          t.secondary,
-          p.selectable ? "双击进入层图" : "",
+          t.secondary !== action ? t.secondary : "",
+          p.selectable ? "单击预览，双击进入层图" : "",
         ]
           .filter(Boolean)
           .join(" ")}
@@ -155,32 +164,32 @@ export function LayerTile(
           class="tileOutline"
           width={w}
           height={h}
-          rx="5"
+          rx="6"
           fill={
             (p.selectable && p.current === l) || p.pinned === l
-              ? "#e3eeff"
+              ? "var(--color-tile-focus)"
               : s.localIndex
                 ? s.reselect
-                  ? "#fff7e9"
+                  ? "var(--color-mech-draft-wash)"
                   : s.publishes
-                    ? "#f1f1ff"
-                    : "#eef5ff"
+                    ? "var(--color-mech-pool-wash)"
+                    : "var(--color-mech-attn-wash)"
                 : memory
-                  ? "#f8f5ff"
-                  : "#fff"
+                  ? "var(--color-mech-engram-wash)"
+                  : "var(--color-tile-bg)"
           }
           stroke={
             selected()
-              ? "#3156cc"
+              ? "var(--color-primary)"
               : trace() === "index"
-                ? "#c4852f"
+                ? "var(--color-mech-draft-mark)"
                 : trace() === "consumer"
-                  ? "#8aadd8"
+                  ? "var(--color-mech-attn-pale)"
                   : trace()
-                    ? "#3f73c8"
+                    ? "var(--color-mech-attn-mark)"
                     : s.localIndex || memory
                       ? tint
-                      : "#ccdaea"
+                      : "var(--color-tile-border)"
           }
           stroke-opacity={trace() || selected() ? 1 : s.localIndex || memory ? 0.45 : 1}
           stroke-width={selected() || trace() ? 2 : 1.15}
@@ -189,7 +198,7 @@ export function LayerTile(
           class="layerNumber"
           x={dual && !narrow ? textX - 25 : textX}
           y={dual && narrow ? 16 : h / 2 + (title ? -4 : 5)}
-          fill={s.localIndex || memory ? tint : "#213855"}
+          fill={s.localIndex || memory ? tint : "var(--color-ink)"}
         >
           {t.name}
         </text>
@@ -198,7 +207,7 @@ export function LayerTile(
             class="mid"
             x={narrow ? w / 2 : textX}
             y={narrow ? h - 5 : h / 2 + 13.5}
-            fill={s.reuseTopK ? "#607997" : tint}
+            fill={s.reuseTopK ? "var(--color-mech-reuse)" : tint}
             style={{ "font-size": title.length > 5 ? "11.5px" : "12px" }}
           >
             {title}
@@ -291,7 +300,14 @@ function DraftLink(p: MapView) {
               class="tap"
               d={`M${t.x} ${t.y}V${end}${end === bus ? "" : "H" + rail}`}
             />
-            <circle cx={t.x} cy={t.y} r="3" fill="#b46a24" stroke="white" stroke-width=".7" />
+            <circle
+              cx={t.x}
+              cy={t.y}
+              r="3"
+              fill="var(--color-mech-draft-mark)"
+              stroke="var(--color-paper)"
+              stroke-width=".7"
+            />
           </>
         )
       })}
@@ -320,7 +336,12 @@ function Traces(p: MapView) {
         {(d) => {
           const a = g.tiles[d.from],
             b = g.tiles[d.to]
-          const color = d.kind === "kv" ? "#3476ce" : d.kind === "candidate" ? "#625ab2" : "#bd7719"
+          const color =
+            d.kind === "kv"
+              ? "var(--color-mech-attn-mark)"
+              : d.kind === "candidate"
+                ? "var(--color-mech-pool)"
+                : "var(--color-mech-draft-mark)"
           const start = a.y - a.h / 2,
             end = b.y - b.h / 2,
             offset = d.kind === "kv" ? -12 : 12
@@ -360,7 +381,7 @@ export function ModelFigure(p: MapView) {
   return (
     <>
       <Embedding x={g.left + 21} />
-      <g fill="none" stroke="#98abc3" stroke-width="1.2">
+      <g fill="none" stroke="var(--color-wire-edge)" stroke-width="1.2">
         {g.paths.map((e) => (
           <path data-flow={e.from + "-" + e.to} d={e.d} marker-end="url(#arr)" />
         ))}

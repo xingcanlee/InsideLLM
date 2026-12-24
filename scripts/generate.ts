@@ -93,14 +93,18 @@ const plans = models.map(({ layers, draft, ...m }) => ({
 const result = {
   models: plans,
   layerTypes,
-  layouts,
   vllm: sources.vllm.revision,
   ascend: sources.ascend.revision,
 }
 await mkdir("src/generated", { recursive: true })
-const file = "src/generated/catalog.json"
-const json = JSON.stringify(result) + "\n"
-if ((await readFile(file, "utf8").catch(() => "")) !== json) await writeFile(file, json)
+async function save(name: string, data: unknown) {
+  const file = "src/generated/" + name + ".json"
+  const json = JSON.stringify(data) + "\n"
+  if ((await readFile(file, "utf8").catch(() => "")) !== json) await writeFile(file, json)
+}
+// Operator layouts are shared by topology and loaded with the graph dialog.
+await save("catalog", result)
+await save("layouts", layouts)
 console.log(
   models.length,
   "models,",

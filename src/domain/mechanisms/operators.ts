@@ -1,3 +1,4 @@
+import { attentionSink } from "./terms.ts"
 import type { Op, Port } from "../graph.ts"
 import type { Part } from "../steps.ts"
 
@@ -192,7 +193,7 @@ const roles: Record<string, string> = {
   key: "索引键",
   prob: "注意力权重",
   candidates: "候选块",
-  sink: "注意力沉降项",
+  sink: attentionSink,
 }
 export function inputRole(op: Op, key: string, port: Port) {
   if (Object.keys(op.inputs).length < 2) return

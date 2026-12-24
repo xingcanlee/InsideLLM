@@ -13,6 +13,7 @@ import { initial, parseRoute, href } from "../src/domain/navigation"
 import { defaults, gate, mega, type Scenario } from "../src/domain/fusion"
 import { models as restored } from "../src/domain/catalog"
 import catalog from "../src/generated/catalog.json"
+import layoutData from "../src/generated/layouts.json"
 
 const facts = await loadFacts()
 const models = facts.map(compile)
@@ -330,7 +331,7 @@ describe("model plans", () => {
 
 describe("operator graphs", () => {
   it("resolves all graphs for both phases to compact valid layouts", () => {
-    const layouts = catalog.layouts as Record<string, { nodes: number[][]; lines: string[] }>
+    const layouts = layoutData as Record<string, { nodes: number[][]; lines: string[] }>
     for (const m of models)
       for (const l of [...m.layers, ...m.draft])
         for (const phase of ["decode", "prefill"] as const) {
@@ -349,7 +350,7 @@ describe("operator graphs", () => {
         }
   })
   it("keeps paper operators separate and routes wires around unrelated figures", () => {
-    const layouts = catalog.layouts as unknown as Record<string, Layout>
+    const layouts = layoutData as unknown as Record<string, Layout>
     for (const [key, layout] of Object.entries(layouts)) {
       // Readout uses its own fixed bands. All other current mechanisms have a drawing.
       if (key.endsWith("norm:reduce") || key === "x:;norm:x") continue
@@ -511,9 +512,12 @@ it("restores example links and hardware conditions", () => {
   expect(gate(parseScenario(href(parseRoute(models, url), scenario)))).toBe("fused_engram_gate")
 })
 describe("architecture navigation", () => {
-  it("enters the overview and preserves explicit layer and module links", () => {
-    expect(parseRoute(models, "").view).toBe("model")
+  it("enters home by default and preserves explicit overview, layer and module links", () => {
+    expect(parseRoute(models, "").view).toBe("home")
+    expect(parseRoute(models, "#/").view).toBe("home")
+    expect(href(parseRoute(models, ""))).toBe("#/")
     for (const [hash, view] of [
+      ["#/", "home"],
       ["#/dsv41", "model"],
       ["#/dsv41/layer/14", "layer"],
       ["#/dsv41/dspark/2", "layer"],

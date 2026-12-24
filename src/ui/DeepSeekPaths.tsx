@@ -1,6 +1,8 @@
+import { attentionPlan } from "../domain/mechanisms/attention"
 import { LatentExperts } from "./MixingFigures"
 import { FlashPath, Sigmoid } from "./FlashPath"
-import { latentWidth, range } from "../domain/model"
+import { ffnPlan } from "../domain/mechanisms/ffn"
+import { range } from "../domain/model"
 import type { View } from "../controller"
 import { PickRegion, Add, MathLabel, Matrix, Wire, Summation } from "./Glyphs"
 import { DensePath, Weight, SignalBars, ScoreBars } from "./Projections"
@@ -131,7 +133,7 @@ export function AttentionMask(p: { x: number; y: number; sparse?: boolean; all?:
       size={7}
       fill={(r, c) => {
         const visible = p.draft || (c <= r + 3 && (p.all || (p.sparse ? (r * 3 + c * 7) % 10 < 4 : c >= r)))
-        return visible ? "var(--mark)" : "#dfeaf9"
+        return visible ? "var(--mark)" : "var(--color-matrix-empty)"
       }}
     />
   )
@@ -187,7 +189,7 @@ export function SparsePath(p: View & { interactive?: boolean }) {
         <Wire d="M236 74H291" />
         <ScoreBars x={299} y={98} top={4} />
         <text class="caption" x="343" y="124">
-          Top-{a === "MSA" ? m.budget : m.budget / m.blockSize!}
+          Top-{attentionPlan(m, p.ctx.l).blocks}
         </text>
         <Wire d="M392 74H449" />
         <AttentionMask x={455} y={52} sparse />
@@ -303,7 +305,8 @@ export function ExpertPath(p: View) {
         <DensePath {...p} />
       </g>
     )
-  if (latentWidth(p.ctx.m))
+  const plan = ffnPlan(p.ctx.m, l)
+  if (plan.kind === "latent")
     return <LatentExperts m={p.ctx.m} l={l} selected={p.c.selected()} expert={p.c.route.expert} />
   const count = l.top
   const bottom = l.shared ? 99 : 119
@@ -359,7 +362,7 @@ export function ExpertPath(p: View) {
             width="104"
             fill={p.c.route.expert >= l.experts ? "var(--accent)" : "var(--mark)"}
           />
-          <text x="401" y="137" class="mid" fill="white">
+          <text x="401" y="137" class="mid" fill="var(--color-primary-fg)">
             {l.shared > 1 ? `Shared · ${l.shared}` : "Shared"}
           </text>
           <Wire d="M453 132H586V91" />
@@ -371,13 +374,7 @@ export function ExpertPath(p: View) {
         <path d="M540 74H620" class="wire" />
       )}
       <text x="399" y={bottom + 14} class="caption">
-        {p.ctx.m.swigluOai
-          ? "SwiGLU-OAI"
-          : p.ctx.m.flash || p.ctx.m.hy4
-            ? `SwiGLU · 限幅 ${p.ctx.m.flash?.limit ?? p.ctx.m.hy4!.limit}`
-            : p.ctx.m.kimi
-              ? "SiTU-GLU"
-              : "SwiGLU"}
+        {plan.limit ? `${plan.activation} · 限幅 ${plan.limit}` : plan.activation}
       </text>
     </>
   )

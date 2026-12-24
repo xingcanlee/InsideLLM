@@ -26,7 +26,7 @@ function Stage(p: View & { id: StepId; title: string; children: JSX.Element }) {
   return (
     <Area {...p} id={p.id} x={277} y={-7} w={665} h={169}>
       <rect class="field" x="286" y="0" width="647" height="155" />
-      <rect x="303" y="-11" width={p.title.length * 11 + 23} height="22" fill="white" />
+      <rect x="303" y="-11" width={p.title.length * 11 + 23} height="22" fill="var(--color-paper)" />
       <text class="heading" x="313" y="6">
         {p.title}
       </text>
@@ -38,7 +38,7 @@ function Stage(p: View & { id: StepId; title: string; children: JSX.Element }) {
 export function MixingMatrix(p: { stream: number }) {
   return (
     <g>
-      <rect width="52" height="52" x="-26" y="-26" fill="white" />
+      <rect width="52" height="52" x="-26" y="-26" fill="var(--color-paper)" />
       <Matrix
         x={-24}
         y={-24}
@@ -250,7 +250,7 @@ function TokenTableOutput(p: { count: number; selected: number }) {
           y="27"
           width="17"
           height="25"
-          fill={i === p.selected ? "#99551e" : "#efd1ae"}
+          fill={i === p.selected ? "var(--color-mech-draft)" : "var(--color-mech-draft-pale)"}
         />
       ))}
     </g>

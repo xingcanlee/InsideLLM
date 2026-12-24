@@ -31,6 +31,16 @@
 
 配置缺少 `indexer_types` 且没有跨层共享频率的 GLM-5、5.1 每层独立计算索引。5.2、5.3 使用配置中明确给出的共享表。GLM-4.7-Flash 使用全因果 MLA，算子图没有稀疏索引分支。MiniMax-M3 的 `sparse_attention_freq` 前三项为零，前三层显示 GQA。Qwen3-Next 没有显式层表时按 `full_attention_interval` 展开。
 
+### 统一规格与跨模型对照
+
+[规格适配](../scripts/spec.ts)保留配置字段的原始路径，兼容顶层配置与文本子配置、不同视觉塔深度字段、压缩分组和专家格式。数值零、布尔值 false 和字段缺失分别处理。跨版本使用[同一组对比字段](../src/domain/comparison.ts)，不对版本号、配置摘要或下载地址做差异高亮。新增规格时需同时验证字段来源、缺失值和同构模型的差异。
+
+[参数分项](../src/domain/parameters.ts)与模块详情共用[前馈投影定义](../src/domain/mechanisms/ffn.ts)，将专家、外层潜空间投影和共享分支分别计数。主干按物理层计数，执行位置由 [executionSlots](../src/domain/regions.ts) 推导。详见[规格测试](../tests/spec.test.ts)。
+
+[对比路由](../src/domain/compareRoute.ts)逐项校验模型与物理层，保持选取顺序并剔除重复项。首列为基准，`layers` 与 `models` 按位置对应。选择层和算子时，[依赖比较](../src/domain/operatorColumn.ts)直接使用详情页的图生成器，按节点标识对齐，比较类型、名称、端口形状、上游连接、来源层和重复次数。跳转使用同一套路由，保留浏览器历史。
+
+[注意力](../src/domain/mechanisms/attention.ts)、[残差](../src/domain/mechanisms/residual.ts)、[前馈](../src/domain/mechanisms/ffn.ts)的计算步骤和相应的算子图分文件维护，生成器只依赖纯领域定义。渲染组件复用投影标识、激活函数及维度。实现映射由[来源表](../src/domain/mechanisms/sources.ts)统一维护，技术说明与具体源码区分展示。
+
 ### 通用全景布局
 
 [布局计算](../src/domain/overview.ts)只读取有序层、共享关系和草稿分支。连续相同的层按可用列数换行。前馈结构变化时另起一组，跨层共享的 KV 或索引来源变化时另起一行。分组由注意力类型、压缩比例与前馈结构决定，画布与术语表都不依赖论文分段名称。[主干拓扑](../src/domain/panorama.ts)先生成从嵌入到输出的顺序边及独立的 KV、索引、候选依赖，再根据容器宽度安排等宽节点与回折线。DSpark 从层输入处取样。组件层复用[微缩图形](../src/ui/LayerGlyphs.tsx)、[主干图](../src/ui/Overview.tsx)和[层预览](../src/ui/BackbonePreview.tsx)，模型标识仅用于选择数据。
@@ -62,7 +72,7 @@ flowchart LR
   F --> I[条件与出处面板]
 ```
 
-当前生成器将 **层实例、跨层引用和去重后的布局坐标** 写入同一份静态 JSON。生成时遍历所有层和阶段，验证逻辑图，运行时只实例化当前层查看的子图。交互不会下载 Python、权重或远程定义。小图为可解释的图形示意，不包含模型真实注意力矩阵。
+生成器把规格、层实例、跨层引用写入 `catalog.json`，按拓扑去重后的坐标单独写入 `layouts.json`，随后者对应的算子弹窗加载。生成时遍历所有层和阶段，验证逻辑图，浏览器仅实例化当前视图需要的子图。交互不会下载 Python、权重或远程定义。小图为可解释的图形示意，不包含模型真实注意力矩阵。
 
 ## 当前模块
 
@@ -70,7 +80,7 @@ flowchart LR
 | --- | --- |
 | [模型事实](../models/index.json) · [校验与适配器](../scripts/models.ts) | 固定上游版本，提取文本配置，校验结构、路由、层号与共享关系 |
 | [获取配置](../scripts/sources.ts) · [字段约束](../scripts/schema.ts) · [DeepSeek](../scripts/adapters/deepseek.ts) · [分组注意力](../scripts/adapters/grouped.ts) | 兼容顶层配置与 `text_config`，只提取已验证字段。按结构推导主干、草稿和共享关系 |
-| [构建器](../scripts/generate.ts) | Node 读取模型，逐阶段生成局部图，通过[算子布局](../scripts/paths.ts)或 ELK 排版后写入忽略提交的 `src/generated/catalog.json` |
+| [构建器](../scripts/generate.ts) | Node 读取模型，逐阶段生成局部图，通过[算子布局](../scripts/paths.ts)或 ELK 排版后写入 `src/generated/` 中的目录与布局文件 |
 | [层数据](../src/domain/model.ts) · [步骤](../src/domain/steps.ts) | 区分稠密、MoE、单流、多流和草稿阶段，生成检查器内容与参数口径 |
 | [V4.1 计算语义](../src/domain/mechanisms/flash.ts) · [算子公式](../src/domain/mechanisms/formulas.ts) · [源码定位](../src/domain/mechanisms/sources.ts) | 从配置推导共享计划、分组输出和草稿上下文，算子图按端口表达依赖，源码按模块和阶段定位 |
 | [层说明](../src/domain/overview.ts) · [全景](../src/ui/Overview.tsx) · [注意力路径](../src/ui/FlashPath.tsx) | 搜索、图例、悬停说明与层图都使用相同的来源层号。详情页的投影节点可进入对应算子 |

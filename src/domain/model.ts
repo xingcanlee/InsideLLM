@@ -17,7 +17,24 @@ export type Layer = {
   hash: boolean
 }
 export type IndexPool = { size: number; groups: number }
+type SpecFields = {
+  vocab?: number
+  quantization?: string
+  expertQuantization?: string
+  scale?: string
+  visionLayers?: number
+  mtp?: number
+  mtpModules?: number
+  mrope?: boolean
+  tied?: boolean
+  outputRank?: number
+  outputGroups?: number
+}
+export type ModelSpec = SpecFields & {
+  sources: Partial<Record<keyof SpecFields | "context" | "dim" | "layers", string>>
+}
 export type Model = {
+  spec: ModelSpec
   id: string
   modelType: string
   name: string
@@ -54,19 +71,22 @@ export type Model = {
   }
   swigluOai?: { limit: number; alpha: number }
   loop?: { start: number; length: number; cycles: number; window: number }
+  ffn?: {
+    latent?: { width: number; preUpNorm: boolean }
+    situ?: { beta: number; upBeta: number }
+    gatedShared?: boolean
+    routedLimit?: number
+    postNorm?: boolean
+  }
   kimi?: {
     block: number
-    latent: number
-    beta: number
-    upBeta: number
     gateFloor: number
     extraKey: number
     indexNorm?: "layernorm" | "rmsnorm"
   }
   hy4?: {
     eps: number
-    limit: number
-    flash?: { pool: IndexPool; swaHeads: number; latent: number }
+    flash?: { pool: IndexPool; swaHeads: number }
   }
   implementation?: string
   flash?: { groups: number; rank: number; limit: number; score: string }
@@ -117,20 +137,29 @@ export function role(l: Layer) {
 
 export const inLoop = (m: Model, l: Layer) =>
   !!m.loop && l.index >= m.loop.start && l.index < m.loop.start + m.loop.length
-export const latentWidth = (m: Model) => m.kimi?.latent ?? m.hy4?.flash?.latent
+export const latentWidth = (m: Model) => m.ffn?.latent?.width
 export const attentionHeads = (m: Model, l: Layer) =>
   l.attention === "SWA" && m.hy4?.flash ? m.hy4.flash.swaHeads : m.heads
 export const expertWidth = (m: Model, l: Layer) => (l.experts ? (latentWidth(m) ?? m.dim) : m.dim)
 export const moeName = (m: Model) => (latentWidth(m) ? "LatentMoE" : "MoE")
-export const denseName = (m: Model) => (m.kimi ? "SiTU-GLU" : "SwiGLU")
-export const gatedShared = (m: Model) => !!m.linear && !m.kimi
-export const residualName = (m: Model) =>
-  m.hy4 ? "iHC" : m.kimi ? "AttnRes" : m.gated ? "Gated residual" : m.streams > 1 ? "mHC" : "Residual"
+export const denseName = (m: Model) => (m.ffn?.situ ? "SiTU-GLU" : "SwiGLU")
+export const gatedShared = (m: Model) => !!m.ffn?.gatedShared
+
+export function residualPlan(m: Model) {
+  if (m.hy4) return { kind: "iHC", eps: m.hy4.eps, coefficients: 2 * m.streams } as const
+  if (m.kimi) return { kind: "AttnRes", block: m.kimi.block } as const
+  if (m.gated) return { kind: "Gated residual", rank: m.gated.rank } as const
+  if (m.streams > 1)
+    return { kind: "mHC", coefficients: m.streams * (m.streams + 2), delayed: !!m.flash } as const
+  return { kind: "Residual" } as const
+}
+export const residualName = (m: Model) => residualPlan(m).kind
 
 // At a block boundary attention reads the old prefix, then archives it before the FFN reads.
 export function attnRes(m: Model, l: Layer, ffn: boolean) {
-  if (!m.kimi) return { boundary: false, blocks: 0 }
-  const size = m.kimi.block
+  const plan = residualPlan(m)
+  if (plan.kind !== "AttnRes") return { boundary: false, blocks: 0 }
+  const size = plan.block
   return {
     boundary: !ffn && l.index % size === 0,
     blocks: ffn ? Math.floor(l.index / size) + 1 : Math.ceil(l.index / size),

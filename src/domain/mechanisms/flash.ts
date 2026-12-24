@@ -1,3 +1,4 @@
+import { attentionSink } from "./terms.ts"
 import type { Layer, Model, Phase } from "../model.ts"
 import type { Add, Port } from "../graph.ts"
 
@@ -188,7 +189,7 @@ export function flashAttention(m: Model, l: Layer, phase: Phase, add: Add) {
         )
       : kv
   const scores = add("attn-score", "Attention score", "H \\times K", { q: query, kv: visible })
-  const sink = add("sink", "Attention sink", String(m.heads), {}, undefined, String.raw`b\in\mathbb R^{H}`)
+  const sink = add("sink", attentionSink, String(m.heads), {}, undefined, String.raw`b\in\mathbb R^{H}`)
   const prob = add("softmax", "Softmax", scores.shape, { scores, sink }, undefined, flashMath.sink)
   const values = add("reduce", "Weighted values", q, { prob, kv: visible })
   const inverse = add(

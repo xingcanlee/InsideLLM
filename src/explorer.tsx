@@ -1,27 +1,39 @@
-import { LayerWorkspace } from "./ui/LayerWorkspace"
-import { cn, wrap, iconButton } from "./ui/styles"
+import { parameters, weightLabel } from "./domain/parameters"
+import { entries } from "./domain/catalog"
+import { button, cn, iconButton, segmented, segmentedItem, wrap } from "./ui/styles"
+import { createTheme } from "./ui/theme"
 import { ModelPicker } from "./ui/ModelPicker"
-import { Show } from "solid-js"
+import { Show, lazy, Loading, Errored, onCleanup } from "solid-js"
 import { createExplorer, type Controller, type View } from "./controller"
 import { pressed, tracks } from "./domain/model"
 import { Icon } from "./visuals"
+import { Home } from "./ui/Home"
 import { LayerPicker } from "./ui/LayerPicker"
 import { Architecture } from "./ui/Architecture"
-import { Formula } from "./ui/Formula"
-import { Operators } from "./ui/Operators"
+const Compare = lazy(() => import("./ui/Compare"), { export: "Compare" })
+const LayerWorkspace = lazy(() => import("./ui/LayerWorkspace"), { export: "LayerWorkspace" })
+const Operators = lazy(() => import("./ui/Operators"), { export: "Operators" })
+
+function start(c: Controller, mode: "matrix" | "specs") {
+  c.compare({
+    items: [{ id: c.model().id, layer: c.route.draft ? 0 : c.layer().index }],
+    mode,
+    diff: false,
+    step: "attn",
+  })
+}
 
 function Switcher(p: { c: Controller }) {
   const c = p.c
+  const theme = createTheme()
+  onCleanup(theme.cleanup)
   return (
-    <header class="border-b border-line bg-white">
+    <header class="border-b border-line bg-paper/90 shadow-[0_1px_2px_rgb(15_23_42/0.03)] backdrop-blur-md">
       <div class={cn(wrap, "bar flex h-[54px] items-center max-sm:h-13 max-sm:gap-2")}>
         <button
-          aria-label="回到模型全景"
-          onClick={() => {
-            c.setHighlight("全部")
-            c.overview()
-          }}
-          class="logo flex shrink-0 items-center gap-2 text-[21px] font-[750] tracking-[-.95px] max-sm:gap-1 max-sm:text-base max-sm:[&>svg]:w-[22px]"
+          aria-label="回到首页"
+          onClick={() => c.home()}
+          class="logo flex shrink-0 items-center gap-2 text-[19px] font-bold tracking-[-0.02em] text-ink max-sm:gap-1 max-sm:text-subhead max-sm:[&>svg]:w-[22px]"
         >
           <svg width="28" height="30" viewBox="0 0 32 32" aria-hidden="true">
             {tracks.map((i) => (
@@ -35,13 +47,60 @@ function Switcher(p: { c: Controller }) {
           </svg>
           LLMInside
         </button>
-        <ModelPicker c={c} />
-        <div class="controls ml-auto flex items-center">
+        <Show
+          when={!c.route.comparison}
+          fallback={
+            <button
+              class={cn(
+                button,
+                "ml-4 h-[34px] shrink-0 bg-surface-subtle px-2.5 text-caption max-sm:ml-1 max-sm:px-2",
+              )}
+              onClick={() => c.overview()}
+            >
+              <Icon name="back" />
+              返回模型全景
+            </button>
+          }
+        >
+          <ModelPicker c={c} />
+        </Show>
+        <div class="controls ml-auto flex items-center gap-0.5">
           {c.status() && (
-            <output class="toast pointer-events-none mr-3 text-xs font-medium text-primary max-lg:sr-only">
+            <output class="toast pointer-events-none mr-3 text-caption font-medium text-soft max-lg:sr-only">
               {c.status()}
             </output>
           )}
+          <Show when={!c.route.comparison}>
+            <button
+              class={cn(button, "h-[34px] shrink-0 px-2.5 text-caption max-sm:px-2")}
+              aria-label="架构对比"
+              onClick={() => start(c, "matrix")}
+            >
+              <svg
+                aria-hidden="true"
+                width="15"
+                height="15"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.65"
+                class="text-soft"
+              >
+                <rect x="2.5" y="3.5" width="15" height="13" rx="2" />
+                <path d="M10 3.5v13M2.5 8.5h15" />
+              </svg>
+              <span class="max-sm:hidden">架构对比</span>
+            </button>
+            <span class="mx-1.5 h-4 w-px bg-line max-sm:mx-1" aria-hidden="true" />
+          </Show>
+          <button
+            class={cn(iconButton, "max-sm:w-6")}
+            aria-label="切换主题"
+            title={theme.resolved() === "dark" ? "切换到浅色模式" : "切换到深色模式"}
+            onClick={theme.toggle}
+          >
+            <Icon name={theme.resolved() === "dark" ? "sun" : "moon"} />
+          </button>
           <button
             class={cn(iconButton, "max-sm:w-6")}
             title="复制当前视图链接"
@@ -57,7 +116,14 @@ function Switcher(p: { c: Controller }) {
               stroke-width="1.8"
             >
               {c.status() === "链接已复制" ? (
-                <path stroke="#078277" stroke-width="2.4" d="M3 12L9 18L21 5" />
+                <path
+                  class="text-status-ok-fg"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M3 12L9 18L21 5"
+                />
               ) : (
                 <>
                   <rect x="8" y="8" width="13" height="13" rx="2" />
@@ -72,18 +138,27 @@ function Switcher(p: { c: Controller }) {
   )
 }
 
+function ParameterSummary(p: View) {
+  const weights = parameters(p.ctx.m)
+  return (
+    <span class="max-lg:hidden" title={weights.scope}>
+      总参 {weightLabel(weights.total)} / 激活 {weightLabel(weights.active)}
+    </span>
+  )
+}
 function Navigator(p: View) {
   const { m, l, phase } = p.ctx,
     c = p.c,
     r = c.route
   const list = [...m.layers, ...m.draft],
     position = list.indexOf(l)
+  const meta = entries.find((e) => e.m.id === m.id)!
   const pick = c.selectLayer
   const overview = () => r.view === "model"
   return (
-    <div class="crumbs flex min-h-[60px] items-center gap-2.5 text-[15px] font-semibold max-lg:flex-wrap max-lg:py-2.5 max-sm:min-h-13 max-sm:gap-1.5 max-sm:text-[13px] [&>svg]:text-slate-400">
+    <div class="crumbs flex min-h-[58px] items-center gap-2.5 text-subhead font-semibold max-lg:flex-wrap max-lg:py-2.5 max-sm:min-h-13 max-sm:gap-1.5 max-sm:text-ui [&>svg]:text-faint">
       <button
-        class="homeMap order-[-2] flex items-center gap-2 text-primary enabled:hover:underline disabled:text-ink disabled:opacity-100"
+        class="homeMap order-[-2] inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-primary enabled:hover:bg-primary-soft disabled:px-0 disabled:text-ink disabled:opacity-100"
         disabled={overview()}
         onClick={() => c.overview()}
       >
@@ -92,14 +167,39 @@ function Navigator(p: View) {
       </button>
       <div
         class={cn(
-          "layerPicker flex items-center gap-1 max-sm:gap-0",
+          "layerPicker flex items-center gap-2 max-sm:gap-1",
           overview() ? "ml-auto" : "ml-3 max-sm:ml-0",
         )}
       >
+        {overview() && (
+          <button
+            onClick={() => start(c, "specs")}
+            class={cn(
+              button,
+              "h-[34px] shrink-0 px-2.5 text-ui whitespace-nowrap max-sm:px-2 max-sm:text-caption",
+            )}
+            aria-label="模型规格"
+          >
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              class="text-soft"
+            >
+              <path d="M4 5.5h12M4 10h12M4 14.5h8" stroke-linecap="round" />
+            </svg>
+            模型规格
+          </button>
+        )}
         {!overview() && (
           <button
             class={cn(iconButton, "max-sm:w-6")}
             aria-label="上一层"
+            title={l.draft ? "上一阶段" : "上一层"}
             disabled={position <= 0}
             onClick={() => pick(list[position - 1])}
           >
@@ -111,6 +211,7 @@ function Navigator(p: View) {
           <button
             class={cn(iconButton, "max-sm:w-6")}
             aria-label="下一层"
+            title={l.draft ? "下一阶段" : "下一层"}
             disabled={position === list.length - 1}
             onClick={() => pick(list[position + 1])}
           >
@@ -126,29 +227,26 @@ function Navigator(p: View) {
         </>
       )}
       {overview() ? (
-        <span class="overviewStats -order-1 flex items-center gap-4.5 text-[13px] font-medium text-soft before:h-4.5 before:w-px before:bg-line max-sm:hidden">
+        <div class="overviewStats -order-1 flex items-center gap-2 border-l border-line pl-3 text-caption font-medium text-soft max-sm:hidden">
           <span>
-            {m.layers.length} 主干层
-            {m.loop && ` · ${m.layers.length + m.loop.length * (m.loop.cycles - 1)} 次执行`}
-            {m.spark && ` · ${m.draft.length} DSpark 阶段`}
+            {m.layers.length} 主干层{m.loop && " · " + meta.executions + " 次执行"}
+            {m.spark && " · " + m.draft.length + " DSpark"}
           </span>
-          <span title="每个 Token 的隐藏向量宽度">
-            <Formula tex={`d = ${m.dim}`} />
+          <span class="text-line-strong" aria-hidden="true">
+            ·
           </span>
-          <span title="并行传递的残差向量数">
-            {m.kimi ? `AttnRes · 每 ${m.kimi.block} 层一块` : `${m.streams} 路残差流`}
+          <span>d = {m.dim}</span>
+          <span class="text-line-strong max-lg:hidden" aria-hidden="true">
+            ·
           </span>
-          {(m.loop || m.kimi || m.hy4 || m.modelType === "kimi_k2") && <span>仅文本主干</span>}
-          {m.checkpoint && (
-            <span title={`仅展示文本主干，未展开 ${m.checkpoint.visionLayers} 层视觉编码器`}>仅文本主干</span>
-          )}
-        </span>
+          <ParameterSummary {...p} />
+        </div>
       ) : (
         l.draft && (
-          <div class="phase ml-auto flex items-center rounded-lg bg-slate-200/80 p-[3px]">
+          <div class={cn(segmented, "phase ml-auto")}>
             {(["prefill", "decode"] as const).map((mode) => (
               <button
-                class="rounded-md px-2.5 py-1 text-xs font-[550] text-soft aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-sm"
+                class={segmentedItem}
                 aria-pressed={pressed(phase === mode)}
                 onClick={() => c.jump(l, r.view === "module" ? r.step : undefined, m, mode)}
               >
@@ -171,7 +269,7 @@ function MainView(p: View) {
       </Show>
       {c.status() && c.status() !== "链接已复制" && (
         <div
-          class="mb-2 rounded-md bg-blue-50 p-2 text-center text-xs text-primary lg:hidden"
+          class="mb-2 rounded-lg border border-line-subtle bg-surface-subtle p-2 text-center text-caption text-body lg:hidden"
           aria-hidden="true"
         >
           {c.status()}
@@ -191,9 +289,32 @@ export function Explorer() {
   return (
     <div class="explorer min-h-dvh">
       <Switcher c={c} />
-      <Show when={c.model()} keyed>
-        {(_model) => <MainView c={c} ctx={c.context()} />}
-      </Show>
+      <Errored
+        fallback={
+          <div role="alert" class="p-8 text-center">
+            视图加载失败。
+            <button class={button} onClick={() => location.reload()}>
+              重新加载
+            </button>
+          </div>
+        }
+      >
+        <Loading
+          fallback={
+            <p class="p-8 text-center text-soft" role="status">
+              正在加载视图…
+            </p>
+          }
+        >
+          <Show when={c.route.view !== "home"} fallback={<Home c={c} />}>
+            <Show when={!c.route.comparison} fallback={<Compare c={c} />}>
+              <Show when={c.model()} keyed>
+                {(_model) => <MainView c={c} ctx={c.context()} />}
+              </Show>
+            </Show>
+          </Show>
+        </Loading>
+      </Errored>
     </div>
   )
 }

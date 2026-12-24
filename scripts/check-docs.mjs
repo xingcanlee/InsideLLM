@@ -1,3 +1,4 @@
+import { parseComparison, compareHref } from "../src/domain/compareRoute.ts"
 import { compile } from "./models.ts"
 import { parseFocus } from "../src/domain/regions.ts"
 import { loadFacts } from "./sources.ts"
@@ -20,6 +21,7 @@ for (const file of ["config.json", "inference/model.py"]) {
 }
 
 const facts = await loadFacts()
+const models = facts.map(compile)
 let count = 0
 for (const file of files) {
   const md = await readFile(file, "utf8")
@@ -29,6 +31,11 @@ for (const file of files) {
       if (hash) {
         const [path, query] = hash.split("?")
         const [, id, kind, index] = path.split("/")
+        if (id === "compare") {
+          assert.equal(compareHref(parseComparison(models, new URLSearchParams(query))), hash, href)
+          count++
+          continue
+        }
         const model = facts.find((f) => f.id === id)
         assert(model, href)
         const focus = new URLSearchParams(query).get("focus")

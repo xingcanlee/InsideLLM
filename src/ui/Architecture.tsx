@@ -1,8 +1,11 @@
+import { Icon } from "../visuals"
+import { cn, dialogHeader, dialogStyle, iconButton, button, segmented, segmentedItem } from "./styles"
 import { RegionFigure } from "./RegionFigure"
-import { inLoop } from "../domain/model"
+import { inLoop, label, nameOf } from "../domain/model"
 import { regionLayout, regions, type Focus } from "../domain/regions"
 import { LayerPreview, type Preview } from "./BackbonePreview"
-import { createEffect, createMemo, createSignal, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, lazy, Show } from "solid-js"
+const Formula = lazy(() => import("./Formula"), { export: "Formula" })
 import { DiagramCanvas } from "./DiagramCanvas"
 import { LayerFigure, layerHeight, NarrowLayer, narrowHeight } from "./LayerFigure"
 import { ModelFigure } from "./Overview"
@@ -14,6 +17,7 @@ import type { View } from "../controller"
 export function Architecture(p: View & { overview: boolean }) {
   const { m } = p.ctx
   const [width, measure] = createSignal(innerWidth)
+  const [fullscreen, setFullscreen] = createSignal(false)
   const [tip, setTip] = createSignal<Preview>()
   const [pinned, setPinned] = createSignal<Preview>()
   let touch = false,
@@ -27,9 +31,16 @@ export function Architecture(p: View & { overview: boolean }) {
   )
   const region = createMemo(() => (grouped ? regionLayout(m, width(), p.c.route.focus) : undefined))
   const map = createMemo(() => (p.overview && !region() ? overviewLayout(m, width()) : undefined))
+  let gate!: HTMLDialogElement
   let board!: HTMLDivElement
   const selections = new Map<number, number>()
-  let previous: Focus = null
+  let previous: Focus = p.c.route.focus !== "all" ? p.c.route.focus : null
+  createEffect(
+    () => p.c.route.focus,
+    (f) => {
+      if (f !== "all") previous = f
+    },
+  )
   function pick(focus: Focus, reopen = false) {
     clearAll()
     const visible = region()
@@ -48,23 +59,34 @@ export function Architecture(p: View & { overview: boolean }) {
         board.querySelector<SVGGElement>(target + " .target")?.focus({ preventScroll: true })
       })
   }
-  const toolbar = () =>
-    grouped ? (
-      <div class="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-xs font-semibold text-soft max-xs:text-[11px]">
-        {[true, false].map((show) => (
-          <button
-            type="button"
-            class="rounded-md px-3 py-2 hover:text-primary aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-xs max-xs:px-1.5"
-            aria-pressed={!!region() === show ? "true" : "false"}
-            onClick={() => {
-              if (show !== !!region()) pick(show ? previous : "all")
-            }}
-          >
-            {show ? "分区" : "全部层"}
-          </button>
-        ))}
+  const toolbar = () => {
+    const contextBadge =
+      p.overview && fullscreen() ? (
+        <span class="truncate text-ui font-semibold text-ink max-sm:text-caption">
+          {nameOf(m)} · 模型全景
+        </span>
+      ) : undefined
+    if (!grouped) return contextBadge
+    return (
+      <div class="flex min-w-0 items-center gap-2.5">
+        <div class={cn(segmented, "max-xs:text-[11px]")}>
+          {[true, false].map((show) => (
+            <button
+              type="button"
+              class={cn(segmentedItem, "px-3 py-1.5 max-xs:px-2")}
+              aria-pressed={!!region() === show ? "true" : "false"}
+              onClick={() => {
+                if (show !== !!region()) pick(show ? previous : "all")
+              }}
+            >
+              {show ? "分区" : "全部层"}
+            </button>
+          ))}
+        </div>
+        {contextBadge}
       </div>
-    ) : undefined
+    )
+  }
   function hold() {
     clearTimeout(dismiss)
   }
@@ -100,15 +122,53 @@ export function Architecture(p: View & { overview: boolean }) {
     if (e.defaultPrevented || document.querySelector("dialog[open]")) return
     const live = tip()
     if (e.key === "Escape") {
-      if (!live) pinned()?.node.focus({ preventScroll: true })
-      if (live) clear()
-      else clearAll()
+      if (live) {
+        e.preventDefault()
+        clear()
+        return
+      }
+      if (pinned()) {
+        e.preventDefault()
+        pinned()?.node.focus({ preventScroll: true })
+        clearAll()
+        return
+      }
+      if (fullscreen()) {
+        e.preventDefault()
+        setFullscreen(false)
+        return
+      }
+    }
+    if (
+      e.key.toLowerCase() === "f" &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.isComposing &&
+      !document.querySelector(".modelPopup,.choicePopup") &&
+      !(
+        e.target instanceof Element &&
+        e.target.closest('input,textarea,select,[contenteditable],[role="combobox"]')
+      )
+    ) {
+      e.preventDefault()
+      setFullscreen((v) => !v)
+      return
     }
     if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && live && e.target === live.node) {
       e.preventDefault()
       pin(live)
     }
   }
+  let previousStepKey: string | undefined
+  createEffect(
+    () => (p.overview ? "" : `${p.c.route.view}:${p.c.route.step}`),
+    (key) => {
+      if (previousStepKey && previousStepKey !== key && p.c.route.view === "module" && fullscreen())
+        setFullscreen(false)
+      previousStepKey = key
+    },
+  )
   createEffect(
     () => p.overview,
     () => {
@@ -132,11 +192,12 @@ export function Architecture(p: View & { overview: boolean }) {
     const r = region()
     if (r) return Math.ceil(regionHeight() * Math.min(0.94, width() / r.width)) + 12
     const g = map()
-    return g ? Math.ceil(g.height * Math.min(g.compact ? 0.97 : 0.87, width() / g.width)) + 12 : 0
+    return g ? Math.ceil(g.height * Math.min(g.compact ? 0.97 : 0.87, width() / g.width)) + 24 : 0
   }
   return (
     <div
       ref={board}
+      data-fullscreen={fullscreen() ? "true" : undefined}
       onWheel={(e) => {
         if (!(e.target as Element).closest("[data-preview]")) clear()
       }}
@@ -144,13 +205,25 @@ export function Architecture(p: View & { overview: boolean }) {
         touch = e.pointerType === "touch"
         if (!(e.target as Element).closest(".target,[data-preview]")) clear()
       }}
-      class="board relative flex h-[max(530px,100dvh-135px)] flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xs max-sm:h-[max(495px,100dvh-125px)]"
+      class={cn(
+        "board relative flex flex-col overflow-hidden bg-paper",
+        fullscreen()
+          ? "fixed inset-0 z-40 h-dvh w-dvw rounded-none border-0 shadow-none"
+          : "h-[max(530px,100dvh-135px)] rounded-xl border border-line shadow-xs max-sm:h-[max(495px,100dvh-125px)]",
+      )}
     >
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {!p.overview && fullscreen() && (
+          <div class="pointer-events-none absolute top-2.5 left-3 z-10 rounded-xl border border-line bg-paper/90 px-3 py-1.5 text-ui font-semibold text-ink shadow-sm backdrop-blur-md max-sm:top-1.5 max-sm:left-1.5 max-sm:px-2 max-sm:text-caption">
+            {nameOf(m)} · {label(p.ctx.l)}
+          </div>
+        )}
         <DiagramCanvas
           grid={!p.overview}
           toolbar={toolbar()}
-          maxFit={region() ? 1.14 : undefined}
+          maxFit={fullscreen() ? 2.4 : region() ? 1.14 : undefined}
+          fullscreen={fullscreen()}
+          onFullscreen={() => setFullscreen((v) => !v)}
           onViewport={measure}
           width={region()?.width ?? map()?.width ?? (small() ? 412 : 1100)}
           height={height()}
@@ -162,7 +235,9 @@ export function Architecture(p: View & { overview: boolean }) {
           {p.overview ? (
             <>
               <Show when={regionKey()} keyed>
-                {(_key) => <RegionFigure {...p} g={region()!} pick={pick} />}
+                {(_key) => (
+                  <RegionFigure {...p} g={region()!} openGate={() => gate.showModal()} pick={pick} />
+                )}
               </Show>
               <Show when={map()} keyed>
                 {(layout) => (
@@ -188,19 +263,71 @@ export function Architecture(p: View & { overview: boolean }) {
           )}
         </DiagramCanvas>
       </div>
-      {!p.overview && m.loop && (
-        <button
-          style={{ visibility: inLoop(m, p.ctx.l) ? "visible" : "hidden" }}
-          class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-2.5 text-xs text-soft hover:bg-blue-50"
-          onClick={() => p.c.overview()}
-          title="返回分区查看循环与门控公式"
-        >
-          <span class="font-semibold text-primary">Damp Gate</span>
-          <span>
-            每轮在 L{m.loop.start} 前计算门值，L{m.loop.start + m.loop.length - 1} 后混合输入与输出
-          </span>
-          <span class="text-primary">查看循环</span>
-        </button>
+      {m.loop && (
+        <>
+          {!p.overview && (
+            <div
+              style={{ visibility: inLoop(m, p.ctx.l) ? "visible" : "hidden" }}
+              class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-paper px-3 py-2 text-caption"
+            >
+              <button
+                class="font-semibold text-primary hover:underline"
+                aria-haspopup="dialog"
+                onClick={() => gate.showModal()}
+              >
+                Damp Gate · 查看公式
+              </button>
+              <button
+                class="text-soft hover:text-primary"
+                aria-label="Damp Gate 查看循环"
+                onClick={() => p.c.overview()}
+              >
+                L{m.loop.start} – L{m.loop.start + m.loop.length - 1} · 查看循环 →
+              </button>
+            </div>
+          )}
+          <dialog
+            ref={gate}
+            aria-label="Damp Gate 详情"
+            class={cn(dialogStyle, "w-[min(440px,94vw)] overflow-y-auto text-prose")}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) gate.close()
+            }}
+          >
+            <div class={cn(dialogHeader, "justify-between")}>
+              <b>Damp Gate</b>
+              <button class={iconButton} aria-label="关闭门控说明" onClick={() => gate.close()}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <div class="space-y-3 p-4 leading-6 text-body">
+              <p>
+                每轮进入 L{m.loop.start} 前，根据归一化的输入 x 计算门值 β。L
+                {m.loop.start + m.loop.length - 1} 输出 z 后，按 β 保留这轮的更新量。
+              </p>
+              <div class="rounded-lg border border-primary-border bg-primary-soft px-4 py-3 text-center text-primary">
+                <Formula tex="x_{k+1} = x_k + \beta_k (z_k - x_k)" display />
+              </div>
+              <p>
+                首轮混合结果返回 L{m.loop.start}，第二轮复用同一组权重。第二轮混合后进入 L
+                {m.loop.start + m.loop.length}。
+              </p>
+              <div class="flex gap-2">
+                {[m.loop.start, m.loop.start + m.loop.length - 1].map((index, i) => (
+                  <button
+                    class={button}
+                    onClick={() => {
+                      gate.close()
+                      p.c.jump(m.layers[index])
+                    }}
+                  >
+                    {i ? "出口" : "入口"} · L{index} →
+                  </button>
+                ))}
+              </div>
+            </div>
+          </dialog>
+        </>
       )}
       {p.overview && (
         <>

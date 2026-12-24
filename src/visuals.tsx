@@ -19,6 +19,9 @@ export function Icon(p: {
     | "collapse"
     | "graph"
     | "pin"
+    | "sun"
+    | "moon"
+    | "search"
 }) {
   const paths = {
     map: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
@@ -34,6 +37,9 @@ export function Icon(p: {
     close: "M5 5L19 19M19 5L5 19",
     arrow: "M3 12H21M15 6L21 12L15 18",
     link: "M5 19L19 5M7 5H19V17",
+    sun: "M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8ZM12 2V4M12 20V22M4.93 4.93L6.34 6.34M17.66 17.66L19.07 19.07M2 12H4M20 12H22M6.34 17.66L4.93 19.07M19.07 4.93L17.66 6.34",
+    moon: "M21 12.79A9 9 0 1 1 11.21 3A7 7 0 0 0 21 12.79Z",
+    search: "M11 4A7 7 0 1 0 11 18A7 7 0 1 0 11 4ZM20 20L16.2 16.2",
   }
   return (
     <svg
@@ -67,7 +73,7 @@ export function MiniFlow(p: {
     <div class="flex w-full gap-0.5">
       {[1, 4].map((start) => (
         <div class="mini relative flex h-[74px] w-1/2 items-start justify-around max-sm:h-15 [&>svg]:pointer-events-none [&>svg]:absolute [&>svg]:size-full">
-          <svg viewBox="0 0 214 78" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="text-wire" viewBox="0 0 214 78" preserveAspectRatio="none" aria-hidden="true">
             {range(p.m.streams).map((i) => (
               <g
                 fill="none"
@@ -86,7 +92,7 @@ export function MiniFlow(p: {
             <button
               class={cn(
                 toggle,
-                "relative mt-1 bg-wash px-[3%] aria-pressed:bg-accent aria-pressed:text-white max-sm:px-0.5 max-sm:text-[10px]",
+                "relative mt-1 bg-wash px-[3%] aria-pressed:bg-accent aria-pressed:text-primary-fg max-sm:px-0.5 max-sm:text-[10px]",
                 i === 1 ? (start === 1 ? "csa" : "moe") : "mhc",
               )}
               aria-label={`${start === 1 ? "注意力" : "专家"}${["读出", "子层", "写回"][i]}`}
@@ -122,10 +128,10 @@ export function AttentionGrid(p: {
   l: Layer
 }) {
   return (
-    <div class="attMaps flex w-[54%] gap-3 [--blank:#e5ebf3] [--window:#81a9de] max-sm:gap-1 max-[521px]:w-full">
+    <div class="attMaps flex w-[54%] gap-3 [--blank:var(--color-matrix-empty)] [--window:var(--color-matrix-window)] max-sm:gap-1 max-[521px]:w-full">
       {paths(p.m, p.l).map((name, i) => (
         <button
-          class="grid w-1/2 justify-items-center gap-1 rounded-md border border-transparent px-1 py-1 hover:border-pale aria-pressed:border-pale aria-pressed:bg-blue-50"
+          class="grid w-1/2 justify-items-center gap-1 rounded-lg border border-transparent px-1.5 py-1.5 text-caption font-medium text-body hover:border-line-strong hover:bg-surface-hover aria-pressed:border-primary-border aria-pressed:bg-primary-soft aria-pressed:text-ink"
           aria-pressed={pressed(i === p.kind)}
           onClick={() => p.choose(i)}
         >
@@ -196,10 +202,10 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
             title={`Expert ${i}`}
             aria-label={`专家 ${i}`}
             class={clsx(
-              "rounded-[1px] outline-offset-1 outline-accent hover:z-10 hover:outline-2",
+              "rounded-[1px] hover:z-10 hover:ring-1 hover:ring-accent focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               cols === 16 ? "h-[5px]" : "h-[clamp(5px,0.49vw,6.8px)]",
-              p.ids.includes(i) ? "routed bg-hit" : "bg-[#f2dfe6] shadow-[inset_0_0_0_0.55px_var(--pale)]",
-              p.value === i && "chosen z-10 outline-2",
+              p.ids.includes(i) ? "routed bg-hit" : "bg-expert-idle shadow-[inset_0_0_0_0.55px_var(--pale)]",
+              p.value === i && "chosen z-10 ring-2 ring-accent ring-offset-1 ring-offset-paper",
             )}
             onClick={() => p.pick(i)}
             onKeyDown={(e) => {
@@ -231,7 +237,7 @@ export function Projections() {
                 : "h-5 w-11 max-xl:h-4 max-xl:w-8 max-sm:h-3 max-sm:w-7",
             )}
           />
-          <span>{name}</span>
+          <span class="text-caption text-soft">{name}</span>
         </div>
       ))}
     </div>
@@ -240,9 +246,9 @@ export function Projections() {
 
 export function Positions(p: { sample: number; history: boolean; start: number; end: number }) {
   return (
-    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-xs text-soft [&>i]:h-[22px] [&>i]:rounded-xs [&>span]:col-span-8 [&>span:last-child]:text-right">
+    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-caption text-soft [&>i]:h-[22px] [&>i]:rounded-xs [&>span]:col-span-8 [&>span:last-child]:text-right">
       {range(16).map((i) => (
-        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-[#719de7]" : "bg-[#dce5f2]"} />
+        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-mark" : "bg-matrix-empty"} />
       ))}
       <span>{p.start}</span>
       <span>{p.end}</span>

@@ -20,14 +20,14 @@ export function AttentionDetails(p: View) {
   return (
     <section class={cn(panel, "csa px-5 py-4 @max-[530px]:px-3")}>
       <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="text-sm font-semibold">{prefill ? "上下文 KV 写入" : "分组输出投影"}</h3>
-        <span class="text-xs text-soft">
+        <h3 class="text-ui font-semibold text-ink">{prefill ? "上下文 KV 写入" : "分组输出投影"}</h3>
+        <span class="text-caption text-soft">
           {prefill ? draft.stages : `${o.groups} 组，每组 ${o.heads} 个头`}
         </span>
       </div>
       <div
         class={cn(
-          "grid gap-2 @max-[530px]:gap-1",
+          "grid gap-2.5 @max-[530px]:gap-1.5",
           prefill ? "grid-cols-5 @max-[530px]:grid-cols-1" : "grid-cols-3",
         )}
       >
@@ -47,16 +47,16 @@ export function AttentionDetails(p: View) {
             return (
               <button
                 class={cn(
-                  "relative flex flex-col items-center justify-center gap-1 rounded-md bg-slate-50 px-1 py-2 text-xs text-accent hover:bg-wash @max-[530px]:text-[10px]",
+                  "relative flex flex-col items-center justify-center gap-1 rounded-lg border border-line-subtle bg-surface-subtle px-1.5 py-2.5 text-caption font-medium text-accent hover:border-pale hover:bg-wash @max-[530px]:text-[10px]",
                   prefill &&
-                    "@max-[530px]:flex-row @max-[530px]:justify-between @max-[530px]:px-3 @max-[530px]:text-xs",
+                    "@max-[530px]:flex-row @max-[530px]:justify-between @max-[530px]:px-3 @max-[530px]:text-caption",
                 )}
                 onClick={() => p.c.update({ op: id })}
               >
                 <span>{op.name}</span>
                 <Formula tex={dims[id]} />
                 {i() < stages.length - 1 && (
-                  <span class="absolute -right-3 z-10 text-soft @max-[530px]:hidden">
+                  <span class="pointer-events-none absolute top-1/2 -right-[13px] z-10 -translate-y-1/2 text-soft @max-[530px]:hidden">
                     <Icon name="arrow" />
                   </span>
                 )}
@@ -66,22 +66,28 @@ export function AttentionDetails(p: View) {
         </For>
       </div>
       {draft ? (
-        <p class="mt-3 text-xs leading-5 text-soft">
+        <p class="mt-3 text-caption leading-relaxed text-soft">
           {draft.targets} 的层前输入经拼接投影后，分别写入各阶段的上下文缓存。
           {!prefill && `当前 ${draft.name} 读取自己的窗口和 ${draft.block} 个草稿位置。`}
         </p>
       ) : plan.indexed ? (
-        <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-soft">
+        <div class="mt-3 flex flex-wrap items-center gap-3 text-caption text-soft">
           <span>{plan.producer ? "本层计算长程 KV" : `复用 L${plan.kv} 的长程 KV`}</span>
           {plan.localIndex ? (
-            <button class="text-primary hover:underline" onClick={() => p.c.update({ op: "index-weights" })}>
+            <button
+              class="font-medium text-primary hover:text-primary-hover hover:underline"
+              onClick={() => p.c.update({ op: "index-weights" })}
+            >
               {plan.reselect ? "重算 Top-K" : "计算 Top-K"} · Indexer / {m.indexHeads} 头加权
             </button>
           ) : (
             <span>{`复用 L${plan.index} 的 Top-K`}</span>
           )}
           {plan.publishes && (
-            <button class="text-primary hover:underline" onClick={() => p.c.update({ op: "blocks" })}>
+            <button
+              class="font-medium text-primary hover:text-primary-hover hover:underline"
+              onClick={() => p.c.update({ op: "blocks" })}
+            >
               候选池上限 <Formula tex={`${m.candidate!.blocks} \\times ${m.candidate!.size}`} />
             </button>
           )}

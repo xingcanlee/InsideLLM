@@ -65,15 +65,20 @@ export function hunyuan(c: HY, check: Check) {
     iterations: 0,
     router: "sigmoid" as const,
     scale: c.model_type === "hy_v3" ? c.router_scaling_factor : c.routed_scaling_factor,
+    ffn: v
+      ? {
+          routedLimit: v.swiglu_limit,
+          latent: f ? { width: f.routed_expert_hidden_size, preUpNorm: false } : undefined,
+          postNorm: !!f,
+        }
+      : undefined,
     hy4: v
       ? {
           eps: v.hc_eps,
-          limit: v.swiglu_limit,
           flash: f
             ? {
                 pool: { size: f.compressed_indexer_compress_ratio, groups: f.compressed_indexer_group_topk },
                 swaHeads: f.swa_num_attention_heads,
-                latent: f.routed_expert_hidden_size,
               }
             : undefined,
         }

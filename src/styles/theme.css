@@ -2,6 +2,7 @@
 @import "./diagram.css";
 @source "../*.tsx";
 @source "../ui";
+
 @font-face {
   font-family: Inter;
   font-style: normal;
@@ -29,130 +30,307 @@
 }
 
 @theme static {
-  --cjk: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC";
-  --font-sans: Inter, "Segoe UI", var(--cjk), sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, var(--cjk), monospace;
-  --color-scroll-thumb: #7c8ba1;
-  --color-ink: #182336;
-  --color-body: #38485d;
-  --color-soft: #56657a;
-  --color-line: #dce2eb;
-  --color-primary: #3156cc;
-  --color-paper: #fff;
-  --color-canvas: #f4f6f9;
-  --color-hit: #bd590a;
-  --color-hit-edge: #a85109;
+  --cjk:
+    "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", sans-serif;
+  --font-sans: Inter, var(--cjk);
+  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, "Noto Sans SC", monospace;
+
+  /* Type scale: 6 semantic levels (no collisions with --color-*) */
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: 1.45;
+  --text-prose: 0.875rem;
+  --text-prose--line-height: 1.65;
+  --text-subhead: 0.9375rem;
+  --text-subhead--line-height: 1.4;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.35;
+  --text-display: 1.25rem;
+  --text-display--line-height: 1.25;
+
+  /* Neutrals & Surfaces (light-dark responsive) */
+  --color-canvas: light-dark(#f3f5f9, #0b1019);
+  --color-paper: light-dark(#ffffff, #121926);
+  --color-surface-subtle: light-dark(#f8fafc, #172030);
+  --color-surface-muted: light-dark(#eef2f7, #1d293d);
+  --color-surface-hover: light-dark(#f1f5f9, #223047);
+  --color-surface-selected: light-dark(#eaf0f8, #1c2c46);
+  --color-graph-bg: light-dark(#fafcff, #0f1623);
+
+  --color-ink: light-dark(#0f172a, #eef2f8);
+  --color-body: light-dark(#334155, #cbd5e1);
+  --color-soft: light-dark(#64748b, #94a3b8);
+  --color-faint: light-dark(#94a3b8, #64748b);
+
+  --color-line: light-dark(#e2e8f0, #25334a);
+  --color-line-subtle: light-dark(#edf1f7, #1c283b);
+  --color-line-strong: light-dark(#cbd5e1, #354764);
+
+  --color-scroll-thumb: light-dark(#cbd5e1, #33445e);
+  --color-scroll-thumb-hover: light-dark(#94a3b8, #4d6282);
+
+  /* Brand & Interactive */
+  --color-primary: light-dark(#1d58c8, #60a5fa);
+  --color-primary-hover: light-dark(#1747a6, #93c5fd);
+  --color-primary-soft: light-dark(#eff5ff, #162747);
+  --color-primary-border: light-dark(#bfd7fa, #2a477c);
+  --color-primary-fg: light-dark(#ffffff, #0b1019);
+
+  /* Highlight / Hit (routed experts & active sample) */
+  --color-hit: light-dark(#c2590a, #fb923c);
+  --color-hit-edge: light-dark(#9a4308, #fdba74);
+
+  /* Diff / Status (distinct from mHC teal) */
+  --color-diff-bg: light-dark(#fffbeb, #2a2112);
+  --color-diff-fg: light-dark(#92400e, #fcd34d);
+  --color-diff-border: light-dark(#d97706, #f59e0b);
+
+  --color-status-ok-bg: light-dark(#ecfdf5, #0f2922);
+  --color-status-ok-fg: light-dark(#047857, #34d399);
+  --color-status-ok-border: light-dark(#a7f3d0, #165946);
+
+  --color-status-warn-bg: light-dark(#fff7ed, #2e1d10);
+  --color-status-warn-fg: light-dark(#b45309, #fb923c);
+  --color-status-warn-border: light-dark(#fed7aa, #6b3b18);
+
+  /* Unified Mechanism Palette (shared across HTML & SVG) */
+  --color-mech-attn: light-dark(#1d58c8, #60a5fa);
+  --color-mech-attn-mark: light-dark(#3b76e0, #3b82f6);
+  --color-mech-attn-pale: light-dark(#bfd7fa, #213e75);
+  --color-mech-attn-wash: light-dark(#eff5ff, #13223d);
+
+  --color-mech-linear: light-dark(#0d7d74, #2dd4bf);
+  --color-mech-linear-mark: light-dark(#14968b, #14b8a6);
+  --color-mech-linear-pale: light-dark(#a7e0d6, #164e4a);
+  --color-mech-linear-wash: light-dark(#ebf9f6, #0f2928);
+
+  --color-mech-mhc: light-dark(#0d7d74, #2dd4bf);
+  --color-mech-mhc-mark: light-dark(#14968b, #14b8a6);
+  --color-mech-mhc-pale: light-dark(#a7e0d6, #164e4a);
+  --color-mech-mhc-wash: light-dark(#ebf9f6, #0f2928);
+
+  --color-mech-engram: light-dark(#6d43c6, #a78bfa);
+  --color-mech-engram-mark: light-dark(#845cd8, #8b5cf6);
+  --color-mech-engram-pale: light-dark(#d7c9f7, #33225e);
+  --color-mech-engram-wash: light-dark(#f5f1ff, #1f1738);
+
+  --color-mech-moe: light-dark(#a6345f, #f472b6);
+  --color-mech-moe-mark: light-dark(#c4507b, #ec4899);
+  --color-mech-moe-pale: light-dark(#f0c6d6, #59203b);
+  --color-mech-moe-wash: light-dark(#fdf1f5, #2e1524);
+
+  --color-mech-draft: light-dark(#a45312, #fb923c);
+  --color-mech-draft-mark: light-dark(#c67628, #f97316);
+  --color-mech-draft-pale: light-dark(#f5d5b0, #5c3416);
+  --color-mech-draft-wash: light-dark(#fff6eb, #2c1d10);
+
+  --color-mech-pool: light-dark(#4f46e5, #818cf8);
+  --color-mech-pool-wash: light-dark(#eef2ff, #1a1d42);
+
+  --color-mech-reuse: light-dark(#64748b, #94a3b8);
+
+  /* Diagram Structural Tokens */
+  --color-wire: light-dark(#7c90a8, #64748b);
+  --color-wire-edge: light-dark(#9fb1c6, #475569);
+  --color-wire-arrow: light-dark(#647990, #94a3b8);
+  --color-dot-grid: light-dark(#e3e8f0, #1e293b);
+  --color-matrix-empty: light-dark(#e2ebf5, #1e2a3c);
+  --color-matrix-window: light-dark(#7aa4de, #3b82f6);
+  --color-tile-bg: light-dark(#ffffff, #151e2e);
+  --color-tile-border: light-dark(#cfdbe9, #2c3c55);
+  --color-tile-focus: light-dark(#e4efff, #1a2f52);
+  --color-norm-fill: light-dark(#f1f5f9, #1b2638);
+  --color-norm-stroke: light-dark(#94a3b8, #475569);
+  --color-expert-idle: light-dark(#f2dfe6, #351d2a);
+  --color-backdrop: light-dark(rgb(15 23 42 / 0.42), rgb(2 6 23 / 0.72));
 }
+
 @theme inline {
   --color-accent: var(--accent);
   --color-wash: var(--wash);
   --color-pale: var(--pale);
   --color-mark: var(--mark);
 }
+
 @utility scroll-stable {
   scrollbar-gutter: stable;
 }
+
 @utility scroll-surface {
   @media (forced-colors: none) {
     scrollbar-width: thin;
     scrollbar-color: var(--color-scroll-thumb) transparent;
 
     @supports not (scrollbar-color: auto) {
+      scrollbar-width: auto;
       &::-webkit-scrollbar {
-        width: 8px;
-        height: 8px;
+        width: 6px;
+        height: 6px;
       }
-      &::-webkit-scrollbar-track {
+      &::-webkit-scrollbar-button {
+        display: none;
+        width: 0;
+        height: 0;
+      }
+      &::-webkit-scrollbar-track,
+      &::-webkit-scrollbar-corner {
         background: transparent;
       }
       &::-webkit-scrollbar-thumb {
         background: var(--color-scroll-thumb);
-        border: 2px solid transparent;
-        background-clip: content-box;
         border-radius: 9999px;
       }
       &::-webkit-scrollbar-thumb:hover {
-        background-color: var(--color-slate-500);
+        background: var(--color-scroll-thumb-hover);
       }
     }
   }
 }
+
 @layer base {
   :root {
+    color-scheme: light dark;
     font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    accent-color: var(--color-primary);
+
+    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    &:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+  }
+
+  @media (forced-colors: none) {
+    html {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-scroll-thumb) transparent;
+    }
   }
 
   body {
     background: var(--color-canvas);
     color: var(--color-ink);
-    font-size: 14px;
+    font-size: var(--text-prose);
+    line-height: 1.5;
   }
-  body:has(dialog[open]) {
+
+  body:has(dialog[open]),
+  body:has([data-fullscreen="true"]) {
     overflow: hidden;
   }
+
   button:not(:disabled),
   summary {
     cursor: pointer;
   }
+
   button:disabled {
     cursor: default;
-    opacity: 0.35;
+    opacity: 0.38;
   }
+
   button,
   a {
-    transition-property: color, background-color, border-color, box-shadow;
+    transition-property: color, background-color, border-color, box-shadow, opacity;
     transition-duration: 150ms;
+    transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
   }
+
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
+
   input[type="number"] {
     appearance: textfield;
   }
+
   input[type="number"]::-webkit-inner-spin-button,
   input[type="number"]::-webkit-outer-spin-button {
     appearance: none;
     margin: 0;
   }
+
+  dialog {
+    opacity: 0;
+    transition-property: opacity, display, overlay;
+    transition-duration: 160ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    transition-behavior: allow-discrete;
+
+    &::backdrop {
+      background-color: transparent;
+      transition-property: background-color, backdrop-filter, display, overlay;
+      transition-duration: 160ms;
+      transition-timing-function: ease-out;
+      transition-behavior: allow-discrete;
+    }
+  }
+
+  dialog[open] {
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+
+    &::backdrop {
+      background-color: var(--color-backdrop);
+      backdrop-filter: blur(4px);
+
+      @starting-style {
+        background-color: transparent;
+        backdrop-filter: blur(0);
+      }
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     button,
-    a {
+    a,
+    dialog,
+    dialog::backdrop {
       transition: none;
     }
   }
 }
+
 @layer components {
   .draft {
-    --accent: #985216;
-    --mark: #bc7529;
-    --wash: #fff4e4;
-    --pale: #f4d5b0;
+    --accent: var(--color-mech-draft);
+    --mark: var(--color-mech-draft-mark);
+    --wash: var(--color-mech-draft-wash);
+    --pale: var(--color-mech-draft-pale);
   }
   .engram {
-    --accent: #6846b8;
-    --wash: #f4f0fd;
-    --pale: #d4c7f5;
-    --mark: #8663cf;
+    --accent: var(--color-mech-engram);
+    --wash: var(--color-mech-engram-wash);
+    --pale: var(--color-mech-engram-pale);
+    --mark: var(--color-mech-engram-mark);
   }
   .mhc {
-    --accent: #096e67;
-    --wash: #e8f6f2;
-    --pale: #a3d8ce;
-    --mark: #168980;
+    --accent: var(--color-mech-mhc);
+    --wash: var(--color-mech-mhc-wash);
+    --pale: var(--color-mech-mhc-pale);
+    --mark: var(--color-mech-mhc-mark);
   }
   .csa {
-    --accent: #245ca7;
-    --wash: #edf4fe;
-    --pale: #bfd5f4;
-    --mark: #477fcd;
+    --accent: var(--color-mech-attn);
+    --wash: var(--color-mech-attn-wash);
+    --pale: var(--color-mech-attn-pale);
+    --mark: var(--color-mech-attn-mark);
   }
   .moe {
-    --accent: #9c395e;
-    --wash: #fcf0f4;
-    --pale: #edc6d4;
-    --mark: #bf5b80;
+    --accent: var(--color-mech-moe);
+    --wash: var(--color-mech-moe-wash);
+    --pale: var(--color-mech-moe-pale);
+    --mark: var(--color-mech-moe-mark);
   }
 }

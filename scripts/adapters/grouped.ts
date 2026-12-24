@@ -84,6 +84,7 @@ export function grouped(c: GroupedConfig, check: Check) {
     kvRank: 0,
     rope,
     implementation: q4 || m3 ? implementation : "model_executor/models/" + implementation,
+    ffn: hybrid && shared ? { gatedShared: true } : undefined,
     swigluOai: m3 ? { limit: m3.swiglu_limit, alpha: m3.swiglu_alpha } : undefined,
     blockSize: q4?.indexer_compress_ratio ?? sparse?.sparse_block_size,
     gated: q4

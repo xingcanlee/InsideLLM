@@ -19,6 +19,8 @@ export function DiagramCanvas(p: {
   contentHeight?: number
   padding?: number
   maxFit?: number
+  fullscreen?: boolean
+  onFullscreen?: () => void
   onViewport?: (availableWidth: number) => void
   controls?: (c: CanvasControls) => void
 }) {
@@ -27,6 +29,8 @@ export function DiagramCanvas(p: {
     max = 5
   let surface!: SVGSVGElement, drawing!: SVGGElement, viewport!: HTMLDivElement
   const [scrollable, setScrollable] = createSignal(false)
+  const zoomHint = () =>
+    scrollable() ? "滚轮滚动，按住 Ctrl 或 Command 滚轮缩放" : "拖动平移，滚轮或双指缩放"
   const [fitScale, setFitScale] = createSignal(1)
   const behavior = zoom<SVGSVGElement, unknown>()
     .scaleExtent([min, max])
@@ -43,9 +47,10 @@ export function DiagramCanvas(p: {
   // Each layout has its own coordinates. Reuse a camera only while those bounds match.
   const views = new Map<string, { cx: number; cy: number; zoom: number; w: number; h: number }>()
   let last: { x: number; y: number; k: number; w: number; h: number; key?: string } | undefined
+  const padSize = () => p.padding ?? (p.contentHeight === undefined && !p.controls ? 16 : 6)
   function fit(keep = false) {
     const { clientWidth: x, clientHeight: y } = surface,
-      pad = p.padding ?? 6
+      pad = padSize()
     if (x <= 2 * pad || y <= 2 * pad) return
     // Keep the previous frame inside the viewport while the rows reflow.
     surface.setAttribute("viewBox", "0 0 " + x + " " + y)
@@ -102,7 +107,7 @@ export function DiagramCanvas(p: {
         if (!p.onViewport) return
         cancelAnimationFrame(frame)
         frame = requestAnimationFrame(() => {
-          const available = surface.clientWidth - 2 * (p.padding ?? 6)
+          const available = surface.clientWidth - 2 * padSize()
           if (available > 0) p.onViewport?.(available)
         })
       })
@@ -119,27 +124,45 @@ export function DiagramCanvas(p: {
     () => [p.width, p.height, p.viewKey],
     () => untrack(() => fit(true)),
   )
+  let previousFullscreen: boolean | undefined
+  createEffect(
+    () => p.fullscreen,
+    (full) => {
+      if (previousFullscreen !== undefined && previousFullscreen !== full) {
+        views.clear()
+        requestAnimationFrame(() => untrack(() => fit(false)))
+      }
+      previousFullscreen = full
+    },
+  )
   return (
     <>
       <div
         class={cn(
-          "boardBar z-10 flex shrink-0 items-center bg-white",
+          "boardBar z-10 flex shrink-0 items-center",
           p.contentHeight !== undefined
-            ? "gap-2 border-b border-line px-3 py-1.5 max-sm:px-1"
+            ? "gap-2 border-b border-line bg-paper/95 px-3 py-1.5 backdrop-blur-sm max-sm:px-1.5"
             : cn(
-                "rounded-lg border border-line p-0.5 shadow-xs",
+                "rounded-xl border border-line bg-paper/90 p-0.5 shadow-sm backdrop-blur-md",
                 p.controls
                   ? "mt-2.5 mr-3 self-end"
-                  : "absolute top-3 right-3 max-sm:top-1.5 max-sm:right-1.5",
+                  : "absolute top-2.5 right-2.5 max-sm:top-1.5 max-sm:right-1.5",
               ),
         )}
-        title={scrollable() ? "滚轮滚动，按住 Ctrl 或 Command 滚轮缩放" : "拖动平移，滚轮或双指缩放"}
       >
         {p.toolbar}
-        {scrollable() && (
-          <span class="hidden text-xs text-soft md:inline">滚轮滚动，Ctrl / Cmd + 滚轮缩放</span>
+        {!p.toolbar && scrollable() && (
+          <span class="pl-1 text-caption whitespace-nowrap text-soft max-sm:hidden" title={zoomHint()}>
+            拖动平移 · Ctrl 缩放
+          </span>
         )}
-        <div class="zoomBar ml-auto flex items-center gap-0.5 max-sm:gap-0">
+        <div
+          class="zoomBar ml-auto flex items-center gap-0.5 max-sm:gap-0"
+          role="group"
+          aria-label="画布缩放"
+          aria-description={zoomHint()}
+          title={zoomHint()}
+        >
           <button
             class={iconButton}
             disabled={scale() <= min}
@@ -148,7 +171,9 @@ export function DiagramCanvas(p: {
           >
             <Icon name="minus" />
           </button>
-          <span class="w-11 text-center font-mono text-xs font-medium">{Math.round(scale() * 100)}%</span>
+          <span class="w-11 text-center font-mono text-caption font-medium text-body">
+            {Math.round(scale() * 100)}%
+          </span>
           <button
             class={iconButton}
             disabled={scale() >= max}
@@ -158,14 +183,29 @@ export function DiagramCanvas(p: {
             <Icon name="plus" />
           </button>
           <button
-            class={cn(iconButton, "ml-1 rounded-none border-l border-line pl-1")}
+            class={cn(iconButton, "ml-1 rounded-l-none border-l border-line pl-1.5")}
             aria-label="适应画布"
             title="适应画布"
             onClick={() => fit()}
           >
-            <Icon name="expand" />
+            <Icon name="reset" />
           </button>
         </div>
+        {p.onFullscreen && (
+          <button
+            type="button"
+            class={cn(
+              iconButton,
+              "fullscreenToggle ml-0.5 rounded-l-none border-l border-line pl-1.5 aria-pressed:bg-primary-soft aria-pressed:text-primary",
+            )}
+            aria-label={p.fullscreen ? "退出全屏" : "全屏查看"}
+            aria-pressed={p.fullscreen ? "true" : "false"}
+            title={p.fullscreen ? "退出全屏 (Esc)" : "全屏查看 (F)"}
+            onClick={p.onFullscreen}
+          >
+            <Icon name={p.fullscreen ? "collapse" : "expand"} />
+          </button>
+        )}
       </div>
       <div
         class={cn(

@@ -24,6 +24,7 @@ function parseConfig(source: Source, bytes: Buffer) {
   const raw = JSON.parse(bytes.toString("utf8"))
   return schema.parse({
     ...source,
+    metadata: raw,
     checkpoint: source.modelType === "deepseek_v41_text" ? raw : undefined,
     config: raw.text_config ? { model_type: raw.model_type, ...raw.text_config } : raw,
   })

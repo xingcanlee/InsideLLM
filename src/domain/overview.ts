@@ -1,3 +1,4 @@
+import { attentionSink, sinkDescription } from "./mechanisms/terms.ts"
 import { latentWidth, denseName, moeName, residualName, inLoop } from "./model.ts"
 import { label, role, type Layer, type Model } from "./model.ts"
 import { sharing } from "./mechanisms/flash.ts"
@@ -154,6 +155,7 @@ export function overviewBands(m: Model, capacity = 8) {
 }
 
 export const terms: Record<string, string> = {
+  [attentionSink]: sinkDescription,
   d: "每个 Token 的隐藏向量宽度。残差流数表示并行传递的向量数。",
   SWA: "只访问局部滑动窗口。草稿阶段还可访问当前草稿块。",
   CSA2: "局部窗口和长程 KV 共同参与注意力。深蓝表示本层选 Top-K，浅蓝表示沿用。下方短条表示每 6 个位置对应的长程槽数，2:1 为 3 个，1:1 为 6 个。",

@@ -1,4 +1,5 @@
 import type { Model } from "../src/domain/model.ts"
+import { modelSpec } from "./spec.ts"
 import { schema, type Check } from "./schema.ts"
 import { deepseek } from "./adapters/deepseek.ts"
 import { kimi } from "./adapters/kimi.ts"
@@ -6,7 +7,7 @@ import { hunyuan } from "./adapters/hunyuan.ts"
 import { grouped } from "./adapters/grouped.ts"
 
 export function compile(raw: unknown): Model {
-  const { config: c, modelType, checkpoint, ...source } = schema.parse(raw)
+  const { config: c, modelType, checkpoint, metadata, ...source } = schema.parse(raw)
   const check: Check = (ok, message) => {
     if (!ok) throw Error(source.id + " · " + message)
   }
@@ -14,6 +15,7 @@ export function compile(raw: unknown): Model {
   check(c.num_attention_heads % c.num_key_value_heads === 0, "incompatible attention heads")
   return {
     ...source,
+    spec: modelSpec(metadata),
     modelType,
     checkpoint: checkpoint
       ? {

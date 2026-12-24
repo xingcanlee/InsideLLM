@@ -1,5 +1,6 @@
+import { attentionPlan } from "../domain/mechanisms/attention"
 import { DepthResidual, SparseBanks } from "./MixingFigures"
-import { attentionHeads, moeName, denseName, residualName, inLoop } from "../domain/model"
+import { moeName, denseName, residualPlan, inLoop } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
 import { DensePath, denseViewBox } from "./Projections"
@@ -15,16 +16,16 @@ import { Icon, MiniFlow, AttentionGrid, ExpertGrid, Projections } from "../visua
 
 const draftButton = cn(
   toggle,
-  "m-px bg-wash px-1.5 py-2 font-mono aria-pressed:bg-accent aria-pressed:text-white @max-[410px]:px-1 @max-[410px]:py-1.5 @max-[410px]:text-[10px]",
+  "m-px bg-wash px-1.5 py-2 font-mono aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-primary-fg @max-[410px]:px-1 @max-[410px]:py-1.5 @max-[410px]:text-[10px]",
 )
 export function Facts(p: { rows: Rows }) {
   return (
-    <dl class="font-sans text-sm leading-normal font-normal">
+    <dl class="font-sans text-ui font-normal">
       <For each={p.rows}>
         {(pair) => (
-          <div class="flex items-baseline justify-between gap-2 border-b border-slate-100 py-2">
+          <div class="flex items-baseline justify-between gap-2 border-b border-line-subtle py-2 last:border-b-0">
             <dt class="text-soft">{pair[0]}</dt>
-            <dd class="min-w-0 text-right font-[550] wrap-anywhere text-ink">
+            <dd class="min-w-0 text-right font-medium wrap-anywhere text-ink">
               <Value text={pair[1]} />
             </dd>
           </div>
@@ -39,11 +40,11 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
     <section
       class={cn(panel, "moduleCard group/card @container/card flex flex-col p-5 @max-[420px]:p-3", p.part)}
     >
-      <div class="blockHead flex flex-wrap items-center gap-2 max-sm:gap-1.5">
-        <span class="size-2 rounded-full bg-mark" />
-        <b class="text-lg font-bold tracking-tight max-sm:text-[15px]">{p.name}</b>
+      <div class="blockHead flex flex-wrap items-center gap-2.5 max-sm:gap-1.5">
+        <span class="size-2.5 shrink-0 rounded-full bg-mark ring-4 ring-wash" />
+        <b class="text-heading font-semibold tracking-tight text-ink max-sm:text-subhead">{p.name}</b>
         {p.meta && (
-          <span class="meta ml-auto font-mono text-xs font-medium text-soft max-sm:text-[11px]">
+          <span class="meta ml-auto rounded-md border border-line-subtle bg-surface-subtle px-2 py-0.5 font-mono text-caption font-medium text-soft max-sm:px-1.5 max-sm:text-[11px]">
             <Value text={p.meta} />
           </span>
         )}
@@ -51,8 +52,8 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
       <Show when={p.preview}>{(path) => <PathPreview>{path()}</PathPreview>}</Show>
       <div
         class={cn(
-          "picture @container flex min-w-0 items-center justify-between gap-2.5 font-mono text-[13px] leading-tight font-medium text-accent empty:hidden max-sm:text-[11px] [&_small]:text-xs [&_small]:text-soft max-sm:[&_small]:text-[10px]",
-          p.preview ? "border-t border-line pt-4" : "min-h-[205px] py-5 max-sm:min-h-32 max-sm:py-3",
+          "picture @container flex min-w-0 items-center justify-between gap-2.5 font-mono text-ui leading-tight font-medium text-accent empty:hidden max-sm:text-[11px] [&_small]:text-caption [&_small]:text-soft max-sm:[&_small]:text-[10px]",
+          p.preview ? "border-t border-line-subtle pt-4" : "min-h-[205px] py-5 max-sm:min-h-32 max-sm:py-3",
           p.part === "mhc" && "flex-wrap",
           p.part === "csa" &&
             "has-[.gqaFigure]:pb-1 @max-[410px]/card:flex-col @max-[410px]/card:[&>.attMaps]:w-full",
@@ -85,13 +86,14 @@ function Residual(p: View) {
   const { m, l } = p.ctx,
     c = p.c,
     r = c.route,
+    plan = residualPlan(m),
     multi = m.streams > 1
   return (
     <Block
       part="mhc"
-      name={multi ? residualName(m) : c.step().name}
+      name={multi ? plan.kind : c.step().name}
       preview={
-        m.kimi ? (
+        plan.kind === "AttnRes" ? (
           <Show keyed when={c.step()}>
             {(s) => <DepthResidual m={m} l={l} ffn={isFFN(s)} write={!isRead(s)} />}
           </Show>
@@ -100,22 +102,22 @@ function Residual(p: View) {
         ) : undefined
       }
       meta={
-        m.gated
-          ? `${m.streams} streams · rank ${m.gated.rank}`
+        plan.kind === "Gated residual"
+          ? `${m.streams} streams · rank ${plan.rank}`
           : multi
-            ? m.hy4
+            ? plan.kind === "iHC"
               ? `${m.streams} streams`
               : `${m.streams} streams · ${m.iterations} iters`
             : ""
       }
     >
-      {multi || m.kimi ? (
+      {multi || plan.kind === "AttnRes" ? (
         <div class="choices m-auto flex flex-wrap items-center justify-center gap-1.5">
           {p.ctx.steps
             .filter((s) => s.part === "mhc")
             .map((s) => (
               <button
-                class={cn(toggle, "px-3 py-2 font-sans text-[13px] max-xs:px-2 max-xs:text-[11px]")}
+                class={cn(toggle, "px-3 py-1.5 font-sans text-ui max-xs:px-2 max-xs:text-[11px]")}
                 aria-pressed={pressed(s.id === r.step)}
                 onClick={() => c.show(s.id)}
               >
@@ -130,7 +132,7 @@ function Residual(p: View) {
         <div class="touchStreams hidden w-full flex-wrap justify-center gap-1 max-xs:flex">
           {range(m.streams).map((j) => (
             <button
-              class={cn(toggle, "px-3 text-[15px]")}
+              class={cn(toggle, "px-3 text-subhead")}
               aria-label={`选择输出流 ${j}`}
               aria-pressed={pressed(r.stream === j)}
               onClick={() => c.show(isFFN(c.step()) ? "write" : "inject", { stream: j, tab: 0 })}
@@ -158,7 +160,7 @@ function HeadGroups(p: View) {
       >
         {range(m.kvHeads).map((g) => (
           <button
-            class="group min-w-0 rounded-md border border-transparent px-0.5 pt-2 pb-1.5 text-[#6d94c9] hover:border-pale aria-pressed:border-blue-300 aria-pressed:bg-blue-50 aria-pressed:text-accent"
+            class="group min-w-0 rounded-lg border border-transparent px-0.5 pt-2 pb-1.5 text-mark/80 hover:border-pale aria-pressed:border-mark aria-pressed:bg-wash aria-pressed:text-accent"
             aria-pressed={pressed(c.route.group === g)}
             aria-label={"KV " + g}
             onClick={() => c.update({ group: g })}
@@ -179,14 +181,17 @@ function HeadGroups(p: View) {
               ))}
               <path d="M40 39Q40 47 20 62M40 39Q40 47 60 62" />
             </svg>
-            <div class="kvCells flex gap-0.5 text-xs leading-6 text-accent [&>span]:flex-1 [&>span]:bg-blue-100 group-aria-pressed:[&>span]:bg-accent group-aria-pressed:[&>span]:text-white">
+            <div class="kvCells flex gap-0.5 text-caption leading-6 text-accent [&>span]:flex-1 [&>span]:rounded-xs [&>span]:bg-wash group-aria-pressed:[&>span]:bg-accent group-aria-pressed:[&>span]:text-primary-fg">
               <span>K{g}</span>
               <span>V{g}</span>
             </div>
           </button>
         ))}
       </div>
-      <div class="groupNote mt-3.5 flex items-center justify-center gap-4 text-base" aria-live="polite">
+      <div
+        class="groupNote mt-3.5 flex items-center justify-center gap-4 text-subhead text-ink"
+        aria-live="polite"
+      >
         <Formula tex={`Q_{${c.route.group * n}} \\ldots Q_{${(c.route.group + 1) * n - 1}}`} />
         <Icon name="arrow" />
         <Formula tex={`K_{${c.route.group}},\\ V_{${c.route.group}}`} />
@@ -200,12 +205,13 @@ function Attention(p: View) {
     c = p.c,
     r = c.route,
     a = l.attention
+  const layout = attentionPlan(m, l)
   const kvReaders = m.layers.filter((other) => other.kv === l.index && other.index > l.index)
   const axis =
     a === "GDN" || a === "KDA"
       ? `${m.linear!.keys} K / ${m.linear!.values} V`
-      : m.hy4 || a === "DSA" || a === "MLA"
-        ? `${attentionHeads(m, l)} Q / MLA`
+      : layout.gatedMLA || a === "DSA" || a === "MLA"
+        ? `${layout.heads} Q / MLA`
         : `${m.heads} Q / ${m.kvHeads} KV / ${m.width} dim`
   if (a === "GQA")
     return (
@@ -240,19 +246,19 @@ function Attention(p: View) {
     if (a === "MSA" || a === "QSA")
       return [
         ["块大小", String(m.blockSize)],
-        ["块预算", String(a === "MSA" ? m.budget : m.budget / m.blockSize!)],
+        ["块预算", String(layout.blocks)],
         ["索引头", String(m.indexHeads)],
       ]
     if (a === "MLA")
       return [
         ["Q latent", String(m.qRank)],
         ["KV latent", String(m.kvRank)],
-        [m.kimi ? "共享键（NoPE）" : "RoPE", String(m.kimi?.extraKey ?? m.rope)],
+        [layout.noPE ? "共享键（NoPE）" : "RoPE", String(layout.keyWidth)],
       ]
     if (a === "DSA")
       return [
         ["KV latent", String(m.kvRank)],
-        [m.kimi ? "共享键（NoPE）" : "RoPE", String(m.kimi?.extraKey ?? m.rope)],
+        [layout.noPE ? "共享键（NoPE）" : "RoPE", String(layout.keyWidth)],
         l.selection !== null && l.selection !== l.index
           ? ["Top-K", "复用 L" + l.selection]
           : ["Indexer", `${m.indexHeads} \\times ${m.indexWidth}`],
@@ -333,7 +339,7 @@ function FFN(p: View) {
             <span class="absolute top-0.5 -left-2">+</span>
             {range(l.shared).map((i) => (
               <button
-                class="size-5 rounded-sm bg-hit outline outline-offset-2 outline-accent aria-pressed:outline-3"
+                class="size-5 rounded-sm bg-hit outline outline-offset-2 outline-accent hover:opacity-90 aria-pressed:bg-accent aria-pressed:text-primary-fg aria-pressed:outline-3"
                 title={`共享专家 ${i}`}
                 aria-label={l.shared === 1 ? "共享专家" : `共享专家 ${i}`}
                 aria-pressed={pressed(r.expert === l.experts + i)}

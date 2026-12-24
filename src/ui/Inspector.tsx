@@ -1,7 +1,7 @@
 import { poolBudget } from "../domain/mechanisms/hunyuan"
 import { StableTabs } from "./StableTabs"
-import { sourcePath } from "../domain/mechanisms/sources"
-import { cn, panel, button, toggle, paragraph } from "./styles"
+import { implementations, fusionSources, type Implementation } from "../domain/mechanisms/sources"
+import { cn, panel, button, toggle, paragraph, inputStyle } from "./styles"
 import { ChoiceMenu } from "./ChoiceMenu"
 import { Formula } from "./Formula"
 import { For, Show, createMemo } from "solid-js"
@@ -16,48 +16,49 @@ import { sharing } from "../domain/mechanisms/flash"
 import { metrics } from "../domain/metrics"
 import catalog from "../generated/catalog.json"
 
-const vllm = `https://github.com/vllm-project/vllm/blob/${catalog.vllm}/vllm/`
-const ascend = `https://github.com/vllm-project/vllm-ascend/blob/${catalog.ascend}/vllm_ascend/models/`
-function codeLink(p: View, s: Step) {
-  const { m, l } = p.ctx
-  if (m.hy4) {
-    if (s.part === "mhc") return vllm + "models/hy_v4/nvidia/hc.py"
-    if (s.part === "engram") return vllm + "models/hy_v4_flash/common/engram.py"
-    const family = m.hy4.flash ? "hy_v4_flash" : "hy_v4"
-    const file =
-      s.part === "moe"
-        ? "moe"
-        : m.hy4.flash && l.attention === "DSA" && p.c.route.path === 1
-          ? "compressed_indexer"
-          : "attention"
-    return vllm + `models/${family}/nvidia/${file}.py`
-  }
-  if (m.gated && s.part === "mhc") return vllm + "models/qwen4_exp/common/hyperconnection.py#L213-L255"
-  if (l.ple && s.part === "engram") return vllm + "models/qwen4_exp/nvidia/ple_layer.py#L421-L473"
-  if (m.swigluOai && s.part === "moe") return vllm + "models/minimax_m3/nvidia/model.py#L425-L643"
-  if (m.implementation?.startsWith("models/deepseek_v32/") && s.part !== "csa")
-    return vllm + "models/deepseek_v32/nvidia/model.py#L50-L171"
-  if (m.modelType === "kimi_k2")
-    return (
-      vllm +
-      m.implementation +
-      "#L" +
-      (s.part === "csa" ? "939-L1188" : s.part === "moe" ? "247-L457" : "1189-L1369")
-    )
-  if (m.loop) return m.implementation!
-  if (m.kimi && s.part === "csa") return vllm + "models/kimi_k3/nvidia/" + l.attention.toLowerCase() + ".py"
-  if (m.implementation) return vllm + m.implementation
-  const root = vllm + "models/" + (m.flash ? "deepseek_v41" : m.modelType) + "/"
-  if (m.flash) return root + sourcePath(s.id, l.draft, p.ctx.phase, "vllm")
-  if (s.part === "csa") return root + "attention.py"
-  return root + "nvidia/model.py#L" + (m.modelType === "deepseek_v4" ? 597 : 59)
+function sourceUrl(source: Implementation) {
+  if (source.backend === "SGLang") return source.path
+  const base =
+    source.backend === "Ascend"
+      ? `vllm-ascend/blob/${catalog.ascend}/vllm_ascend/`
+      : `vllm/blob/${catalog.vllm}/vllm/`
+  return "https://github.com/vllm-project/" + base + source.path
 }
-function ascendLink(p: View, s: Step) {
-  const { m, l } = p.ctx
-  if (m.modelType === "deepseek_v4") return ascend + "deepseek_v4/model.py"
-  if (!m.flash) return null
-  const base = ascend + "deepseek_v41/"
-  return base + sourcePath(s.id, l.draft, p.ctx.phase, "ascend")
+
+function SourceCard(p: { source: Implementation }) {
+  const source = p.source
+  const revision =
+    source.backend === "vLLM" ? catalog.vllm : source.backend === "Ascend" ? catalog.ascend : undefined
+  return (
+    <div class="overflow-hidden rounded-xl border border-line bg-surface-subtle/50">
+      <a
+        href={sourceUrl(source)}
+        target="_blank"
+        rel="noreferrer"
+        class="block px-3.5 py-2.5 hover:bg-wash/60"
+      >
+        <span class="flex items-center gap-1.5 text-ui font-semibold text-primary">
+          {source.backend} · {revision ? "源码" : "技术说明"}
+          <Icon name="link" />
+          {revision && (
+            <code
+              class="ml-auto rounded bg-surface-muted px-1.5 py-0.5 font-mono text-caption font-normal text-soft"
+              title={revision}
+            >
+              {revision.slice(0, 8)}
+            </code>
+          )}
+        </span>
+        <span class="mt-1 block font-mono text-caption font-semibold text-ink">{source.title}</span>
+        {revision && <code class="mt-0.5 block font-mono text-caption text-soft">{source.path}</code>}
+      </a>
+      {source.note && (
+        <p class="border-t border-line-subtle bg-paper/60 px-3.5 py-2 text-caption leading-relaxed text-body">
+          {source.note}
+        </p>
+      )}
+    </div>
+  )
 }
 
 const switches = [
@@ -70,7 +71,7 @@ const switches = [
   ["masked", "Masked MC2"],
   ["local", "专家直写条件齐备"],
 ] as const
-function Fusion(p: View) {
+function ImplementationPanel(p: View & { sources: Implementation[] }) {
   const { c } = p,
     { m, l } = p.ctx
   const state = c.scenario
@@ -82,25 +83,25 @@ function Fusion(p: View) {
     unmapped: "未映射",
   }
   const memory = () => c.step().part === "engram"
-  const link = () => ascendLink(p, c.step())
   return (
-    <div class="fusion text-[13px]">
-      <div class="links my-2.5 flex flex-wrap items-center gap-1.5">
-        <a class={button} href={codeLink(p, c.step())} target="_blank" rel="noreferrer">
-          {m.loop ? "SGLang" : "vLLM"} <Icon name="link" />
-        </a>
-        {link() && (
-          <a class={button} href={link()!} target="_blank" rel="noreferrer">
-            Ascend <Icon name="link" />
-          </a>
-        )}
+    <div class="fusion text-ui">
+      <div class="links mb-3 grid gap-2.5">
+        <For each={p.sources}>{(source) => <SourceCard source={source} />}</For>
       </div>
+      {m.spec.quantization && !m.checkpoint && (
+        <div class="mb-3 text-caption leading-relaxed text-soft">
+          <span title={m.spec.sources.quantization}>检查点量化 · {m.spec.quantization}</span>
+          {m.spec.expertQuantization && <span>，专家 {m.spec.expertQuantization}</span>}
+          {m.spec.scale && <span>，缩放格式 {m.spec.scale}</span>}
+          <p>具体权重是否量化取决于配置的适用范围与排除项。</p>
+        </div>
+      )}
       {m.checkpoint && (
-        <div class="mb-3 text-xs leading-5 text-soft">
+        <div class="mb-3 text-caption leading-relaxed text-soft">
           <p>
             权重 {m.checkpoint.format} / {m.checkpoint.scale} /{" "}
             <Formula tex={m.checkpoint.block.join(" \\times ")} />
-            ，专家 {m.checkpoint.expert}。BF16 条件检查激活、残差和归一化权重。
+            ，专家 {m.checkpoint.expert}。{!l.draft && "BF16 条件检查激活、残差和归一化权重。"}
           </p>
           {memory() && <p>使用 A3 旋转权重时，门控前需还原 QuaRot 旋转。</p>}
           {l.draft && c.step().id === "attn" && (
@@ -110,15 +111,10 @@ function Fusion(p: View) {
           )}
         </div>
       )}
-      <Show
-        when={rules().length > 0}
-        fallback={
-          <p class={paragraph}>当前路径尚未建立可判定的融合规则。可通过实现链接核对运行时的融合情况。</p>
-        }
-      >
-        <h4 class="mt-4 text-sm font-semibold">Ascend · Mega-mHC</h4>
+      <Show when={rules().length > 0}>
+        <h4 class="mt-4 text-subhead font-semibold text-ink">融合判定 · Ascend Mega-mHC</h4>
         {memory() && (
-          <code class="mt-2 block rounded-md bg-wash px-3 py-2 text-center text-xs text-accent">
+          <code class="mt-2 block rounded-lg border border-pale bg-wash px-3 py-2 text-center font-mono text-caption font-medium text-accent">
             {gate(state)}
           </code>
         )}
@@ -126,18 +122,33 @@ function Fusion(p: View) {
           {(b) => (
             <div
               class={cn(
-                "boundary my-2 rounded-md bg-slate-50 p-3 [&_p]:mb-0",
+                "boundary my-2.5 rounded-xl border border-l-[3px] p-3 [&_p]:mb-0",
                 b.status,
-                b.status === "blocked" && "bg-orange-50",
-                b.status === "eligible" && "bg-teal-50",
+                b.status === "eligible"
+                  ? "border-status-ok-border border-l-status-ok-fg bg-status-ok-bg/60"
+                  : b.status === "blocked"
+                    ? "border-status-warn-border border-l-status-warn-fg bg-status-warn-bg/60"
+                    : "border-line border-l-line-strong bg-surface-subtle",
               )}
             >
-              <strong>{b.title}</strong>
-              <p class={paragraph}>
-                {statuses[b.status]} · {b.reason}
-              </p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong class="text-ui font-semibold text-ink">{b.title}</strong>
+                <span
+                  class={cn(
+                    "inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-medium",
+                    b.status === "eligible"
+                      ? "border-status-ok-border bg-status-ok-bg text-status-ok-fg"
+                      : b.status === "blocked"
+                        ? "border-status-warn-border bg-status-warn-bg text-status-warn-fg"
+                        : "border-line bg-surface-muted text-soft",
+                  )}
+                >
+                  {statuses[b.status]}
+                </span>
+              </div>
+              <p class={cn(paragraph, "mt-1.5 text-ui")}>{b.reason}</p>
               {b.inside && b.status !== "blocked" && (
-                <small>
+                <small class="mt-1.5 block">
                   专家直写 ·{" "}
                   {state.local === "no"
                     ? "不满足，仍可通用融合"
@@ -150,11 +161,13 @@ function Fusion(p: View) {
           )}
         </For>
         <details>
-          <summary class="my-3 text-[13px] font-[550] text-primary">设置判断条件</summary>
+          <summary class="my-3 text-ui font-medium text-primary hover:text-primary-hover">
+            设置判断条件
+          </summary>
           {switches.map(
             ([key, text]) =>
               (memory() || (key !== "hbm" && key !== "rotated")) && (
-                <div class="conditionRow flex items-center justify-between gap-1.5 py-1 text-xs">
+                <div class="conditionRow flex items-center justify-between gap-1.5 py-1 text-caption text-body">
                   {text}
                   <ChoiceMenu
                     label={text}
@@ -182,13 +195,25 @@ function Fusion(p: View) {
               ),
           )}
           <p class={paragraph}>
-            专家直写要求当前实现支持直写，关闭 SP 和 PCP，并将 MLP TP 设为
-            1。运行时还会检查输入是否为空、返回值是否有效。跨层融合要求下一层及其状态可用。
+            专家直写要求 MLP TP = 1 且关闭 SP。还需启用 DeepGEMM MegaMoE、使用内部路由并关闭 SuperKernel
+            等。运行时若直写路径返回空结果，会回退到通用路径。
           </p>
           <button class={cn(button, "mt-2")} onClick={() => c.setScenario(() => ({ ...defaults }))}>
             清空假设
           </button>
         </details>
+        <div class="my-3 flex flex-wrap gap-3 text-caption font-medium text-primary">
+          {fusionSources.map((source) => (
+            <a
+              class="hover:text-primary-hover hover:underline [&_svg]:inline [&_svg]:size-3"
+              href={sourceUrl(source)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {source.title} <Icon name="link" />
+            </a>
+          ))}
+        </div>
         <small>基于所列源码版本进行静态分析，实际调用取决于运行时配置。</small>
       </Show>
     </div>
@@ -201,6 +226,7 @@ function TokenPosition(p: View) {
     <label class={cn(field, "tokenPosition samples")}>
       示例位置
       <input
+        class={cn(inputStyle, "w-26 px-2.5 py-1 text-right font-mono")}
         type="number"
         aria-label="Token 位置"
         min="0"
@@ -345,9 +371,9 @@ function AttentionInfo(p: View) {
       )}
       {!l.draft && consumers.length > 0 && (
         <details>
-          <summary class="my-3 text-[13px] font-[550] text-primary">
+          <summary class="my-3 text-ui font-medium text-primary hover:text-primary-hover">
             复用本层数据
-            <span class="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-normal text-soft">
+            <span class="ml-2 rounded-md bg-surface-muted px-1.5 py-0.5 text-caption font-medium text-soft">
               {consumers.length} 层
             </span>
           </summary>
@@ -387,7 +413,7 @@ function PartInfo(p: View & { step: Step }) {
               ["Wkv 输出", String(5 * m.dim)],
             ]}
           />
-          <label class="mask mt-4 flex cursor-pointer items-center gap-2 text-[13px] accent-accent">
+          <label class="mask mt-4 flex cursor-pointer items-center gap-2 text-ui text-body accent-accent">
             <input
               type="checkbox"
               checked={r.mask}
@@ -460,6 +486,7 @@ function PartInfo(p: View & { step: Step }) {
           <label class={cn(field, "expertPick")}>
             专家编号
             <input
+              class={cn(inputStyle, "w-26 px-2.5 py-1 text-right font-mono")}
               aria-label="专家编号"
               type="number"
               min={0}
@@ -509,9 +536,11 @@ function Weights(p: View & { step: Step }) {
   if (!data) return null
   return (
     <details class="measure scroll-surface overflow-auto [&>.formula]:my-3 [&>.formula]:block">
-      <summary class="my-3 text-[13px] font-[550] text-primary">
+      <summary class="my-3 text-ui font-medium text-primary hover:text-primary-hover">
         {data.title}
-        <span class="ml-2 font-normal text-soft">{data.total.toLocaleString("en-US")} 个参数</span>
+        <span class="ml-2 rounded-md bg-surface-muted px-1.5 py-0.5 font-mono text-caption font-medium text-soft">
+          {data.total.toLocaleString("en-US")} 个参数
+        </span>
       </summary>
       <Formula tex={data.formula} />
       {data.active !== null && (
@@ -527,13 +556,19 @@ export function Inspector(p: View) {
     r = c.route,
     { m } = p.ctx
   const hub = hf(m)
-  const ref = () =>
-    m.implementation ? codeLink(p, c.step()) : hub && hub + "inference/model.py#L" + c.step().line
+  const sources = createMemo(() => implementations(m, p.ctx.l, c.step(), p.ctx.phase, r.path))
+  const ref = () => {
+    if (!m.implementation && hub && c.step().line)
+      return { url: hub + "inference/model.py#L" + c.step().line, label: "model.py" }
+    const source = sources()[0]
+    if (!source || r.tab === 2) return null
+    return { url: sourceUrl(source), label: source.backend === "SGLang" ? "SGLang 技术说明" : source.backend }
+  }
   return (
     <aside
       class={cn(
         panel,
-        "inspector flex flex-col overflow-hidden [&_small]:text-xs [&_small]:text-soft",
+        "inspector flex flex-col overflow-hidden [&_small]:text-caption [&_small]:text-soft",
         c.step().part,
       )}
       aria-label="机制详情"
@@ -543,7 +578,7 @@ export function Inspector(p: View) {
         {(step) => (
           <div class="reading min-w-0 flex-1 p-5 [overflow-wrap:anywhere] max-xl:p-3.5" aria-live="polite">
             {r.tab === 2 ? (
-              <Fusion {...p} />
+              <ImplementationPanel {...p} sources={sources()} />
             ) : (
               <>
                 {r.tab === 1 ? (
@@ -563,7 +598,7 @@ export function Inspector(p: View) {
           </div>
         )}
       </Show>
-      <div class="source mx-3 flex items-center justify-between gap-1 border-t border-line py-3 font-mono text-xs text-soft [&_a:hover]:text-primary [&_svg]:inline [&_svg]:size-3">
+      <div class="source flex items-center justify-between gap-2 border-t border-line-subtle bg-surface-subtle/50 px-5 py-3 font-mono text-caption text-soft max-xl:px-3.5 [&_a]:inline-flex [&_a]:items-center [&_a]:gap-1 [&_a:hover]:text-primary [&_svg]:size-3">
         {hub ? (
           <a target="_blank" rel="noreferrer" href={hub + "config.json"}>
             config.json <Icon name="link" />
@@ -572,9 +607,9 @@ export function Inspector(p: View) {
           <span>本地归档</span>
         )}
         <Show when={ref()}>
-          {(url) => (
-            <a target="_blank" rel="noreferrer" href={url()}>
-              {m.loop ? "SGLang" : m.implementation ? "vLLM" : "model.py"} <Icon name="link" />
+          {(source) => (
+            <a target="_blank" rel="noreferrer" href={source().url}>
+              {source().label} <Icon name="link" />
             </a>
           )}
         </Show>
@@ -583,5 +618,4 @@ export function Inspector(p: View) {
   )
 }
 
-const field =
-  "my-3 flex items-center justify-between gap-2 text-[13px] text-body [&_input]:w-25 [&_input]:rounded-md [&_input]:border [&_input]:border-line [&_input]:px-2 [&_input]:py-1 [&_input]:font-mono"
+const field = "my-3 flex items-center justify-between gap-2 text-ui text-body"

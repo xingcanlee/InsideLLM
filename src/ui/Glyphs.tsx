@@ -1,4 +1,5 @@
-import { Formula } from "./Formula"
+import { lazy } from "solid-js"
+const Formula = lazy(() => import("./Formula"), { export: "Formula" })
 import type { View } from "../controller"
 import type { StepId } from "../domain/steps"
 import type { JSX } from "@solidjs/web"
@@ -48,7 +49,7 @@ export function ArrowTip() {
   return (
     <defs>
       <marker id="arr" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3.5" viewBox="0 0 7 7">
-        <path d="M0 0L7 3.5L0 7Z" fill="#647990" />
+        <path d="M0 0L7 3.5L0 7Z" fill="var(--color-wire-arrow)" />
       </marker>
     </defs>
   )
@@ -100,7 +101,7 @@ export function Summation(p: { x: number; y: number }) {
 export function Add(p: { x: number; y: number; times?: boolean }) {
   return (
     <g transform={`translate(${p.x} ${p.y})`}>
-      <circle r="15" fill="white" stroke="currentColor" stroke-width="1.8" />
+      <circle r="15" fill="var(--color-paper)" stroke="currentColor" stroke-width="1.8" />
       <path
         d="M-8 0H8M0 -8V8"
         transform={p.times ? "rotate(45)" : ""}

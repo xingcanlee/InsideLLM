@@ -1,3 +1,4 @@
+import { latentSymbols } from "../domain/mechanisms/ffn"
 import { untrack } from "solid-js"
 import { gatedShared, range } from "../domain/model"
 import type { Op } from "../domain/graph"
@@ -6,7 +7,7 @@ import { Matrix, Wire, MathLabel, Add, Summation } from "./Glyphs"
 import { TokenTable, AttentionMask } from "./DeepSeekPaths"
 import { MixingMatrix } from "./MultiStream"
 import { GroupProjection, Sigmoid } from "./FlashPath"
-import { Weight, SignalBars, ScoreBars } from "./Projections"
+import { GateCurve, Weight, SignalBars, ScoreBars } from "./Projections"
 import { expressions } from "../domain/mechanisms/formulas"
 import { Value } from "./Formula"
 
@@ -236,7 +237,9 @@ function Calculation(p: View & { op: Op }) {
     return (
       <>
         <path class="wire" d="M-42 10H42M0 20V-28" />
-        <path class="stream" d="M-40 11C-21 13 -18 21 0 10S27 -18 38 -27" />
+        <g transform="translate(0 10)">
+          <GateCurve {...p} />
+        </g>
       </>
     )
   if (id === "cat" || id === "concat") return <Segments parts={Object.keys(inputs).length} />
@@ -265,8 +268,8 @@ function Calculation(p: View & { op: Op }) {
   if (id === "saved") return <AttentionMask x={-31} y={-21} sparse />
   if (id === "pass-window") return <AttentionMask x={-31} y={-21} />
   if (id === "pass-values") return symbol(expressions.reduce)
-  if (id === "gates" && m.kimi) return symbol("\\alpha_{t,d},\\,\\beta_t")
-  if (id === "delta" && m.kimi) return symbol("q_t^\\top S_t")
+  if (id === "gates" && l.attention === "KDA") return symbol("\\alpha_{t,d},\\,\\beta_t")
+  if (id === "delta" && l.attention === "KDA") return symbol("q_t^\\top S_t")
   if (id === "attn-score" || id === "pass-score")
     return (
       <Matrix
@@ -275,7 +278,9 @@ function Calculation(p: View & { op: Op }) {
         rows={7}
         cols={10}
         size={7}
-        fill={(r, c) => (c > r + 3 ? "#e3ebf7" : (r + c) % 3 ? "var(--pale)" : "var(--mark)")}
+        fill={(r, c) =>
+          c > r + 3 ? "var(--color-matrix-empty)" : (r + c) % 3 ? "var(--pale)" : "var(--mark)"
+        }
       />
     )
   if (id === "softmax" || id === "joint") return symbol("\\operatorname{softmax}(s)")
@@ -328,7 +333,7 @@ function Calculation(p: View & { op: Op }) {
   if (id === "shared") return symbol(gatedShared(m) ? "\\sigma(g)S(h)" : "S(h)")
   if (id === "q-nope" || id === "pass-q") return <Projection label="W_Q" />
   if (id === "latent-in" || id === "latent-out" || id === "pass-out")
-    return <Projection label={id === "latent-in" ? "P_d" : id === "latent-out" ? "P_u" : "W_O"} />
+    return <Projection label={id === "pass-out" ? "W_O" : latentSymbols[id]} />
   if (id === "attnres") return <Combine weighted count={Number(inputs.probs.shape)} />
   if (id === "q" || id === "kv-rope" || id === "kv")
     return (
