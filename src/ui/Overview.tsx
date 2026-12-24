@@ -5,7 +5,8 @@ import type { View } from "../controller"
 import { range, type Layer } from "../domain/model"
 import { describeLayer } from "../domain/overview"
 import type { Panorama, Tile } from "../domain/panorama"
-import { Target, Wire, Matrix } from "./Glyphs"
+import { Target, Wire } from "./Glyphs"
+import { Embedding, Output } from "./Terminals"
 
 type Preview = (l: Layer, node: SVGGElement | null) => void
 function DraftBranch(p: MapView & { x: number; y: number }) {
@@ -40,7 +41,7 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
               hint={t.summary}
               action={(node) => p.activate(l, node)}
               preview={(node) => p.preview(l, node)}
-              tone={p.current === l ? "draft inspected" : "draft"}
+              tone={p.current === l || p.pinned === l ? "draft inspected" : "draft"}
             >
               <path
                 class="tileOutline"
@@ -76,57 +77,12 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
     </g>
   )
 }
-function Embedding(p: { x: number }) {
-  const first = p.x
-  return (
-    <>
-      <Matrix
-        x={first - 21}
-        y={13}
-        rows={3}
-        cols={6}
-        size={7}
-        fill={(i, j) => ["#bdcce1", "#566e93", "#899fbe"][(i + j * 2) % 3]}
-      />
-      <text x={first + 33} y="29" class="sectionTitle">
-        Token embedding
-      </text>
-    </>
-  )
-}
-function Output(p: { x: number; y: number; attnRes: boolean }) {
-  return (
-    <g transform={`translate(${p.x} ${p.y})`}>
-      <ellipse rx="51" ry="18" class="normShape" />
-      <text class="mid" y="5">
-        {p.attnRes ? "AttnRes" : "RMSNorm"}
-      </text>
-
-      {p.attnRes && (
-        <text class="caption" y="34">
-          RMSNorm
-        </text>
-      )}
-      <path d="M100 -13L192 -21V21L100 13Z" class="normShape" />
-      <text x="146" class="mid" y="5">
-        LM head
-      </text>
-
-      {[12, 4, 16, 29, 7, 12, 22, 8, 6].map((v, i) => (
-        <rect x={246 + i * 6} y={14 - v} width="4" height={v} fill="#526d98" />
-      ))}
-      <text x="272" y="34" class="caption">
-        Logits
-      </text>
-    </g>
-  )
-}
-
 type MapView = View & {
   layout: Panorama
   preview: Preview
   activate: (l: Layer, node: SVGGElement) => void
   current?: Layer
+  pinned?: Layer
 }
 export function LayerTile(
   p: View & {
@@ -134,6 +90,7 @@ export function LayerTile(
     mixed: boolean
     relations: Map<number, string>
     current?: Layer
+    pinned?: Layer
     preview?: Preview
     activate: MapView["activate"]
     narrowSharing: boolean
@@ -144,6 +101,7 @@ export function LayerTile(
     t = describeLayer(p.ctx.m, l)
   const trace = () => {
     const focus = p.current
+    if (p.pinned === l) return "pinned"
     if (!focus || focus.draft) return
     if (focus === l) return "focus"
     return p.relations.get(l.index)
@@ -191,7 +149,7 @@ export function LayerTile(
           height={h}
           rx="5"
           fill={
-            p.selectable && p.current === l
+            (p.selectable && p.current === l) || p.pinned === l
               ? "#e3eeff"
               : s.localIndex
                 ? s.reselect

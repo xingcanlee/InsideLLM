@@ -15,6 +15,7 @@ export function Architecture(p: View & { overview: boolean }) {
   const { m } = p.ctx
   const [width, measure] = createSignal(innerWidth)
   const [tip, setTip] = createSignal<Preview>()
+  const [pinned, setPinned] = createSignal<Preview>()
   let touch = false,
     dismiss: ReturnType<typeof setTimeout>
   const small = () => width() < 590
@@ -25,7 +26,7 @@ export function Architecture(p: View & { overview: boolean }) {
   const selections = new Map<number, number>()
   let previous: Focus = null
   function pick(focus: Focus, reopen = false) {
-    clear()
+    clearAll()
     const visible = region()
     if (visible?.active) selections.set(visible.active.start, visible.index)
     if (visible && focus === "all") previous = p.c.route.focus
@@ -66,41 +67,41 @@ export function Architecture(p: View & { overview: boolean }) {
     hold()
     setTip(undefined)
   }
+  function clearAll() {
+    clear()
+    setPinned(undefined)
+  }
+  function pin(t: Preview) {
+    clear()
+    setPinned({ ...t, pinned: true })
+  }
   function leave() {
     hold()
-    if (!tip()?.pinned) dismiss = setTimeout(clear, 250)
+    dismiss = setTimeout(clear, 220)
   }
   function preview(l: Layer, node: SVGGElement | null) {
-    if (tip()?.pinned) return
-    if (!node) {
-      leave()
-      return
-    }
+    if (!node) return leave()
+    if (pinned()?.l === l) return clear()
     hold()
-    setTip({ l, node, pinned: false })
+    if (tip()?.node !== node) setTip({ l, node, pinned: false })
   }
   function activate(l: Layer, node: SVGGElement) {
     if (touch) {
-      hold()
-      setTip({ l, node, pinned: true })
+      pin({ l, node, pinned: true })
       touch = false
     } else p.c.jump(l)
   }
   function escape(e: KeyboardEvent) {
+    if (e.defaultPrevented || document.querySelector("dialog[open]")) return
+    const live = tip()
     if (e.key === "Escape") {
-      if (tip()?.pinned) tip()?.node.focus({ preventScroll: true })
-      clear()
+      if (!live) pinned()?.node.focus({ preventScroll: true })
+      if (live) clear()
+      else clearAll()
     }
-    if (
-      e.key.toLowerCase() === "p" &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      e.target === tip()?.node &&
-      tip() &&
-      !tip()?.pinned
-    ) {
+    if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && live && e.target === live.node) {
       e.preventDefault()
-      setTip({ ...tip()!, pinned: true })
+      pin(live)
     }
   }
   createEffect(
@@ -113,7 +114,7 @@ export function Architecture(p: View & { overview: boolean }) {
       }
     },
   )
-  createEffect(width, clear)
+  createEffect(width, clearAll)
   const tall = () => {
     const r = region()
     if (r) return Math.ceil(r.height * Math.min(0.94, width() / r.width)) + 12
@@ -160,7 +161,8 @@ export function Architecture(p: View & { overview: boolean }) {
                     layout={layout}
                     preview={preview}
                     activate={activate}
-                    current={tip()?.l}
+                    current={tip()?.l ?? pinned()?.l}
+                    pinned={pinned()?.l}
                   />
                 )}
               </Show>
@@ -188,19 +190,18 @@ export function Architecture(p: View & { overview: boolean }) {
       {p.overview && (
         <>
           <Legend {...p} />
+          <Show when={pinned()} keyed>
+            {(t) => <LayerPreview m={m} tip={t} close={clearAll} enter={() => p.c.jump(t.l)} />}
+          </Show>
           <Show when={tip()} keyed>
             {(t) => (
               <LayerPreview
-                hold={hold}
-                leave={leave}
-                pin={() => {
-                  hold()
-                  setTip({ ...t, pinned: true })
-                }}
                 m={m}
                 tip={t}
-                close={clear}
-                enter={() => p.c.jump(t.l)}
+                hold={hold}
+                leave={leave}
+                pin={() => pin(t)}
+                comparing={!!pinned()}
               />
             )}
           </Show>

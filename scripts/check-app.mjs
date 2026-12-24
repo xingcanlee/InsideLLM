@@ -380,10 +380,23 @@ try {
       for (const w of [320, 390, 768, 1280]) {
         await width(w)
         await settle()
-        if (loop) {
-          await verify("[data-mechanism=loop]", "Embedding")
-          await verify("[data-mechanism=loop]", "LM head")
-        } else if (w === 768) {
+        await verify("[data-terminal=embedding]", "Embedding")
+        await verify("[data-terminal=output]", "LM head")
+        await verify("[data-terminal=output]", "Logits")
+        assert.ok(
+          await el("[data-region]").evaluateAll((nodes) =>
+            nodes.every((node) => {
+              const [title, range] = node.querySelectorAll("text")
+              return (
+                title.getAttribute("x") === range.getAttribute("x") &&
+                title.getBoundingClientRect().right + 1 <
+                  node.querySelector("path").getBoundingClientRect().left
+              )
+            }),
+          ),
+          id + " region label spacing at " + w,
+        )
+        if (!loop && w === 768) {
           const blocks = await el("[data-region]").evaluateAll((nodes) =>
             nodes.map((n) => n.getBoundingClientRect().y),
           )
@@ -391,6 +404,24 @@ try {
           assert.equal(blocks[0], blocks[3])
         }
       }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await settle()
+      const footer = await el(".legend").boundingBox()
+      const panels = await el("[data-region-view] .target > .note").evaluateAll((notes) =>
+        notes.map((note) => {
+          const text = note.getBoundingClientRect(),
+            arrow = note.nextElementSibling.getBoundingClientRect()
+          return {
+            offset: Math.abs(text.y + text.height / 2 - arrow.y - arrow.height / 2),
+            bottom: note.parentElement.querySelector(".tileOutline").getBoundingClientRect().bottom,
+          }
+        }),
+      )
+      assert.equal(panels.length, 2)
+      assert.ok(
+        panels.every(({ offset, bottom }) => offset < 1 && bottom < footer.y),
+        id + " comparison panel alignment",
+      )
       await click(loop ? '[aria-label="查看 第二轮 · 双缓存"]' : '[aria-label="查看 AttnRes"]')
       await page.waitForURL(loop ? /layer\/27\/attn\?path=1/ : /layer\/27\/read/)
       if (loop) {
@@ -633,6 +664,45 @@ try {
     await width(390)
     await checkTabs()
     await width(1280)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(base + "#/kimi-k31-pro?focus=all")
+  await el("[data-layer=L82]").waitFor()
+  await settle()
+  const tile = (i) => el(`[data-layer=L${i}] .target`)
+  await tile(19).hover()
+  await click('[aria-label="固定预览"]')
+  const pinned = el("[data-preview=L19][role=dialog]")
+  await pinned.waitFor()
+  await settle()
+  assert.equal(await el("[data-preview]").count(), 1)
+  const fixed = await pinned.boundingBox()
+  for (const i of [82, 20]) {
+    await tile(i).hover()
+    const live = el(`[data-preview=L${i}][role=group]`)
+    await live.waitFor()
+    await settle()
+    assert.deepEqual(await pinned.boundingBox(), fixed)
+    const box = await live.boundingBox()
+    assert.ok(
+      box.x + box.width <= fixed.x ||
+        box.x >= fixed.x + fixed.width ||
+        box.y + box.height <= fixed.y ||
+        box.y >= fixed.y + fixed.height,
+      "preview cards overlap",
+    )
+  }
+  await page.mouse.move(0, 0)
+  await el("[data-preview][role=group]").waitFor({ state: "detached" })
+  assert.equal(await pinned.isVisible(), true)
+  await tile(82).press("p")
+  await el("[data-preview=L82][role=dialog]").waitFor()
+  assert.equal(await el("[data-preview]").count(), 1)
+  await page.keyboard.press("Escape")
+  await el("[data-preview]").waitFor({ state: "detached" })
+  await page.goto(base + "#/kimi-k31-pro/layer/27/ffn?op=latent-in")
+  for (const [id, tex] of Object.entries({ "latent-in": "Pd", "latent-out": "Pu", up: "Wu", down: "Wd" })) {
+    assert.equal(await el(`[data-op="${id}"] math`).first().textContent(), tex)
   }
   assert.deepEqual(problems, [])
   console.log(engine, "OK / 38-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")

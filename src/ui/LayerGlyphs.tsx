@@ -22,7 +22,7 @@ export function CacheGlyph(p: { ratio: number; reuse: boolean }) {
   const slots = 6 / p.ratio
   return (
     <g data-cache-slots={slots} data-cache-role={p.reuse ? "shared" : "local"}>
-      <g opacity={p.reuse ? 0.42 : 1}>
+      <g opacity={p.reuse ? 0.5 : 1}>
         <Matrix
           x={0}
           y={0}
@@ -35,11 +35,11 @@ export function CacheGlyph(p: { ratio: number; reuse: boolean }) {
       {range(slots).map((i) => (
         <rect
           x={i * 4 * p.ratio}
-          y="13"
-          width={4 * p.ratio - 1}
-          height="3"
+          y="12.75"
+          width={4 * p.ratio - 1.45}
+          height="3.5"
           rx=".5"
-          fill={p.reuse ? "#90abcf" : "#245eb7"}
+          fill={p.reuse ? "#6487b7" : "#164caa"}
         />
       ))}
     </g>

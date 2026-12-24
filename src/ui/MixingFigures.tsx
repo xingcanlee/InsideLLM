@@ -20,54 +20,57 @@ export function LatentExperts(p: Props & { selected?: number[]; expert?: number 
   const { m, l } = p
   return (
     <g class="moe" color="var(--accent)" data-mechanism="latent">
-      <text class="layerNumber" x="32" y="81">
+      <text class="layerNumber" x="25" y="79">
         {m.dim}
       </text>
-      <Wire d="M59 76H109" />
-      <path class="shape" d="M111 49L163 63V89L111 103Z M440 63L492 49V103L440 89Z" />
-      <text class="caption" x="137" y="118">
+      <Wire d="M49 74H93" />
+      <path class="shape" d="M94 49L138 62V86L94 99Z M447 62L491 49V99L447 86Z" />
+      <text class="caption" x="116" y="115">
         降维
       </text>
-      <text class="caption" x="466" y="118">
+      <text class="caption" x="469" y="115">
         升维
       </text>
-      <Wire d="M163 76H198" />
-      <path class="wire" d="M82 76V20H245V49" stroke-dasharray="4 3" marker-end="url(#arr)" />
-      <text class="mid" x="161" y="15">
+      <Wire d="M138 74H164" />
+      <path class="wire" d="M65 74V24H206V48" stroke-dasharray="4 3" marker-end="url(#arr)" />
+      <text class="mid" x="100" y="17">
         Router
       </text>
-      <text class="mid" x="334" y="25">
+      <text class="mid" x="206" y="17">
         {l.experts} 选 {l.top}
       </text>
-      <circle cx="82" cy="76" r="3" fill="currentColor" />
+      <circle cx="65" cy="74" r="3" fill="currentColor" />
       {range(l.top).map((i) => (
         <rect
-          x={201 + (92 * i) / l.top}
-          y="55"
-          width={92 / l.top - 1.4}
+          x={166 + (80 * i) / l.top}
+          y="53"
+          width={80 / l.top - 1}
           height="42"
           rx="1"
           fill={p.expert !== undefined && p.selected?.[i] === p.expert ? "var(--accent)" : "var(--mark)"}
         />
       ))}
-      <text class="layerNumber" x="247" y="115">
+      <text class="layerNumber" x="206" y="115">
         {m.kimi!.latent}
       </text>
-      <Wire d="M295 76H307" />
-      <Summation x={324} y={76} />
-      <Norm x={390} y={76} />
-      <Wire d="M492 76H535" />
-      <path class="wire" d="M82 76V137H300M465 137H551V93" marker-end="url(#arr)" />
+      <Wire d="M246 74H270" />
+      <Summation x={287} y={74} />
+      <Wire d="M303 74H326" />
+      <Norm x={375} y={74} />
+      <Wire d="M423 74H446" />
+      <Wire d="M491 74H527" />
+      <path class="wire" d="M65 74V134H225" />
+      <Wire d="M383 134H543V90" />
       <text
         class="mid"
-        x="382"
-        y="142"
+        x="304"
+        y="139"
         fill={p.expert !== undefined && p.expert >= l.experts ? "var(--accent)" : "#52657b"}
       >
         {l.shared} 共享专家 · {m.dim}
       </text>
-      <Add x={551} y={76} />
-      <Wire d="M567 76H619" />
+      <Add x={543} y={74} />
+      <Wire d="M558 74H619" />
     </g>
   )
 }
@@ -121,7 +124,7 @@ export function DepthResidual(p: Props & { ffn?: boolean; write?: boolean }) {
         const y = nodes.length === 1 ? 74 : 10 + (i * 128) / (nodes.length - 1)
         return (
           <g>
-            <text class="mid" x="78" y={y + 5}>
+            <text x="140" text-anchor="end" y={y + 5}>
               {name}
             </text>
             <rect
@@ -143,13 +146,13 @@ export function DepthResidual(p: Props & { ffn?: boolean; write?: boolean }) {
       })}
       {nodes.length > 1 && (
         <>
-          <text x="366" y="21" class="mid">
+          <text x="366" y="32" class="mid">
             深度 Softmax
           </text>
-          <Wire d="M366 29V56" />
+          <Wire d="M366 40V53" />
           <Summation x={366} y={74} />
           <Wire d="M382 74H432" />
-          <text x="375" y="127" class="caption">
+          <text x="366" y="127" class="caption">
             加权读出
           </text>
         </>

@@ -23,8 +23,9 @@ export function Target(p: {
       aria-expanded={p.expanded === undefined ? undefined : p.expanded ? "true" : "false"}
       aria-pressed={p.selected === undefined ? undefined : p.selected ? "true" : "false"}
       data-step={p.id}
-      onPointerEnter={(e) => {
-        if (e.pointerType !== "touch") p.preview?.(e.currentTarget)
+      onPointerMove={(e) => {
+        // Moving a pinned preview can uncover a different tile under a stationary pointer.
+        if (e.pointerType !== "touch" && !e.buttons) p.preview?.(e.currentTarget)
       }}
       onPointerLeave={() => p.preview?.(null)}
       onFocus={(e) => p.preview?.(e.currentTarget)}

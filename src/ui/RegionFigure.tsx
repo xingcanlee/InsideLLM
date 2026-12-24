@@ -2,6 +2,7 @@ import type { View } from "../controller"
 import { inLoop, denseName, moeName, range, type Layer } from "../domain/model"
 import { describeLayer } from "../domain/overview"
 import { executionSlots, type RegionLayout, type Focus } from "../domain/regions"
+import { Embedding, Output } from "./Terminals"
 import { LayerTile } from "./Overview"
 import { MathLabel, Target, Wire } from "./Glyphs"
 import { DepthResidual, LatentExperts, SparseBanks } from "./MixingFigures"
@@ -39,14 +40,20 @@ function RegionButton(p: Props & { region: Region; x: number; y: number; width: 
           stroke={selected ? accent : "#b8cbe1"}
           stroke-width={selected ? 1.7 : 1.1}
         />
-        <text class="mid" x={w / 2 - 5} y="21" fill={selected ? accent : "#203956"}>
+        <text
+          class="mid"
+          x={w / 2}
+          y="21"
+          style={{ "font-size": w < 112 ? "12px" : w < 124 ? "14px" : "15px" }}
+          fill={selected ? accent : "#203956"}
+        >
           {title}
         </text>
         <text class="caption" x={w / 2} y="41" style={{ "font-size": "13px" }}>
           {span}
         </text>
         <path
-          transform={`translate(${w - 13} 15)`}
+          transform={`translate(${w - (w < 112 ? 7 : 10)} 16)`}
           d={selected ? "M-4 2L0 -2L4 2" : "M-4 -2L0 2L4 -2"}
           stroke={accent}
           stroke-width="1.7"
@@ -57,24 +64,42 @@ function RegionButton(p: Props & { region: Region; x: number; y: number; width: 
   )
 }
 
+function RegionOutput(p: { g: RegionLayout; x: number; y: number; attnRes?: boolean }) {
+  const { g, x, y } = p
+  const end = g.inlineOutput ? g.width - 234 : g.width / 2 - 91
+  const outY = g.inlineOutput ? y : g.top - 43
+  const path = g.inlineOutput
+    ? `M${x} ${y}H${end - 39}`
+    : `M${x} ${y}H${g.width - 10}V${outY - 41}H${end - 61}V${outY}H${end - 39}`
+  return (
+    <>
+      <Wire d={path} />
+      <Output x={end} y={outY} attnRes={!!p.attnRes} compact />
+    </>
+  )
+}
+
 function LoopStrip(p: Props) {
   const { g } = p,
     w = g.width,
-    n = w < 940,
-    center = w / 2
-  const compact = w < 580
-  const bw = Math.min(150, w * 0.22)
-  const a = n ? Math.max(bw / 2 + 6, w * 0.13) : w * 0.205,
-    c = w - a
-  const y = 72,
-    gateWidth = compact ? 54 : 114
-  const loopWidth = Math.max(96, bw)
-  const gap = Math.min(50, Math.max(12, (w - 2 * a - bw - gateWidth - loopWidth) * 0.2))
-  const left = center - (loopWidth + gateWidth + gap) / 2,
+    y = g.loopY
+  const stacked = w < 640
+  const start = stacked ? 6 : 106,
+    end = w - (g.inlineOutput ? 296 : 24)
+  const span = end - start
+  const compact = span < 520
+  const gateWidth = compact ? 54 : 110
+  const bw = Math.min(145, (span - gateWidth - (compact ? 68 : 104)) / 3)
+  const loopWidth = Math.max(98, bw)
+  const gap = (span - 2 * bw - loopWidth - gateWidth) / 3
+  const a = start + bw / 2,
+    c = end - bw / 2
+  const left = start + bw + gap,
     right = left + loopWidth
   const gate = right + gap + gateWidth / 2
-  const entry = (a + bw / 2 + left) / 2,
-    exit = w - entry
+  const entry = left - gap / 2,
+    exit = end - bw - gap / 2
+  const center = (entry + exit) / 2
   return (
     <g data-mechanism="loop">
       <defs>
@@ -82,47 +107,27 @@ function LoopStrip(p: Props) {
           <path d="M0 0L6 3L0 6Z" fill={blue} />
         </marker>
       </defs>
-      {n ? (
-        <g style={{ "font-size": compact ? "12px" : "14px" }} text-anchor="middle">
-          <text x={a} y="21">
-            Embedding
-          </text>
-          <Wire d={`M${a} 26V45`} />
-          <Wire d={`M${c} 46V26`} />
-          <text x={c} y="21">
-            LM head
-          </text>
-        </g>
-      ) : (
-        <>
-          <text class="mid" x={w * 0.06} y={y + 5}>
-            Embedding
-          </text>
-          <Wire d={`M${w * 0.06 + 48} ${y}H${a - bw / 2 - 1}`} />
-          <Wire d={`M${c + bw / 2} ${y}H${w * 0.93 - 42}`} />
-          <text class="mid" x={w * 0.93} y={y + 5}>
-            LM head
-          </text>
-        </>
-      )}
+      <Embedding compact x={stacked ? a : 52} y={stacked ? 14 : y} />
+      <Wire d={stacked ? `M${a} 46V${y - 27}` : `M69 ${y}H${start - 1}`} />
+      <RegionOutput g={g} x={end} y={y} />
       <Wire d={`M${a + bw / 2} ${y}H${left - 1}`} />
       <Wire d={`M${right} ${y}H${gate - gateWidth / 2 - 1}`} />
       <Wire d={`M${gate + gateWidth / 2} ${y}H${c - bw / 2 - 1}`} />
       <path
         data-feedback="loop"
-        d={`M${exit} ${y}V23Q${exit} 12 ${exit - 11} 12H${entry + 11}Q${entry} 12 ${entry} 23V${y - 2}`}
+        d={`M${exit} ${y}V${y - 43}Q${exit} ${y - 54} ${exit - 11} ${y - 54}H${entry + 11}Q${entry} ${y - 54} ${entry} ${y - 43}V${y - 2}`}
         fill="none"
         stroke={blue}
         stroke-width="2.2"
         marker-end="url(#recur)"
       />
       <circle cx={exit} cy={y} r="3" fill={blue} />
-      <text x={center} y="32" fill={blue} class="mid">
+      <text x={center} y={y - 35} fill={blue} class="mid">
         {compact ? "共享权重" : "首轮返回 · 共享权重"}
       </text>
       <Wire
         dashed
-        d={`M${entry} ${y}V107Q${entry} 114 ${entry + 7} 114H${gate - 7}Q${gate} 114 ${gate} 107V${y + (compact ? 24 : 20)}`}
+        d={`M${entry} ${y}V${y + 32}Q${entry} ${y + 39} ${entry + 7} ${y + 39}H${gate - 7}Q${gate} ${y + 39} ${gate} ${y + 32}V${y + (compact ? 24 : 20)}`}
       />
       <g transform={`translate(${gate} ${y})`}>
         <ellipse rx={gateWidth / 2} ry={compact ? 23 : 19} class="normShape" />
@@ -139,17 +144,17 @@ function LoopStrip(p: Props) {
           )}
         </text>
       </g>
-      {!n && (
+      {g.inlineOutput && (
         <>
-          <text class="caption" x={a} y="118">
+          <text class="caption" x={a} y={y + 46}>
             进入循环
           </text>
-          <text class="caption" x={c} y="118">
+          <text class="caption" x={c} y={y + 46}>
             第二轮退出
           </text>
         </>
       )}
-      <MathLabel x={center} y={144} width={360} tex={"x_{k+1}=x_k+\\beta_k(z_k-x_k)"} />
+      <MathLabel x={(start + end) / 2} y={y + 60} width={300} tex={"x_{k+1}=x_k+\\beta_k(z_k-x_k)"} />
       {g.groups.map((r, i) => (
         <RegionButton
           {...p}
@@ -166,19 +171,22 @@ function LoopStrip(p: Props) {
 function BlockStrip(p: Props) {
   const { g } = p,
     cols = g.groupCols
-  const pitch = (g.width - 54) / cols,
+  const pitch = g.blockPitchWidth / cols,
     bw = Math.min(142, pitch - 18)
-  const x = (i: number) => 27 + pitch * ((i % cols) + 0.5),
+  const x = (i: number) => 112 + pitch * ((i % cols) + 0.5),
     y = (i: number) => 37 + g.groupPitch * Math.floor(i / cols)
   const focus = g.active ? g.groups.indexOf(g.active) : -1
   return (
     <g data-mechanism="blocks">
+      <Embedding x={46} y={y(0)} compact />
+      <Wire d={`M63 ${y(0)}H${x(0) - bw / 2 - 1}`} />
+      <RegionOutput g={g} x={x(g.groups.length - 1) + bw / 2} y={y(g.groups.length - 1)} attnRes />
       {g.groups.map((r, i) => {
         const next = i + 1
         const path =
           next % cols
             ? `M${x(i) + bw / 2} ${y(i)}H${x(next) - bw / 2 - 1}`
-            : `M${x(i) + bw / 2} ${y(i)}H${g.width - 19}V${y(i) + 51}H19V${y(next)}H${x(next) - bw / 2 - 1}`
+            : `M${x(i) + bw / 2} ${y(i)}H${x(i) + bw / 2 + 14}V${y(i) + 51}H108V${y(next)}H${x(next) - bw / 2 - 1}`
         return (
           <g>
             {next < g.groups.length && <Wire d={path} />}
@@ -194,25 +202,18 @@ function BlockStrip(p: Props) {
               lane = y(start) + 38
             return (
               <g>
-                <path d={`M9 ${lane}H${x(end)}`} />
+                <path d={`M96 ${lane}H${x(end)}`} />
                 {range(end - start + 1).map((j) => (
                   <path d={`M${x(start + j)} ${lane}V${y(start) + 26}`} />
                 ))}
               </g>
             )
           })}
-          <path d={`M9 ${y(0) + 38}V${g.top - 22}H27`} />
+          <circle cx="96" cy={y(0)} r="2.5" fill={teal} stroke="none" />
+          <path d={`M96 ${y(0)}V${y(focus) + 38}`} />
           <path fill={teal} stroke="none" d={`M${x(focus)} ${y(focus) + 26}l-5 7h10Z`} />
         </g>
       )}
-      {focus >= 0 && (
-        <text x="32" y={g.top - 17} fill={teal}>
-          Embedding
-        </text>
-      )}
-      <text class="caption" x={g.width * 0.62} y={g.top - 17}>
-        AttnRes · 每 {p.ctx.m.kimi!.block} 层一块
-      </text>
     </g>
   )
 }
@@ -245,7 +246,7 @@ function Panel(p: {
         <text class="note" text-anchor="end" x={p.w - 38} y="25">
           {p.meta}
         </text>
-        <path d={`M${p.w - 24} 17l6 5 -6 5`} fill="none" stroke={blue} stroke-width="1.8" />
+        <path d={`M${p.w - 24} 15l6 5 -6 5`} fill="none" stroke={blue} stroke-width="1.8" />
         <g transform={`translate(${(p.w - 620 * scale) / 2} 40) scale(${scale})`}>{p.children}</g>
       </Target>
     </g>
@@ -369,7 +370,7 @@ export function RegionFigure(p: Props) {
                     d={
                       tile.y === prev.y
                         ? `M${prev.x + prev.w / 2} ${prev.y}H${x - 1}`
-                        : `M${prev.x + prev.w / 2} ${prev.y}h12V${prev.y + 37}H${x - 12}V${tile.y}H${x - 1}`
+                        : `M${prev.x + prev.w / 2} ${prev.y}h12V${prev.y + g.pitch / 2}H${x - 12}V${tile.y}H${x - 1}`
                     }
                   />
                 )}

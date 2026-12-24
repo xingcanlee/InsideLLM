@@ -62,10 +62,16 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
   const width = Math.max(385, Math.min(1200, Math.floor(available)))
   const stacked = width < 880,
     small = width < 600
-  const groupCols = m.loop ? 3 : balancedColumns(groups.length, Math.max(3, Math.floor((width - 20) / 112)))
+  const inlineOutput = width >= (m.loop ? 960 : 850)
+  const endSpace = inlineOutput ? 280 : 24
+  const blockPitchWidth = width - 112 - endSpace
+  const groupCols = m.loop ? 3 : balancedColumns(groups.length, Math.max(2, Math.floor(blockPitchWidth / 99)))
   const groupRows = Math.ceil(groups.length / groupCols)
   const groupPitch = 88
-  const top = m.loop ? 176 : (groupRows - 1) * groupPitch + 120
+  const loopY = width < 640 ? 96 : 60
+  const top = m.loop
+    ? loopY + (inlineOutput ? 82 : 168)
+    : (groupRows - 1) * groupPitch + (inlineOutput ? 92 : 170)
   const layers = active ? m.layers.slice(active.start, active.end) : []
   const limit = Math.max(2, Math.floor((width - 16) / 129))
   const capacity = active?.kind === "block" ? balancedColumns(layers.length, limit) : limit
@@ -95,12 +101,12 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
   const gap = 20,
     w = Math.min(162, (width - 48 + gap) / cols - gap)
   const left = (width - (w + gap) * cols + gap) / 2
-  const pitch = 74,
-    h = 52
+  const pitch = stacked ? 74 : 65,
+    h = stacked ? 52 : 48
   const tiles: Tile[] = rows.flatMap((row, i) =>
-    row.map((l, j) => ({ l, x: left + w / 2 + (w + gap) * j, y: top + 77 + i * pitch, w, h })),
+    row.map((l, j) => ({ l, x: left + w / 2 + (w + gap) * j, y: top + 69 + i * pitch, w, h })),
   )
-  const detail = top + rows.length * pitch + 49
+  const detail = top + rows.length * pitch + 42
   const panelWidth = stacked ? width - 32 : (width - 48) / 2
   const scale = Math.min(1, (panelWidth - 24) / 620)
   const panelPitch = 65 + scale * 148
@@ -111,6 +117,23 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
     y: detail + 44 + (i && stacked ? panelPitch : 0),
   }))
   const height = !active ? top + 32 : detail + 48 + (stacked ? 2 : 1) * panelPitch
-  return { width, height, groups, groupCols, groupPitch, top, active, tiles, detail, panels, small, index }
+  return {
+    width,
+    height,
+    groups,
+    groupCols,
+    groupPitch,
+    blockPitchWidth,
+    inlineOutput,
+    loopY,
+    pitch,
+    top,
+    active,
+    tiles,
+    detail,
+    panels,
+    small,
+    index,
+  }
 }
 export type RegionLayout = NonNullable<ReturnType<typeof regionLayout>>
