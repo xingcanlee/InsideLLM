@@ -371,7 +371,7 @@ const config = z.discriminatedUnion("model_type", [
   }),
 ])
 const slug = z.string().regex(/^[a-z0-9-]+$/)
-const revision = z.string().regex(/^[a-f0-9]{40}$/)
+export const revision = z.string().regex(/^[a-f0-9]{40}$/)
 const profile = z.object({
   id: slug,
   name: z.string().regex(/^[\w-][\w.-]*\/[\w-][\w.-]*$/),

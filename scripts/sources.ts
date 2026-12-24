@@ -6,11 +6,11 @@ import { sourceSchema, schema, type Source } from "./schema.ts"
 
 export const manifestPath = "models/index.json"
 
-export async function manifest() {
+export async function manifest(file = manifestPath) {
   const sources = sourceSchema
     .array()
     .nonempty()
-    .parse(JSON.parse(await readFile(manifestPath, "utf8")))
+    .parse(JSON.parse(await readFile(file, "utf8")))
   if (new Set(sources.map((s) => s.id)).size !== sources.length) throw Error("Duplicate model profile")
   return sources
 }

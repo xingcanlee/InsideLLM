@@ -101,11 +101,15 @@ ENGINE=firefox APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 ENGINE=webkit APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 pnpm check:sources     # 绕过缓存，联网核对固定版本的配置
 pnpm check:sources dsv41 glm54  # 只核对指定模型
+pnpm update:model glm54 --dry-run  # 预览上游 main 对应的提交和摘要
+pnpm update:model glm54           # 校验后更新清单并写入缓存
 ```
 
 [模型清单](models/index.json)锁定每个模型的提交和 SHA-256。`generate`、`dev`、`check` 和 `build` 首次运行需要联网下载缺失的 `config.json`，以后复用 `.cache/models/` 中校验通过的文件。浏览器只加载静态产物，无需连接 Hugging Face。
 
 可通过 `HF_ENDPOINT` 指定镜像。`HF_TOKEN` 仅发送给官方 `https://huggingface.co`，请勿将凭据写入仓库。[技术设计](docs/02-architecture.md)说明了模型适配与样式分工。
+
+更新时可用 `--rev <40 位提交 SHA>` 指定版本。运行后检查 `git diff` 中的清单和文档链接，复核实现与图中语义，再执行 `pnpm check` 和 `pnpm build`。常规构建不会自动升级版本。
 
 需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型清单、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
 
