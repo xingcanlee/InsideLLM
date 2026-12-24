@@ -11,7 +11,12 @@ const read = async (path: string) => JSON.parse(await readFile(path, "utf8"))
 const raw = await loadFacts()
 const models = raw.map(compile)
 const sources = (await read("docs/sources.json")).sources
-if (models[0].rev !== sources.model.revision || models[0].sha256 !== sources.model.sha256["config.json"])
+const baseline = models.find((m) => m.id === "dsv41")
+if (
+  !baseline ||
+  baseline.rev !== sources.model.revision ||
+  baseline.sha256 !== sources.model.sha256["config.json"]
+)
   throw Error("Model source mismatch")
 const elk = new ELK()
 

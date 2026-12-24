@@ -21,7 +21,7 @@ export type Model = {
   id: string
   modelType: string
   name: string
-  rev: string
+  rev?: string
   sha256: string
   dim: number
   heads: number

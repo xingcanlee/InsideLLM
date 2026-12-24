@@ -19,7 +19,6 @@
     "build": "pnpm generate && vite build",
     "test": "vitest run",
     "test:e2e": "node scripts/check-app.mjs",
-    "sync:models": "node scripts/check-sources.mjs --sync",
     "check:sources": "node scripts/check-sources.mjs",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --write src scripts tests vite.config.ts vitest.config.ts",

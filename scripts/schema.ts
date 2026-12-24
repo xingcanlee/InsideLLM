@@ -370,15 +370,23 @@ const config = z.discriminatedUnion("model_type", [
     mlp_only_layers: ids.length(0).optional(),
   }),
 ])
-export const sourceSchema = z.object({
-  id: z.string().regex(/^[a-z0-9-]+$/),
-  name: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
-  rev: z.string().regex(/^[a-f0-9]{40}$/),
+const slug = z.string().regex(/^[a-z0-9-]+$/)
+const revision = z.string().regex(/^[a-f0-9]{40}$/)
+const profile = z.object({
+  id: slug,
+  name: z.string().regex(/^[\w-][\w.-]*\/[\w-][\w.-]*$/),
+  rev: revision.optional(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   modelType: z.string().min(1),
 })
 
-export const schema = sourceSchema.extend({
+export const sourceSchema = z.discriminatedUnion("source", [
+  profile.extend({ source: z.literal("hf").optional(), rev: revision }).strict(),
+  profile.extend({ source: z.literal("archive"), family: slug }).strict(),
+])
+
+// Build-only source metadata stays out of the public catalog.
+export const schema = profile.extend({
   config,
   checkpoint: z
     .object({
