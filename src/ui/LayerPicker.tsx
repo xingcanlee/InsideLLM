@@ -74,11 +74,7 @@ export function LayerPicker(p: View) {
             dialog.close()
           }
         }}
-        class={cn(
-          dialogStyle,
-          "pickerDialog w-[min(740px,94vw)]",
-          matches().length ? "h-[min(740px,88dvh)]" : "mt-[max(6dvh,calc(50dvh-370px))] h-[min(410px,88dvh)]",
-        )}
+        class={cn(dialogStyle, "pickerDialog h-[min(740px,88dvh)] w-[min(740px,94vw)]")}
         aria-label="按机制选择层"
       >
         <div class={cn(dialogHeader, "graphBar justify-between")}>

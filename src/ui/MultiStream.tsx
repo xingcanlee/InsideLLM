@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { denseName, moeName, residualName, range } from "../domain/model"
+import { denseName, moeName, residualName, range, type Model } from "../domain/model"
 import type { Context, View } from "../controller"
 import { Wire, Matrix, Add, Area, MathLabel, Summation } from "./Glyphs"
 import { SignalBars } from "./Projections"
@@ -9,11 +9,18 @@ import type { StepId } from "../domain/steps"
 function has(c: Context, id: StepId) {
   return c.steps.some((s) => s.id === id)
 }
-const front = (ctx: Context) => has(ctx, "memory") || has(ctx, "taps")
+export const hasInput = (ctx: Context) => has(ctx, "memory") || has(ctx, "taps")
 const prefill = (ctx: Context) => ctx.l.draft && ctx.phase === "prefill"
-const branchStart = (ctx: Context) => (front(ctx) ? 228 : 54)
-export const streamHeight = (ctx: Context) =>
-  branchStart(ctx) + (prefill(ctx) ? 197 : 436) + (has(ctx, "head") ? 185 : 0) + 45
+// Leave the input slot in place even on backbone layers without Engram or PLE.
+const memorySlot = (m: Model) => m.layers.some((l) => l.memory || l.ple)
+export const reserveInput = (ctx: Context) => (ctx.l.draft ? hasInput(ctx) : memorySlot(ctx.m))
+// DSpark reads the backbone at the first stage and emits logits at the last.
+export function extraHeight(m: Model, input: number, output: number) {
+  const draft = m.draft.length === 1 ? input + output : m.draft.length ? Math.max(input, output) : 0
+  return Math.max(memorySlot(m) ? input : 0, draft)
+}
+const branchStart = (ctx: Context) => 54 + (reserveInput(ctx) ? 174 : 0)
+export const streamHeight = (m: Model) => 54 + 436 + 45 + extraHeight(m, 174, 185)
 
 function Stage(p: View & { id: StepId; title: string; children: JSX.Element }) {
   return (
@@ -159,7 +166,7 @@ export function MultiStream(p: View) {
           )}
         </>
       )}
-      {front(p.ctx) && (
+      {hasInput(p.ctx) && (
         <g transform="translate(0 47)">
           <Stage
             {...p}
@@ -208,7 +215,7 @@ export function MultiStream(p: View) {
           <Stage {...p} id="attn" title="SWA">
             <CachePath {...p} />
           </Stage>
-          <Wire d={front(p.ctx) ? "M65 -9V77H292" : "M65 77H292"} />
+          <Wire d={hasInput(p.ctx) ? "M65 -9V77H292" : "M65 77H292"} />
           <text class="note" x="84" y="66">
             Stage {l.index}
           </text>

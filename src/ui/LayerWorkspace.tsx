@@ -1,4 +1,4 @@
-import { createSignal, Show, onCleanup } from "solid-js"
+import { createEffect, createSignal, Show, onCleanup } from "solid-js"
 import { inLoop } from "../domain/model"
 import type { View } from "../controller"
 import { Icon } from "../visuals"
@@ -10,50 +10,76 @@ import { Inspector } from "./Inspector"
 import { button, cn, iconButton } from "./styles"
 
 function ModuleBody(p: View) {
+  // WebKit can clamp scrollTop to zero while the keyed content is replaced.
+  let body!: HTMLDivElement,
+    offset = 0
+  createEffect(p.c.step, () => {
+    body.scrollTop = offset
+  })
+  // Cards use the toolbar width while the scrollbar occupies the page margin.
+  return (
+    <div
+      ref={body}
+      onScroll={() => (offset = body.scrollTop)}
+      class="moduleBody min-w-0 sm:-mr-3.5 sm:scroll-surface sm:scroll-stable sm:overflow-y-auto sm:overscroll-contain sm:[overflow-anchor:none] xl:-mr-5 xl:pr-1"
+    >
+      <Show when={p.c.step()} keyed>
+        {(_step) => <ModuleContent {...p} />}
+      </Show>
+    </div>
+  )
+}
+
+function ModuleContent(p: View) {
   const { c } = p
   return (
-    <div class="moduleBody min-w-0 sm:scroll-surface sm:scroll-stable sm:overflow-y-auto sm:overscroll-contain sm:pr-1 sm:[overflow-anchor:none]">
-      <div
-        data-tab-content
-        class="grid min-w-0 auto-rows-max content-start gap-2.5 pb-1 @min-[860px]:grid-cols-[minmax(0,1.5fr)_minmax(330px,1fr)] @min-[860px]:items-start"
-      >
-        <div class="modulePanel grid min-w-0 gap-2.5">
-          <Cards {...p} />
-          <div class="equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]">
-            <Formula
-              tex={
-                c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
-                  ? "g_j=0 \\implies x'_j=x_j"
-                  : c.step().id === "attn" && inLoop(p.ctx.m, p.ctx.l) && !c.route.path
-                    ? "y_1=\\operatorname{Attn}(Q_1,K_1[\\mathcal I],V_1[\\mathcal I])"
-                    : c.step().formula
-              }
-              display
-            />
-          </div>
+    <div
+      data-tab-content
+      class="grid min-w-0 auto-rows-max content-start gap-2.5 pb-1 sm:w-[100cqw] sm:max-w-full @min-[860px]:grid-cols-[minmax(0,1.5fr)_minmax(330px,1fr)] @min-[860px]:items-start"
+    >
+      <div class="modulePanel grid min-w-0 gap-2.5">
+        <Cards {...p} />
+        <div
+          class={cn(
+            "equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-white px-3 py-4 text-[clamp(13px,3.4cqw,21px)]",
+            c.step().part === "mhc" &&
+              p.ctx.m.streams > 1 &&
+              "grid min-h-[120px] grid-cols-1 items-center py-3",
+          )}
+        >
+          <Formula
+            tex={
+              c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
+                ? "g_j=0 \\implies x'_j=x_j"
+                : c.step().id === "attn" && inLoop(p.ctx.m, p.ctx.l) && !c.route.path
+                  ? "y_1=\\operatorname{Attn}(Q_1,K_1[\\mathcal I],V_1[\\mathcal I])"
+                  : c.step().formula
+            }
+            display
+          />
         </div>
-        <Inspector {...p} />
-        <AttentionDetails {...p} />
       </div>
+      <Inspector {...p} />
+      <AttentionDetails {...p} />
     </div>
   )
 }
 
 export function LayerWorkspace(p: View) {
-  const { c, ctx } = p
+  const { c } = p
   let root!: HTMLDivElement
   const [size, setSize] = createSignal(46)
   const { expanded, setExpanded: expand } = c
   const open = () => c.route.view === "module"
-  const index = () => ctx.steps.indexOf(c.step())
+  const index = () => p.ctx.steps.indexOf(c.step())
   const move = (offset: number) => {
-    const next = ctx.steps[index() + offset]
+    const next = p.ctx.steps[index() + offset]
     if (next) c.show(next.id)
   }
   const resize = (value: number) => setSize(Math.round(Math.min(64, Math.max(36, value))))
   function close() {
     const target = root.querySelector<SVGGElement>('[data-step="' + c.step().id + '"]')
-    c.jump(ctx.l)
+    c.jump(p.ctx.l)
     requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }
   function shortcuts(e: KeyboardEvent) {
@@ -137,11 +163,11 @@ export function LayerWorkspace(p: View) {
               <Icon name="back" />
             </button>
             <span class="text-xs font-medium text-soft tabular-nums">
-              模块 {index() + 1} / {ctx.steps.length}
+              模块 {index() + 1} / {p.ctx.steps.length}
             </span>
             <button
               class={iconButton}
-              disabled={index() === ctx.steps.length - 1}
+              disabled={index() === p.ctx.steps.length - 1}
               aria-label="下一个模块"
               title="下一个模块（右方向键）"
               aria-keyshortcuts="ArrowRight ]"
@@ -168,8 +194,8 @@ export function LayerWorkspace(p: View) {
               <Icon name="close" />
             </button>
           </div>
-          <Show when={c.step()} keyed>
-            {(_step) => <ModuleBody {...p} />}
+          <Show when={c.step().part === "mhc" ? p.ctx : c.step()} keyed>
+            {(_group) => <ModuleBody {...p} />}
           </Show>
         </section>
       </Show>

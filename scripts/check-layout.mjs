@@ -1,0 +1,183 @@
+import assert from "node:assert/strict"
+
+// Measure rendered targets: the zoom readout alone misses translations and row reflow.
+export async function checkLayout(page, base, settle) {
+  const el = (selector) => page.locator(selector)
+  const go = async (route) => {
+    await page.goto(base + "#/" + route)
+    await el(".board .paper").waitFor({ state: "attached" })
+    await settle()
+  }
+  const click = async (selector) => {
+    await el(selector).click()
+    await settle()
+  }
+  const boxes = async (selector) => {
+    const result = await el(selector).evaluateAll((nodes) =>
+      nodes.map((node) => {
+        // Firefox includes the hover stroke in the client rect. Compare the SVG geometry.
+        if (node instanceof SVGRectElement) {
+          const { x, y, width, height } = node.getBBox()
+          const matrix = node.getScreenCTM()
+          const origin = new DOMPoint(x, y).matrixTransform(matrix)
+          return [origin.x, origin.y, width * matrix.a, height * matrix.d]
+        }
+        const { x, y, width, height } = node.getBoundingClientRect()
+        return [x, y, width, height]
+      }),
+    )
+    assert.ok(result.length && result.every((box) => box[2] && box[3]), selector)
+    return result
+  }
+  const stable = async (selector, before) => {
+    const after = await boxes(selector)
+    assert.equal(after.length, before.length, selector)
+    after.forEach((box, i) => {
+      assert.ok(
+        box.every((v, j) => Math.abs(v - before[i][j]) < 1),
+        page.viewportSize().width + "px " + page.url() + " " + selector + " " + before[i] + " -> " + box,
+      )
+    })
+  }
+  const zoom = () => el(".board .zoomBar span").innerText()
+  const checkEdges = async () => {
+    const [bar, ...cards] = await boxes(".detail > div:first-child,.moduleCard,.equationPanel,.inspector")
+    assert.ok(cards.length >= 3)
+    for (const card of cards) {
+      assert.ok(
+        Math.abs(card[0] + card[2] - bar[0] - bar[2]) < 1,
+        "detail edges " + page.url() + " " + card + " vs " + bar,
+      )
+    }
+    assert.ok(await el(".moduleBody").evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
+  }
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+    [1024, 768],
+    [768, 800],
+    [701, 800],
+    [390, 844],
+    [320, 640],
+  ]) {
+    await page.setViewportSize({ width, height })
+    for (const [id, choices] of [
+      ["glm54", ["Coda", "Prelude", "Loop"]],
+      ["kimi-k31-pro", ["B1", "B4", "B7", "B0"]],
+    ]) {
+      await go(id)
+      const strip = "[data-region] .tileOutline"
+      const initial = await boxes(strip)
+      const scale = await zoom()
+      for (const choice of choices) {
+        const target = "[data-region=" + choice + "] .target"
+        await click(target)
+        assert.equal(await el(target).getAttribute("aria-expanded"), "true")
+        assert.equal(await zoom(), scale)
+        await stable(strip, initial)
+      }
+      const chrome = ".boardBar,.canvasViewport,.legend"
+      const frame = await boxes(chrome)
+      await click('button:text-is("全部层")')
+      await stable(chrome, frame)
+      await click('button:text-is("分区")')
+      await stable(chrome, frame)
+      await stable(strip, initial)
+    }
+
+    for (const suffix of width >= 701 ? ["", "/attn"] : [""]) {
+      for (const route of ["dsv41/layer/0", "glm54/layer/25", "dsv41/dspark/0", "dsv41/dspark/2"]) {
+        await go(route + suffix)
+        if (suffix) await checkEdges()
+        const target = ".board .paper,[data-step=attn] .hotspot"
+        const before = await boxes(target)
+        assert.equal(before.length, 2)
+        const scale = await zoom()
+        const draft = route.includes("dspark")
+        await click(draft ? ".phase button:first-child" : "[aria-label=下一层]")
+        if (draft) assert.match(page.url(), /phase=prefill/)
+        else if (route.startsWith("glm"))
+          assert.ok(await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).isVisible())
+        else assert.ok(await el("[data-step=memory]").isVisible())
+        await stable(target, before)
+        assert.equal(await zoom(), scale)
+        await click(draft ? ".phase button:last-child" : "[aria-label=上一层]")
+        await stable(target, before)
+      }
+    }
+
+    await go("kimi-k31-pro/layer/27/attn")
+    await checkEdges()
+    await go("dsv41")
+    const legend = ".legend > div button,.legend > button"
+    const items = await boxes(legend)
+    for (const name of ["SWA", "Engram", "Engram"]) {
+      await click(".legend [aria-label=" + name + "]")
+      await stable(legend, items)
+    }
+    await click(".pickLayer")
+    const dialog = await boxes(".pickerDialog,.pickerDialog input")
+    for (const query of ["not-a-layer", ""]) {
+      await el(".pickerDialog input").fill(query)
+      await settle()
+      await stable(".pickerDialog,.pickerDialog input", dialog)
+    }
+    await page.keyboard.press("Escape")
+    await go("dsv41/layer/14/read")
+    await checkEdges()
+    if (width === 1440) {
+      await el(".moduleBody").evaluate((node) => (node.scrollTop = 75))
+      assert.equal(await el(".moduleBody").evaluate((node) => node.scrollTop), 75)
+    }
+    const tabs = await boxes(".inspector nav")
+    for (const name of ["CSA2 post", "FFN pre", "FFN post", "CSA2 pre"]) {
+      await click('.moduleCard button:text-is("' + name + '")')
+      await stable(".inspector nav", tabs)
+    }
+    await go("dsv41/layer/14/attn?op=attn-score")
+    const upstream = ".ports .mt-5 button"
+    await el(upstream).first().waitFor()
+    const top = (await el(upstream).first().boundingBox()).y
+    for (const id of ["softmax", "qnorm", "attn-score"]) {
+      await el("[data-op=" + id + "]").press("Enter")
+      await settle()
+      assert.equal(await el("[data-op=" + id + "]").getAttribute("aria-pressed"), "true")
+      assert.ok(
+        Math.abs((await el(upstream).first().boundingBox()).y - top) < 1,
+        "upstream button " + id + " at " + width,
+      )
+    }
+    await page.keyboard.press("Escape")
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await go("glm54")
+  await click('[aria-label="放大画布"]')
+  const regions = await boxes("[data-region] .tileOutline")
+  await click('button:text-is("全部层")')
+  await click('[aria-label="缩小画布"]')
+  const all = await boxes("[data-layer=L0] .tileOutline")
+  await click('button:text-is("分区")')
+  await stable("[data-region] .tileOutline", regions)
+  await click('button:text-is("全部层")')
+  await stable("[data-layer=L0] .tileOutline", all)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await go("dsv41/layer/0/attn")
+  await el("[role=separator]").press("ArrowLeft")
+  await settle()
+  await click('[aria-label="放大画布"]')
+  const unpanned = await boxes("[data-step=attn] .hotspot")
+  const canvas = el(".board .paper")
+  const box = await canvas.boundingBox()
+  await page.mouse.move(box.x + 40, box.y + 80)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 65, box.y + 100, { steps: 5 })
+  await page.mouse.up()
+  const before = await boxes("[data-step=attn] .hotspot")
+  assert.ok(Math.abs(unpanned[0][0] - before[0][0]) > 10, "drag moved the drawing")
+  const scale = await zoom()
+  await click("[aria-label=下一层]")
+  assert.equal(await el("[role=separator]").getAttribute("aria-valuenow"), "48")
+  assert.equal(await zoom(), scale)
+  await stable("[data-step=attn] .hotspot", before)
+}

@@ -66,7 +66,7 @@ export function Legend(p: View) {
         <For each={names}>
           {(name) => (
             <button
-              class="flex items-center gap-1 rounded px-1 py-1 hover:bg-slate-100 aria-pressed:bg-blue-50 aria-pressed:font-semibold aria-pressed:text-primary"
+              class="flex items-center gap-1 rounded px-1 py-1 font-medium hover:bg-slate-100 aria-pressed:bg-blue-50 aria-pressed:text-primary"
               title={terms[name]}
               aria-label={name}
               aria-pressed={p.c.highlight() === name ? "true" : "false"}
@@ -77,11 +77,14 @@ export function Legend(p: View) {
             </button>
           )}
         </For>
-        {p.c.highlight() !== "全部" && (
-          <button class="rounded bg-blue-50 px-2 py-1 text-primary" onClick={() => p.c.setHighlight("全部")}>
-            {p.c.highlight()} / 清除
-          </button>
-        )}
+        <button
+          class="rounded px-2 py-1 text-primary enabled:bg-blue-50"
+          disabled={p.c.highlight() === "全部"}
+          title={p.c.highlight() === "全部" ? "清除筛选" : "清除筛选 · " + p.c.highlight()}
+          onClick={() => p.c.setHighlight("全部")}
+        >
+          清除
+        </button>
       </div>
       <button
         class="shrink-0 rounded px-2 py-1 text-primary hover:bg-blue-50"

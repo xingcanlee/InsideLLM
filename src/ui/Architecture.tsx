@@ -19,7 +19,12 @@ export function Architecture(p: View & { overview: boolean }) {
   let touch = false,
     dismiss: ReturnType<typeof setTimeout>
   const small = () => width() < 590
-  const grouped = p.overview && regions(m).length > 0
+  const groups = p.overview ? regions(m) : []
+  const grouped = groups.length > 0
+  // The strip, the zoom extent and the scroll surface share one frame across selections.
+  const regionHeight = createMemo(() =>
+    Math.max(0, ...groups.map((g) => regionLayout(m, width(), g.start)!.height)),
+  )
   const region = createMemo(() => (grouped ? regionLayout(m, width(), p.c.route.focus) : undefined))
   const map = createMemo(() => (p.overview && !region() ? overviewLayout(m, width()) : undefined))
   let board!: HTMLDivElement
@@ -121,9 +126,11 @@ export function Architecture(p: View & { overview: boolean }) {
     const g = region()
     return g ? `${g.width}/${g.active?.start ?? "closed"}` : undefined
   }
+  const height = () =>
+    region() ? regionHeight() : (map()?.height ?? (small() ? narrowHeight(m) : layerHeight(m)))
   const tall = () => {
     const r = region()
-    if (r) return Math.ceil(r.height * Math.min(0.94, width() / r.width)) + 12
+    if (r) return Math.ceil(regionHeight() * Math.min(0.94, width() / r.width)) + 12
     const g = map()
     return g ? Math.ceil(g.height * Math.min(g.compact ? 0.97 : 0.87, width() / g.width)) + 12 : 0
   }
@@ -137,9 +144,6 @@ export function Architecture(p: View & { overview: boolean }) {
         touch = e.pointerType === "touch"
         if (!(e.target as Element).closest(".target,[data-preview]")) clear()
       }}
-      style={{
-        height: region() && !region()?.active ? tall() + (region()?.small ? 160 : 100) + "px" : undefined,
-      }}
       class="board relative flex h-[max(530px,100dvh-135px)] flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xs max-sm:h-[max(495px,100dvh-125px)]"
     >
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -149,15 +153,11 @@ export function Architecture(p: View & { overview: boolean }) {
           maxFit={region() ? 1.14 : undefined}
           onViewport={measure}
           width={region()?.width ?? map()?.width ?? (small() ? 412 : 1100)}
-          height={region()?.height ?? map()?.height ?? (small() ? narrowHeight(p.ctx) : layerHeight(p.ctx))}
+          height={height()}
           label={p.overview ? "模型架构图" : "层结构图"}
           contentHeight={p.overview ? tall() : undefined}
-          minContentHeight={
-            p.overview && width() >= 880
-              ? Math.ceil((region()?.height ?? map()?.height ?? 0) * 0.8) + 12
-              : undefined
-          }
-          preserveView={!p.overview}
+          minContentHeight={p.overview && width() >= 880 ? Math.ceil(height() * 0.8) + 12 : undefined}
+          viewKey={p.overview ? (region() ? "regions" : "all") : small() ? "narrow" : "wide"}
         >
           {p.overview ? (
             <>
@@ -178,14 +178,19 @@ export function Architecture(p: View & { overview: boolean }) {
               </Show>
             </>
           ) : small() ? (
-            <NarrowLayer {...p} />
+            <Show keyed when={p.ctx}>
+              {(ctx) => <NarrowLayer c={p.c} ctx={ctx} />}
+            </Show>
           ) : (
-            <LayerFigure {...p} />
+            <Show keyed when={p.ctx}>
+              {(ctx) => <LayerFigure c={p.c} ctx={ctx} />}
+            </Show>
           )}
         </DiagramCanvas>
       </div>
-      {!p.overview && m.loop && inLoop(m, p.ctx.l) && (
+      {!p.overview && m.loop && (
         <button
+          style={{ visibility: inLoop(m, p.ctx.l) ? "visible" : "hidden" }}
           class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-2.5 text-xs text-soft hover:bg-blue-50"
           onClick={() => p.c.overview()}
           title="返回分区查看循环与门控公式"

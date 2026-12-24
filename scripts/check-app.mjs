@@ -1,5 +1,6 @@
 import { chromium, firefox, webkit } from "@playwright/test"
 import assert from "node:assert/strict"
+import { checkLayout } from "./check-layout.mjs"
 
 const engine = process.env.ENGINE || "chromium"
 const browser = await { chromium, firefox, webkit }[engine].launch({
@@ -147,8 +148,7 @@ try {
   await el(".pickerDialog input").fill("not-a-layer")
   await verify(".pickerDialog", "未找到对应层")
   const emptySearch = await el(".pickerDialog").boundingBox()
-  assert.ok(emptySearch.height < beforeSearch.height)
-  assert.ok(Math.abs(emptySearch.y - beforeSearch.y) < 2)
+  assert.deepEqual(emptySearch, beforeSearch)
   await page.keyboard.press("Escape")
   await el(".pickerDialog").waitFor({ state: "hidden" })
   await click(".pickLayer")
@@ -828,6 +828,7 @@ try {
   assert.ok(busClear)
   await el("[data-layer=L85] .target").dblclick()
   await page.waitForURL(/layer\/85$/)
+  await checkLayout(page, base, settle)
   assert.deepEqual(problems, [])
   console.log(engine, "OK / 47-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
 } finally {

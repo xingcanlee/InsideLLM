@@ -230,14 +230,20 @@ export function Operators(p: View) {
           <div class="opShape flex justify-between border-b border-line py-3 text-[13px]">
             {active().repeat ? "单专家输出维度" : "输出维度"} <Value text={active().outputs.out} />
           </div>
-          {active().repeat?.output === active().id && (
-            <div class="flex justify-between border-b border-line py-3 text-[13px]">
-              专家组输出维度
-              <Value text={logicalShape(active())} />
+          <div class="opEquation grid scroll-surface min-h-[104px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto border-b border-line [&>.formula]:my-2 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
+            <div class="mt-4 flex h-5 items-center justify-between">
+              <h4 class="text-[13px] font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
+              {active().sourceLayer !== undefined && (
+                <button
+                  class={cn(button, "jumpSource py-1 text-primary")}
+                  onClick={() =>
+                    c.jump(m.layers[active().sourceLayer!], step.id === "taps" ? "read" : "attn")
+                  }
+                >
+                  查看来源 L{active().sourceLayer} <Icon name="link" />
+                </button>
+              )}
             </div>
-          )}
-          <div class="opEquation scroll-surface overflow-auto border-b border-line [&>.formula]:my-3 [&>.formula]:block [&>.formula]:text-center">
-            <h4 class="mt-4 text-[13px] font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
             <Formula
               tex={
                 formula() ??
@@ -245,14 +251,6 @@ export function Operators(p: View) {
               }
             />
           </div>
-          {active().sourceLayer !== undefined && (
-            <button
-              class={cn(button, "jumpSource mt-3 text-primary")}
-              onClick={() => c.jump(m.layers[active().sourceLayer!], step.id === "taps" ? "read" : "attn")}
-            >
-              查看来源 L{active().sourceLayer} <Icon name="link" />
-            </button>
-          )}
           {status() && (
             <div class="implementation mt-3 rounded-lg bg-blue-50 p-3 text-xs text-body">
               <b>{status()!.label}</b>
@@ -261,6 +259,12 @@ export function Operators(p: View) {
             </div>
           )}
           <Connections ops={ops} active={active()} select={select} />
+          {active().repeat?.output === active().id && (
+            <div class="flex justify-between border-b border-line py-3 text-[13px]">
+              专家组输出维度
+              <Value text={logicalShape(active())} />
+            </div>
+          )}
           {symbols() && <p class={cn(paragraph, "mt-3 text-xs")}>{symbols()}。</p>}
           {(active().repeat || active().id === "aggregate") && (
             <p class={cn(paragraph, "mt-3 text-xs")}>

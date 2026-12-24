@@ -1,15 +1,14 @@
 import { MemoryPath, TapPath, CachePath, DraftHead, SparsePath, ExpertPath } from "./DeepSeekPaths"
-import { MultiStream, streamHeight } from "./MultiStream"
+import { MultiStream, streamHeight, hasInput, reserveInput, extraHeight } from "./MultiStream"
 import { DensePath, SingleStream } from "./Projections"
 import type { Context, View } from "../controller"
-import { denseName, moeName, attnRes, range, inLoop } from "../domain/model"
+import { denseName, moeName, attnRes, range, inLoop, type Model } from "../domain/model"
 import { paths } from "../domain/steps"
 import { Matrix, Area, Add, MathLabel, Wire } from "./Glyphs"
 
-const extra = (ctx: Context) => ctx.steps.some((s) => s.id === "memory" || s.id === "taps")
 const head = (ctx: Context) => ctx.steps.some((s) => s.id === "head")
 const cache = (ctx: Context) => ctx.l.draft && ctx.phase === "prefill"
-export const layerHeight = (ctx: Context) => (ctx.m.streams === 1 ? 560 : streamHeight(ctx))
+export const layerHeight = (m: Model) => (m.streams === 1 ? 560 : streamHeight(m))
 function Attention(p: View) {
   const { l, m } = p.ctx
   if (l.attention === "GQA")
@@ -123,13 +122,17 @@ export function LayerFigure(p: View) {
     />
   )
 }
-export const narrowHeight = (ctx: Context) =>
-  80 + (extra(ctx) ? 116 : 0) + (cache(ctx) ? 110 : 492) + (head(ctx) ? 85 : 0)
+const narrowStart = 38,
+  narrowBody = 2 * 246 + 18,
+  inputHeight = 116,
+  headHeight = 85
+export const narrowHeight = (m: Model) =>
+  narrowStart + narrowBody + 24 + extraHeight(m, inputHeight, headHeight)
 export function NarrowLayer(p: View) {
   const { m, l } = p.ctx,
     multi = m.streams > 1,
-    start = extra(p.ctx) ? 154 : 38,
-    end = narrowHeight(p.ctx) - 24
+    start = narrowStart + (reserveInput(p.ctx) ? inputHeight : 0),
+    end = start + narrowBody + (head(p.ctx) ? headHeight : 0)
   return (
     <>
       {!cache(p.ctx) && (
@@ -145,7 +148,7 @@ export function NarrowLayer(p: View) {
           <Wire d={`M50 ${end}v14`} />
         </>
       )}
-      {extra(p.ctx) && (
+      {hasInput(p.ctx) && (
         <Area {...p} id={l.draft ? "taps" : "memory"} x={69} y={28} w={337} h={118}>
           <rect class="field" x="75" y="35" width="325" height="102" />
           <text class="symbol" x="85" y="54">
@@ -156,7 +159,7 @@ export function NarrowLayer(p: View) {
           </g>
           {l.draft ? (
             cache(p.ctx) ? (
-              <Wire dashed d="M379 94H405V146H90V174" />
+              <Wire dashed d={`M379 94H405V146H90V${start + 69}`} />
             ) : (
               <text class="caption" x="267" y="52">
                 KV / DS0, DS1, DS2
@@ -171,9 +174,9 @@ export function NarrowLayer(p: View) {
         </Area>
       )}
       {cache(p.ctx) ? (
-        <Area {...p} id="attn" x={32} y={start} w={370} h={110}>
-          <rect class="field" x="75" y={start} width="325" height="105" />
-          <g transform={`translate(65 ${start}) scale(.53)`}>
+        <Area {...p} id="attn" x={73} y={start + 64} w={329} h={117}>
+          <rect class="field" x="75" y={start + 70} width="325" height="111" />
+          <g transform={`translate(65 ${start + 70}) scale(.53)`}>
             <CachePath {...p} />
           </g>
         </Area>

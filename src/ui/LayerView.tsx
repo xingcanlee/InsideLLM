@@ -344,7 +344,7 @@ function FFN(p: View) {
           </div>
         )}
       </div>
-      <div class="w-1/3 text-center">
+      <div class="w-1/3 min-w-24 text-center">
         <Projections />
         <small>
           {denseName(m)} · {l.intermediate}

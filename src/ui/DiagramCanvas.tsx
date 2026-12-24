@@ -13,7 +13,7 @@ export function DiagramCanvas(p: {
   label: string
   children: JSX.Element
   grid?: boolean
-  preserveView?: boolean
+  viewKey?: string
   toolbar?: JSX.Element
   minContentHeight?: number
   contentHeight?: number
@@ -40,9 +40,9 @@ export function DiagramCanvas(p: {
       drawing.setAttribute("transform", e.transform.toString())
       setScale(e.transform.k)
     })
-  // Wide and stacked diagrams use different coordinates. Retain the camera for each.
-  const views = new Map<number, { cx: number; cy: number; zoom: number }>()
-  let last: { x: number; y: number; k: number; w: number } | undefined
+  // Each layout has its own coordinates. Reuse a camera only while those bounds match.
+  const views = new Map<string, { cx: number; cy: number; zoom: number; w: number; h: number }>()
+  let last: { x: number; y: number; k: number; w: number; h: number; key?: string } | undefined
   function fit(keep = false) {
     const { clientWidth: x, clientHeight: y } = surface,
       pad = p.padding ?? 6
@@ -51,19 +51,19 @@ export function DiagramCanvas(p: {
     surface.setAttribute("viewBox", "0 0 " + x + " " + y)
     const k = Math.min((x - 2 * pad) / p.width, (y - 2 * pad) / p.height, p.maxFit ?? 1.55)
     const prev = last
-    last = { x, y, k, w: p.width }
+    last = { x, y, k, w: p.width, h: p.height, key: p.viewKey }
     setFitScale(k)
     behavior.translateExtent([
       [(-x * 0.36) / k, (-y * 0.36) / k],
       [p.width + (x * 0.36) / k, p.height + (y * 0.36) / k],
     ])
-    if (p.preserveView && prev) {
+    if (prev?.key) {
       const t = zoomTransform(surface)
       const [cx, cy] = t.invert([prev.x / 2, prev.y / 2])
-      views.set(prev.w, { cx, cy, zoom: t.k / prev.k })
+      views.set(prev.key, { cx, cy, zoom: t.k / prev.k, w: prev.w, h: prev.h })
     }
-    const view = keep && views.get(p.width)
-    if (view) {
+    const view = keep && p.viewKey && views.get(p.viewKey)
+    if (view && view.w === p.width && view.h === p.height) {
       const { cx, cy } = view
       const z = Math.min(max, Math.max(min, k * view.zoom))
       select(surface).call(
@@ -116,7 +116,7 @@ export function DiagramCanvas(p: {
     },
   )
   createEffect(
-    () => [p.width, p.height],
+    () => [p.width, p.height, p.viewKey],
     () => untrack(() => fit(true)),
   )
   return (

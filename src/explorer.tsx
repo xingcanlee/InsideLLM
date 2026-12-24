@@ -166,7 +166,9 @@ function MainView(p: View) {
   const { c } = p
   return (
     <main class={wrap}>
-      <Navigator {...p} />
+      <Show keyed when={p.ctx}>
+        {(ctx) => <Navigator c={c} ctx={ctx} />}
+      </Show>
       {c.status() && c.status() !== "链接已复制" && (
         <div
           class="mb-2 rounded-md bg-blue-50 p-2 text-center text-xs text-primary lg:hidden"
@@ -189,8 +191,8 @@ export function Explorer() {
   return (
     <div class="explorer min-h-dvh">
       <Switcher c={c} />
-      <Show when={c.context()} keyed>
-        {(ctx) => <MainView c={c} ctx={ctx} />}
+      <Show when={c.model()} keyed>
+        {(_model) => <MainView c={c} ctx={c.context()} />}
       </Show>
     </div>
   )

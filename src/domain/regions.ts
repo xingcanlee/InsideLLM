@@ -60,8 +60,7 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
   const index = typeof focus === "number" ? focus : (m.loop?.start ?? 1)
   const active = focus === "closed" ? undefined : groups.find((r) => index >= r.start && index < r.end)
   const width = Math.max(385, Math.min(1200, Math.floor(available)))
-  const stacked = width < 880,
-    small = width < 600
+  const stacked = width < 880
   const inlineOutput = width >= (m.loop ? 960 : 850)
   const endSpace = inlineOutput ? 280 : 24
   const blockPitchWidth = width - 112 - endSpace
@@ -132,7 +131,6 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
     tiles,
     detail,
     panels,
-    small,
     index,
   }
 }
