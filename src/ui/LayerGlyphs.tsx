@@ -1,4 +1,4 @@
-import { range, type Layer } from "../domain/model"
+import { range, type Layer, type Model } from "../domain/model"
 import { Matrix } from "./Glyphs"
 
 export const color = (a: string) => (["SWA", "GDN", "KDA", "HCA"].includes(a) ? "#10857c" : "#4176ca")
@@ -37,7 +37,15 @@ export function AttentionGlyph(p: { kind: Layer["attention"] }) {
     />
   )
 }
-export function FeedForwardGlyph(p: { l: Layer }) {
+export function FeedForwardGlyph(p: { l: Layer; m: Model }) {
+  if (p.m.kimi && p.l.experts)
+    return (
+      <g data-glyph="latent">
+        <path d="M0 1L7 4V9L0 12Z M21 4L28 1V12L21 9Z" fill="#bb527a" />
+        <path d="M9 3H19V10H9Z" fill="#e795b2" />
+        <path d="M2 12V15H26V12" fill="none" stroke="#92264f" stroke-width="1.6" />
+      </g>
+    )
   const n = p.l.top + p.l.shared
   return p.l.experts ? (
     <g>
@@ -56,24 +64,31 @@ export function FeedForwardGlyph(p: { l: Layer }) {
     <path d="M0 2L12 0V15L0 13ZM16 0L28 2V13L16 15Z" fill="#e2a4b8" stroke="#b2617f" stroke-width=".8" />
   )
 }
-export function ResidualGlyph(p: { streams: number; width: number }) {
+export function ResidualGlyph(p: { m: Model; width: number }) {
+  const streams = p.m.streams
+  if (p.m.kimi)
+    return (
+      <g data-glyph="attnres" stroke="#158579" stroke-width="1.6" fill="none">
+        <path d={`M0 2H${p.width}M${p.width * 0.2} -3q1 5 6 5M${p.width * 0.48} -3q1 5 6 5`} />
+      </g>
+    )
   return (
-    <g stroke={p.streams > 1 ? "#26998e" : "#869bb7"} stroke-width={p.streams > 1 ? 1.1 : 1.4}>
-      {range(p.streams).map((i) => (
-        <path d={`M0 ${(i - (p.streams - 1) / 2) * 2.65}h${p.width}`} />
+    <g stroke={streams > 1 ? "#26998e" : "#869bb7"} stroke-width={streams > 1 ? 1.1 : 1.4}>
+      {range(streams).map((i) => (
+        <path d={`M0 ${(i - (streams - 1) / 2) * 2.65}h${p.width}`} />
       ))}
     </g>
   )
 }
-export function LayerGlyph(p: { l: Layer; streams: number }) {
+export function LayerGlyph(p: { l: Layer; m: Model }) {
   return (
     <g aria-hidden="true">
       <AttentionGlyph kind={p.l.attention} />
       <g transform="translate(30 0)">
-        <FeedForwardGlyph l={p.l} />
+        <FeedForwardGlyph l={p.l} m={p.m} />
       </g>
-      <g transform={p.streams > 1 ? "translate(0 22)" : "translate(0 19)"}>
-        <ResidualGlyph streams={p.streams} width={58} />
+      <g transform={p.m.streams > 1 ? "translate(0 22)" : "translate(0 19)"}>
+        <ResidualGlyph m={p.m} width={58} />
       </g>
     </g>
   )

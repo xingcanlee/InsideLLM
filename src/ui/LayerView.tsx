@@ -1,4 +1,5 @@
-import { denseName, residualName } from "../domain/model"
+import { DepthResidual, SparseBanks } from "./MixingFigures"
+import { moeName, denseName, residualName, inLoop } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
 import { DensePath } from "./Projections"
@@ -7,7 +8,7 @@ import { Show, For } from "solid-js"
 import type { JSX } from "@solidjs/web"
 import { type View } from "../controller"
 import { pressed, range } from "../domain/model"
-import { isFFN, type Part, type Rows } from "../domain/steps"
+import { isFFN, isRead, type Part, type Rows } from "../domain/steps"
 import { MemoryPath, SparsePath, ExpertPath, TapPath, DraftHead } from "./DeepSeekPaths"
 import { ResidualPath, PathPreview } from "./PathPreview"
 import { Icon, MiniFlow, AttentionGrid, ExpertGrid, Projections } from "../visuals"
@@ -88,8 +89,16 @@ function Residual(p: View) {
   return (
     <Block
       part="mhc"
-      name={residualName(m)}
-      preview={multi ? <ResidualPath {...p} /> : undefined}
+      name={m.kimi && !l.index && c.step().id === "read" ? "RMSNorm" : residualName(m)}
+      preview={
+        m.kimi ? (
+          <Show keyed when={c.step()}>
+            {(s) => <DepthResidual m={m} l={l} ffn={isFFN(s)} write={!isRead(s)} />}
+          </Show>
+        ) : multi ? (
+          <ResidualPath {...p} />
+        ) : undefined
+      }
       meta={
         m.gated
           ? `${m.streams} streams · rank ${m.gated.rank}`
@@ -98,7 +107,7 @@ function Residual(p: View) {
             : ""
       }
     >
-      {multi ? (
+      {multi || m.kimi ? (
         <div class="choices m-auto flex flex-wrap items-center justify-center gap-1.5">
           {p.ctx.steps
             .filter((s) => s.part === "mhc")
@@ -202,6 +211,22 @@ function Attention(p: View) {
         <HeadGroups {...p} />
       </Block>
     )
+  if (inLoop(m, l))
+    return (
+      <Block part="csa" name={a} meta={axis} preview={<SparseBanks m={m} l={l} second={r.path === 1} />}>
+        <div class="m-auto flex gap-2">
+          {["第一轮 · DSA", "第二轮 · 双缓存"].map((name, i) => (
+            <button
+              class={toggle}
+              aria-pressed={pressed(r.path === i)}
+              onClick={() => c.show("attn", { path: i, tab: 0 })}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      </Block>
+    )
   function summary(): Rows {
     if (a === "GDN" || a === "KDA")
       return [
@@ -294,7 +319,7 @@ function FFN(p: View) {
     )
   const meta = `${l.experts} experts · ${l.hash ? "Hash" : "Top"}-${l.top}${l.shared ? " + " + l.shared : ""}`
   return (
-    <Block part="moe" name="MoE" meta={meta} preview={<ExpertPath {...p} />}>
+    <Block part="moe" name={moeName(m)} meta={meta} preview={<ExpertPath {...p} />}>
       <div class="pool flex w-[63%] items-center gap-3.5 max-sm:gap-2">
         <ExpertGrid count={l.experts} ids={c.selected()} value={r.expert} pick={select} />
         {l.shared > 0 && (

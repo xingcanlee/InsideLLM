@@ -1,3 +1,4 @@
+import { LatentExperts } from "./MixingFigures"
 import { FlashPath, Sigmoid } from "./FlashPath"
 import { range } from "../domain/model"
 import type { View } from "../controller"
@@ -295,6 +296,8 @@ export function SparsePath(p: View & { interactive?: boolean }) {
 
 export function ExpertPath(p: View) {
   const { l } = p.ctx
+  if (p.ctx.m.kimi)
+    return <LatentExperts m={p.ctx.m} l={l} selected={p.c.selected()} expert={p.c.route.expert} />
   const count = l.top
   const bottom = l.shared ? 99 : 119
   const lane = (bottom - 15) / count

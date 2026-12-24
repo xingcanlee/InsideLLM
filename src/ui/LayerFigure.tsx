@@ -2,7 +2,7 @@ import { MemoryPath, TapPath, CachePath, DraftHead, SparsePath, ExpertPath } fro
 import { MultiStream, streamHeight } from "./MultiStream"
 import { DensePath, SingleStream } from "./Projections"
 import type { Context, View } from "../controller"
-import { attnRes, range, inLoop } from "../domain/model"
+import { denseName, moeName, attnRes, range, inLoop } from "../domain/model"
 import { paths } from "../domain/steps"
 import { Matrix, Area, Add, MathLabel, Wire } from "./Glyphs"
 
@@ -99,7 +99,7 @@ function CompactFFN(p: View) {
     <Area {...p} id="ffn" x={504} y={5} w={392} h={136}>
       <rect class="field" x="516" y="15" width="369" height="122" />
       <text class="symbol" x="523" y="35">
-        {moe ? "MoE" : p.ctx.m.kimi ? "SiTU-GLU" : "SwiGLU"}
+        {moe ? moeName(p.ctx.m) : denseName(p.ctx.m)}
       </text>
       {moe ? (
         <g transform="translate(525 45) scale(.55)">

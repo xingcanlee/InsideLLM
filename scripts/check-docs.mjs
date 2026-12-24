@@ -1,3 +1,5 @@
+import { compile } from "./models.ts"
+import { parseFocus } from "../src/domain/regions.ts"
 import { loadFacts } from "./sources.ts"
 import assert from "node:assert/strict"
 import { access, readFile, readdir } from "node:fs/promises"
@@ -25,9 +27,12 @@ for (const file of files) {
     if (href.startsWith("http://127.0.0.1:5173/")) {
       const { hash } = new URL(href)
       if (hash) {
-        const [, id, kind, index] = hash.split("/")
+        const [path, query] = hash.split("?")
+        const [, id, kind, index] = path.split("/")
         const model = facts.find((f) => f.id === id)
         assert(model, href)
+        const focus = new URLSearchParams(query).get("focus")
+        if (focus !== null) assert(kind === undefined && parseFocus(compile(model), focus) !== null, href)
         if (kind !== undefined) {
           assert(kind === "layer" || kind === "dspark", href)
           const { config } = model

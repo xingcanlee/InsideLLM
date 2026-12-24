@@ -1,3 +1,4 @@
+import { parseFocus, type Focus } from "./regions.ts"
 import { defaults, type Scenario } from "./fusion.ts"
 import type { Model, Phase, Layer } from "./model.ts"
 import { exampleExperts } from "./model.ts"
@@ -5,6 +6,7 @@ import { stepsFor, type StepId } from "./steps.ts"
 
 export const tabs = ["机制", "张量", "融合"]
 export type Route = {
+  focus: Focus
   view: "model" | "layer" | "module"
   model: string
   supportsFusion: boolean
@@ -27,6 +29,7 @@ export function initial(m: Model, l: Layer, phase: Phase = "decode", step?: Step
   const steps = stepsFor(m, l, phase)
   const token = Math.min(m.context - 1, Math.max(0, q))
   return {
+    focus: null,
     view: step ? "module" : "layer",
     model: m.id,
     supportsFusion: !!m.flash,
@@ -70,6 +73,7 @@ export function href(r: Route, scenario: Scenario = defaults) {
   const layer = `${root}/${r.draft ? "dspark" : "layer"}/${r.layer}`
   const base = r.view === "model" ? root : r.view === "layer" ? layer : layer + "/" + r.step
   const query = new URLSearchParams()
+  if (r.view === "model" && r.focus !== null) query.set("focus", String(r.focus))
   for (const key of [
     "tab",
     "token",
@@ -139,6 +143,7 @@ export function parseRoute(models: Model[], hash: string): Route {
     num("token", model.context - 1, 4094),
   )
   route.view = overview ? "model" : step ? "module" : "layer"
+  if (overview) route.focus = parseFocus(model, params.get("focus"))
   route.tab = num("tab", 2, params.get("view") === "fusion" ? 2 : 0)
   route.group = layer.attention === "GQA" ? num("group", model.kvHeads - 1) : 0
   route.gram = num("gram", 2, 1)

@@ -2,7 +2,7 @@ import { cn, dialogStyle, dialogHeader, iconButton, button, paragraph } from "./
 import { Formula, Value } from "./Formula"
 import { createEffect, untrack } from "solid-js"
 import { graphFor, layoutKey, size, type Layout } from "../domain/graph"
-import { label, pressed } from "../domain/model"
+import { inLoop, label, pressed } from "../domain/model"
 import catalog from "../generated/catalog.json"
 import type { View } from "../controller"
 import { boundaries, gate } from "../domain/fusion"
@@ -27,10 +27,10 @@ export function Operators(p: View) {
     readout ? readoutBox(ops[i].id, multi) : { x: layout.nodes[i][0], y: layout.nodes[i][1], ...size }
   const preferred = {
     memory: "gate",
-    attn: "attn-score",
+    attn: inLoop(m, l) && c.route.path === 1 ? "joint" : "attn-score",
     ffn: l.experts ? "router" : "mul",
-    read: "reduce",
-    mix: "reduce",
+    read: m.kimi ? "attnres" : "reduce",
+    mix: m.kimi ? "attnres" : "reduce",
     write: "sum",
     inject: "sum",
     taps: "cat",

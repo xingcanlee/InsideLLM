@@ -14,6 +14,7 @@ export function DiagramCanvas(p: {
   children: JSX.Element
   grid?: boolean
   preserveView?: boolean
+  toolbar?: JSX.Element
   separateBar?: boolean
   scrollPage?: boolean
   padding?: number
@@ -117,6 +118,7 @@ export function DiagramCanvas(p: {
   )
   return (
     <>
+      {p.toolbar}
       <div
         class={cn(
           "boardBar z-10 flex items-center rounded-lg border border-line bg-white/95 p-0.5 shadow-xs",

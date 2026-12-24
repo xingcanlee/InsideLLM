@@ -104,6 +104,7 @@ export function role(l: Layer) {
 export const inLoop = (m: Model, l: Layer) =>
   !!m.loop && l.index >= m.loop.start && l.index < m.loop.start + m.loop.length
 export const expertWidth = (m: Model, l: Layer) => (l.experts && m.kimi ? m.kimi.latent : m.dim)
+export const moeName = (m: Model) => (m.kimi ? "LatentMoE" : "MoE")
 export const denseName = (m: Model) => (m.kimi ? "SiTU-GLU" : "SwiGLU")
 export const gatedShared = (m: Model) => !!m.linear && !m.kimi
 export const residualName = (m: Model) =>

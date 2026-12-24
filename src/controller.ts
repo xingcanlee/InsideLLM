@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, createStore, onCleanup } from "solid-js"
 import { models } from "./domain/catalog"
 import { exampleExperts, label, nameOf, type Layer, type Phase } from "./domain/model"
+import { regions } from "./domain/regions"
 import { href, initial, parseRoute, parseScenario, type Route } from "./domain/navigation"
 import { stepsFor, type StepId } from "./domain/steps"
 
@@ -40,6 +41,7 @@ export function createExplorer() {
   function overview(m = model()) {
     if (m !== model()) setHighlight("全部")
     const target = initial(m, m.layers[0])
+    if (m === model() && route.view !== "model" && regions(m).length) target.focus = route.layer
     apply({ ...target, view: "model" }, true)
   }
   function apply(next: Route, push = false) {

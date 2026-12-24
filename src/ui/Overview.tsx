@@ -1,4 +1,4 @@
-import { denseName, inLoop } from "../domain/model"
+import { moeName, denseName, inLoop } from "../domain/model"
 import { accents, color, LayerGlyph } from "./LayerGlyphs"
 import { createMemo, For } from "solid-js"
 import type { View } from "../controller"
@@ -128,7 +128,18 @@ type MapView = View & {
   activate: (l: Layer, node: SVGGElement) => void
   current?: Layer
 }
-function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<number, string> }) {
+export function LayerTile(
+  p: View & {
+    tile: Tile
+    mixed: boolean
+    relations: Map<number, string>
+    current?: Layer
+    preview?: Preview
+    activate: MapView["activate"]
+    narrowSharing: boolean
+    selectable?: boolean
+  },
+) {
   const { x, y, w, h, l } = p.tile,
     t = describeLayer(p.ctx.m, l)
   const trace = () => {
@@ -143,7 +154,7 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
   const memory = l.memory ? "Engram" : l.ple ? "PLE" : ""
   const title = action || memory || (p.mixed ? l.attention : "")
   const dual = !!action && !!memory
-  const narrow = s.indexed && p.layout.narrowSharing
+  const narrow = s.indexed && p.narrowSharing
   const tint = s.publishes
     ? accents.生成候选池
     : s.producer
@@ -162,12 +173,15 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
       data-role={action || l.attention}
       data-highlight={selected() ? "yes" : undefined}
       transform={`translate(${x - w / 2} ${y - h / 2})`}
-      opacity={trace() ? 1 : !match() ? 0.2 : p.relations.size ? 0.48 : 1}
+      opacity={trace() ? 1 : !match() ? 0.2 : p.relations.size ? (p.selectable ? 0.79 : 0.48) : 1}
     >
       <Target
         name={t.name}
-        hint={[memory, l.attention, l.experts ? "MoE" : "Dense", t.secondary].filter(Boolean).join(" ")}
-        preview={(node) => p.preview(l, node)}
+        hint={[memory, l.attention, l.experts ? moeName(p.ctx.m) : "Dense", t.secondary]
+          .filter(Boolean)
+          .join(" ")}
+        preview={p.preview ? (node) => p.preview?.(l, node) : undefined}
+        selected={p.selectable ? p.current === l : undefined}
         action={(node) => p.activate(l, node)}
       >
         <rect
@@ -176,15 +190,17 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
           height={h}
           rx="5"
           fill={
-            s.localIndex
-              ? s.reselect
-                ? "#fff7e9"
-                : s.publishes
-                  ? "#f1f1ff"
-                  : "#eef5ff"
-              : memory
-                ? "#f8f5ff"
-                : "#fff"
+            p.selectable && p.current === l
+              ? "#e3eeff"
+              : s.localIndex
+                ? s.reselect
+                  ? "#fff7e9"
+                  : s.publishes
+                    ? "#f1f1ff"
+                    : "#eef5ff"
+                : memory
+                  ? "#f8f5ff"
+                  : "#fff"
           }
           stroke={
             selected()
@@ -233,7 +249,7 @@ function LayerTile(p: MapView & { tile: Tile; mixed: boolean; relations: Map<num
           </text>
         )}
         <g transform={`translate(${gx} ${gy}) scale(${glyphScale})`}>
-          <LayerGlyph l={l} streams={p.ctx.m.streams} />
+          <LayerGlyph l={l} m={p.ctx.m} />
         </g>
       </Target>
     </g>
@@ -244,7 +260,7 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
   const { first: l, kinds, y, last } = p.band,
     m = p.ctx.m
   const ffn = l.experts
-    ? (l.hash ? "Hash MoE" : "MoE") + " " + l.top + (l.shared ? " + " + l.shared : "")
+    ? (l.hash ? "Hash MoE" : moeName(m)) + " " + l.top + (l.shared ? " + " + l.shared : "")
     : denseName(m)
   const detail = inLoop(m, l)
     ? `循环 ${m.loop!.cycles} 轮`
@@ -404,7 +420,13 @@ export function ModelFigure(p: MapView) {
           {b.lines.map((row) => (
             <g data-band={row[0].l.index}>
               {row.map((tile) => (
-                <LayerTile {...p} relations={relations()} tile={tile} mixed={b.kinds.length > 1} />
+                <LayerTile
+                  {...p}
+                  narrowSharing={g.narrowSharing}
+                  relations={relations()}
+                  tile={tile}
+                  mixed={b.kinds.length > 1}
+                />
               ))}
             </g>
           ))}

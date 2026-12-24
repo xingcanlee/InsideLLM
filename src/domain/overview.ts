@@ -1,10 +1,10 @@
-import { denseName, residualName, inLoop } from "./model.ts"
+import { denseName, moeName, residualName, inLoop } from "./model.ts"
 import { label, role, type Layer, type Model } from "./model.ts"
 import { sharing } from "./mechanisms/flash.ts"
 
 export function describeLayer(m: Model, l: Layer) {
   const s = sharing(m, l)
-  const tags = [l.attention, l.experts ? "MoE" : "Dense", residualName(m)]
+  const tags = [l.attention, l.experts ? moeName(m) : "Dense", residualName(m)]
   if (inLoop(m, l)) tags.push("Loop")
   if (l.ple) tags.push("PLE")
   if (l.memory) tags.push("Engram")
@@ -33,8 +33,10 @@ export function describeLayer(m: Model, l: Layer) {
             ? "全复用"
             : ""
   const summary =
-    action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? "MoE" : denseName(m)))
+    action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? moeName(m) : denseName(m)))
   const details = [
+    m.kimi ? `AttnRes · B${Math.floor(l.index / m.kimi.block)}` : null,
+    m.kimi && l.experts ? `路由宽度 ${m.kimi.latent}，共享宽度 ${m.dim}` : null,
     inLoop(m, l) ? `循环 ${m.loop!.cycles} 轮，第二轮额外读取 ${m.loop!.window} 个局部位置` : null,
     l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
     s.indexOnly
@@ -171,6 +173,7 @@ export const terms: Record<string, string> = {
   "Gated residual": "使用低秩门控进行多路读出，写回时保留每条原始残差。",
   GQA: "多个查询头共用同一组键和值。",
   KDA: "Kimi Delta Attention，逐通道衰减并更新每个头的递归状态。",
+  LatentMoE: "路由专家在低维空间计算，加权汇总后归一化、升维。共享专家保留原宽度。",
   AttnRes: "在已存残差块与当前块前缀上做深度注意力，按权重汇总各块。",
   Loop: "同一组层使用相同权重执行两轮。每轮入口根据归一化输入生成门值，控制出口保留的更新量。第二轮联合读取首轮稀疏 KV 与本轮滑窗。",
   GDN: "Gated DeltaNet，通过门控的 Delta 规则更新状态。",

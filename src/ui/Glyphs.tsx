@@ -9,6 +9,7 @@ export function Target(p: {
   action: (node: SVGGElement) => void
   id?: string
   preview?: (node: SVGGElement | null) => void
+  expanded?: boolean
   selected?: boolean
   tone?: string
   children: JSX.Element
@@ -19,6 +20,7 @@ export function Target(p: {
       role="button"
       tabindex="0"
       aria-label={p.name}
+      aria-expanded={p.expanded === undefined ? undefined : p.expanded ? "true" : "false"}
       aria-pressed={p.selected === undefined ? undefined : p.selected ? "true" : "false"}
       data-step={p.id}
       onPointerEnter={(e) => {

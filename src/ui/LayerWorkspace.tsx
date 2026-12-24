@@ -1,4 +1,5 @@
 import { createSignal, Show, onCleanup } from "solid-js"
+import { inLoop } from "../domain/model"
 import type { View } from "../controller"
 import { Icon } from "../visuals"
 import { Architecture } from "./Architecture"
@@ -23,7 +24,9 @@ function ModuleBody(p: View) {
               tex={
                 c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
                   ? "g_j=0 \\implies x'_j=x_j"
-                  : c.step().formula
+                  : c.step().id === "attn" && inLoop(p.ctx.m, p.ctx.l) && !c.route.path
+                    ? "y_1=\\operatorname{Attn}(Q_1,K_1[\\mathcal I],V_1[\\mathcal I])"
+                    : c.step().formula
               }
               display
             />

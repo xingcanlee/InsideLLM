@@ -5,7 +5,7 @@ import { ChoiceMenu } from "./ChoiceMenu"
 import { Formula } from "./Formula"
 import { For, Show, createMemo } from "solid-js"
 import type { View } from "../controller"
-import { denseName, label, hf, pressed, slots, windowStart } from "../domain/model"
+import { denseName, inLoop, label, hf, pressed, slots, windowStart } from "../domain/model"
 import { tabs } from "../domain/navigation"
 import { isFFN, type Step } from "../domain/steps"
 import { boundaries, defaults, gate } from "../domain/fusion"
@@ -240,7 +240,15 @@ function AttentionInfo(p: View) {
           Top-K · {plan.localIndex ? "本层" : "L" + l.selection}
         </button>
       )}
-      {a === "MSA" || a === "QSA" ? (
+      {inLoop(m, l) && r.path === 1 ? (
+        <Facts
+          rows={[
+            ["首轮稀疏 KV", `L${l.index}`],
+            ["Top-K 上限", String(Math.min(r.token + 1, m.budget))],
+            ["本轮滑窗", String(Math.min(m.loop!.window, r.token + 1))],
+          ]}
+        />
+      ) : a === "MSA" || a === "QSA" ? (
         <Facts
           rows={[
             ["可见位置", String(r.token + 1)],

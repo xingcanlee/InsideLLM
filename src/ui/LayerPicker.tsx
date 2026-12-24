@@ -1,7 +1,7 @@
 import { cn, trigger, button, dialogStyle, dialogHeader, iconButton } from "./styles"
 import { createMemo, createSignal, For } from "solid-js"
 import { describeLayer } from "../domain/overview"
-import { label, nameOf, pressed, type Layer } from "../domain/model"
+import { moeName, label, nameOf, pressed, type Layer } from "../domain/model"
 import type { View } from "../controller"
 import { Icon } from "../visuals"
 
@@ -142,7 +142,7 @@ export function LayerPicker(p: View) {
                               <b class="font-mono text-[13px] font-semibold">{label(item.layer)}</b>
                               <span>
                                 {item.layer.ple ? "PLE / " : item.layer.memory ? "Engram / " : ""}
-                                {item.layer.attention} / {item.layer.experts ? "MoE" : "Dense"}
+                                {item.layer.attention} / {item.layer.experts ? moeName(m) : "Dense"}
                               </span>
                               {item.secondary && <small class="ml-auto text-[11px]">{item.secondary}</small>}
                             </button>

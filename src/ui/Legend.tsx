@@ -1,4 +1,4 @@
-import { residualName } from "../domain/model"
+import { moeName, residualName } from "../domain/model"
 import { For } from "solid-js"
 import type { View } from "../controller"
 import type { Model } from "../domain/model"
@@ -9,7 +9,9 @@ import { Icon } from "../visuals"
 
 function LegendGlyph(p: { name: string; m: Model }) {
   const a = p.m.layers.find((l) => l.attention === p.name)?.attention
-  const layer = p.m.layers.find((l) => (p.name === "MoE" ? l.experts : p.name === "Dense" && !l.experts))
+  const layer = p.m.layers.find((l) =>
+    p.name === "MoE" || p.name === "LatentMoE" ? l.experts : p.name === "Dense" && !l.experts,
+  )
   if (!a && !layer && !["mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name))
     return <i aria-hidden="true" class="size-2 rounded-[2px]" style={{ background: accents[p.name] }} />
   return (
@@ -17,10 +19,10 @@ function LegendGlyph(p: { name: string; m: Model }) {
       {a ? (
         <AttentionGlyph kind={a} />
       ) : layer ? (
-        <FeedForwardGlyph l={layer} />
+        <FeedForwardGlyph m={p.m} l={layer} />
       ) : (
         <g transform="translate(0 8)">
-          <ResidualGlyph streams={p.m.streams} width={26} />
+          <ResidualGlyph m={p.m} width={26} />
         </g>
       )}
     </svg>
@@ -45,7 +47,7 @@ export function Legend(p: View) {
       "Loop",
     ].filter((t) => available.has(t)),
     ...(m.memory ? ["Engram"] : []),
-    ...(m.layers.some((l) => l.experts) ? ["MoE"] : []),
+    ...(m.layers.some((l) => l.experts) ? [moeName(m)] : []),
     ...(m.layers.some((l) => !l.experts) ? ["Dense"] : []),
     residualName(m),
     ...(m.spark ? ["DSpark"] : []),

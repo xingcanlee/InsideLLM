@@ -19,6 +19,12 @@ pnpm dev
 
 默认打开 [本地站点](http://127.0.0.1:5173/)。浏览器无需 Python、权重、网络推理服务或加速卡。`pnpm build` 生成可部署到 GitHub Pages 的 `dist/`。执行 `pnpm preview` 即可在本地查看构建结果。
 
+## 在画布上展开分区
+
+- [GLM-5.4 的 L27](http://127.0.0.1:5173/#/glm54?focus=27) 在同一组权重上执行两轮。沿蓝色回边查看循环范围，选择层号，对照首轮稀疏注意力与第二轮双缓存读取。
+- [Kimi-K3.1-Pro 的 B2](http://127.0.0.1:5173/#/kimi-k31-pro?focus=27) 展示 AttnRes 读取的历史块和当前前缀，以及 LatentMoE 中路由专家和共享专家的不同宽度。切到 L24 可查看块边界。
+- 点击已展开的分区可收起。点击下方机制图进入模块，或用“进入层图”查看整层。切换“全部层”可沿完整主干逐层浏览。键盘可用 Tab 定位，用 Enter 或空格选择。
+
 ## 模型覆盖
 
 打开左上角[模型菜单](docs/figures/menu.png)，选择系列或搜索版本号和机制名。输入 `IndexShare` 可筛选共享索引的 [GLM 版本](docs/figures/glm-menu.png)，输入 `QSA` 可比较 Qwen3.8-Flash-Next 和 Qwen4。方向键切换候选，回车打开模型。

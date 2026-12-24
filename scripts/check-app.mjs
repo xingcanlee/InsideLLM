@@ -28,6 +28,11 @@ try {
   const read = () => el(".reading").innerText()
   const step = (id) => click(`[data-step="${id}"] .hotspot`)
   const layer = (i) => click(`[aria-label="L${i}"]`)
+  const fullMap = async () => {
+    const all = page.getByRole("button", { name: "全部层", exact: true })
+    if (await all.count()) await all.click()
+    await el("[data-layer=L0]").waitFor()
+  }
   const model = async (id) => {
     await click(".modelName")
     await click(`[data-choice="${id}"]`)
@@ -339,6 +344,48 @@ try {
   ]) {
     await model(id)
     await el(".paper").first().waitFor()
+    if (["glm54", "kimi-k3", "kimi-k31-pro"].includes(id)) {
+      const loop = id === "glm54"
+      const toggle = (name) => el(`[data-region="${name}"] .target`)
+      const first = loop ? "Loop" : "B0"
+      assert.equal(await toggle(first).getAttribute("aria-expanded"), "true")
+      await toggle(first).press("Enter")
+      await page.waitForURL(/focus=closed/)
+      assert.equal(await el("[data-layer]").count(), 0)
+      await toggle(loop ? "Loop" : "B2").click()
+      await layer(27)
+      await page.waitForURL(/focus=27/)
+      const opened = toggle(loop ? "Loop" : "B2")
+      await opened.click()
+      await page.waitForURL(/focus=closed/)
+      await opened.click()
+      await page.waitForURL(/focus=27/)
+      await page.reload()
+      await el('[data-layer="L27"] [aria-pressed=true]').waitFor()
+      assert.equal(await el("[data-layer]").count(), loop ? 28 : 12)
+      await el(loop ? "[data-feedback]" : "[data-depth='2']").waitFor()
+      if (!loop) await el("[data-mechanism=latent]").waitFor()
+      for (const w of [320, 390, 768, 1280]) await width(w)
+      await click(loop ? '[aria-label="查看 第二轮 · 双缓存"]' : '[aria-label="查看 AttnRes"]')
+      await page.waitForURL(loop ? /layer\/27\/attn\?path=1/ : /layer\/27\/read/)
+      if (loop) {
+        await verify(".moduleCard", "联合 Softmax")
+        await page.getByRole("button", { name: "第一轮 · DSA" }).click()
+        await verify(".moduleCard", "复用 L26 索引")
+      }
+      await click(".homeMap")
+      await page.waitForURL(/focus=27/)
+      if (!loop) {
+        await click('[aria-label="查看 LatentMoE"]')
+        await page.waitForURL(/layer\/27\/ffn/)
+        await verify(".moduleCard", "LatentMoE")
+        await click(".homeMap")
+      }
+      await fullMap()
+      await page.getByRole("button", { name: "分区", exact: true }).click()
+      await page.waitForURL(/focus=27/)
+      await fullMap()
+    }
     assert.equal(await el(".paper [aria-label^=L]").count(), n)
     assert.equal(await el("[data-flow]").count(), n + 3)
     assert.equal(
@@ -366,6 +413,7 @@ try {
     for (const w of [320, 390, 1440]) await width(w)
     const open = async (i, part) => {
       await click(".homeMap")
+      await fullMap()
       await layer(i)
       await step(part)
     }

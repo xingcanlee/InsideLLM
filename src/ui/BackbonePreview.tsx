@@ -1,4 +1,4 @@
-import type { Layer, Model } from "../domain/model"
+import { moeName, expertWidth, type Layer, type Model } from "../domain/model"
 import { describeLayer } from "../domain/overview"
 import { Formula } from "./Formula"
 import { Icon } from "../visuals"
@@ -64,7 +64,7 @@ export function LayerPreview(p: {
         <strong class="text-[14px] text-ink">
           {t.name} {l.attention}
         </strong>
-        <span class="text-primary">{t.secondary || (l.experts ? "MoE" : "Dense")}</span>
+        <span class="text-primary">{t.secondary || (l.experts ? moeName(p.m) : "Dense")}</span>
         {!pinned && (
           <button class={iconButton} aria-label="固定预览" title="固定预览 (P)" onClick={p.pin}>
             <Icon name="pin" />
@@ -88,8 +88,8 @@ export function LayerPreview(p: {
         <p>{line}</p>
       ))}
       <div class="mt-2 flex justify-between border-t border-line pt-2">
-        <span>FFN</span>
-        <Formula tex={`${p.m.dim} \\to ${l.intermediate} \\to ${p.m.dim}`} />
+        <span>{p.m.kimi && l.experts ? "路由专家" : "FFN"}</span>
+        <Formula tex={`${expertWidth(p.m, l)} \\to ${l.intermediate} \\to ${expertWidth(p.m, l)}`} />
       </div>
       {p.m.streams > 1 && (
         <div class="flex justify-between">

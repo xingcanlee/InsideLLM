@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { attnRes, range } from "../domain/model"
+import { moeName, attnRes, range } from "../domain/model"
 import type { View } from "../controller"
 import { Wire, Matrix, Area, Add, MathLabel } from "./Glyphs"
 
@@ -249,7 +249,7 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
               <Area {...p} id="ffn" x={287} y={43} w={690} h={196}>
                 <rect x="288" y="44" width="688" height="194" class="field" />
                 <text x="307" y="70" class="heading">
-                  MoE
+                  {moeName(m)}
                 </text>
                 <path class="wire" d="M288 144H322M942 144H976" />
                 <g transform="translate(322 70)">{p.otherFFN()}</g>

@@ -2,6 +2,7 @@ import { outputProjection, sharing, draftContext } from "./mechanisms/flash.ts"
 import {
   attnRes,
   denseName,
+  moeName,
   gatedShared,
   expertWidth,
   inLoop,
@@ -267,10 +268,13 @@ function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write"): 
       ],
       body: read
         ? blocks
-          ? "已存块与当前块前缀一起参与深度注意力。对归一化向量打分，跨块 Softmax 后加权汇总原向量，再做 RMSNorm。"
+          ? (boundary ? "先读取上一块的完整前缀，写回时再存档。" : "当前前缀与已存块一起参与深度注意力。") +
+            "对归一化向量打分，跨块 Softmax 后加权汇总原向量，再做 RMSNorm。"
           : "首层直接归一化输入，原始嵌入作为第一个已存块。"
         : boundary
-          ? "保存原前缀，Attention 输出直接初始化新块。"
+          ? l.index
+            ? "保存上一块的完整前缀，Attention 输出初始化新块。"
+            : "保存原始嵌入，Attention 输出初始化首块。"
           : "把子层输出累加到当前块前缀，供下一个子层读取。",
       formula: read
         ? blocks
@@ -367,7 +371,7 @@ function feedForward(m: Model, l: Layer): Step {
   return {
     id: "ffn",
     part: "moe",
-    name: moe ? "MoE" : denseName(m),
+    name: moe ? moeName(m) : denseName(m),
     sub: moe ? `${l.top} routed${l.shared ? " + " + l.shared + " shared" : ""}` : `${d} \\to ${k} \\to ${d}`,
     rows,
     body:
