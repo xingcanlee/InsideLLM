@@ -70,6 +70,7 @@ export function kimi(c: Extract<Config, { model_type: "kimi_linear" }>, check: C
       upBeta: c.activation_situ_linear_beta,
       gateFloor: a.gate_lower_bound,
       extraKey: c.qk_rope_head_dim,
+      indexNorm: dsa?.index_k_norm_type,
     },
     implementation: "models/kimi_k3/nvidia/model.py",
   }

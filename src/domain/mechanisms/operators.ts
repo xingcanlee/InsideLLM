@@ -133,6 +133,7 @@ const kinds: Record<string, OperatorKind> = {
   "index-score": "index",
   "index-q": "projection",
   "index-key": "projection",
+  "index-norm": "norm",
   blocks: "positions",
   visible: "positions",
   gates: "gating",

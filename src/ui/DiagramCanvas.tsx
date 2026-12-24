@@ -16,7 +16,7 @@ export function DiagramCanvas(p: {
   preserveView?: boolean
   toolbar?: JSX.Element
   separateBar?: boolean
-  scrollPage?: boolean
+  contentHeight?: number
   padding?: number
   maxFit?: number
   onViewport?: (availableWidth: number) => void
@@ -25,13 +25,14 @@ export function DiagramCanvas(p: {
   const [scale, setScale] = createSignal(1)
   const min = 0.08,
     max = 5
-  let surface!: SVGSVGElement, drawing!: SVGGElement
+  let surface!: SVGSVGElement, drawing!: SVGGElement, viewport!: HTMLDivElement
+  const [scrollable, setScrollable] = createSignal(false)
   const [fitScale, setFitScale] = createSignal(1)
   const behavior = zoom<SVGSVGElement, unknown>()
     .scaleExtent([min, max])
     .clickDistance(5)
     .filter((e) => {
-      if (p.scrollPage && e.type === "wheel" && !e.ctrlKey && zoomTransform(surface).k <= fitScale())
+      if (scrollable() && e.type === "wheel" && !e.ctrlKey && zoomTransform(surface).k <= fitScale())
         return false
       return (!e.ctrlKey || e.type === "wheel") && !e.button
     })
@@ -96,6 +97,7 @@ export function DiagramCanvas(p: {
       const observer = new ResizeObserver(() => {
         // A transform does not resize the canvas. Only row layout can change
         // its outer height, so defer that update outside the observer cycle.
+        setScrollable(viewport.scrollHeight > viewport.clientHeight + 1)
         fit(true)
         if (!p.onViewport) return
         cancelAnimationFrame(frame)
@@ -105,6 +107,7 @@ export function DiagramCanvas(p: {
         })
       })
       observer.observe(surface)
+      observer.observe(viewport)
       return () => {
         cancelAnimationFrame(frame)
         observer.disconnect()
@@ -156,18 +159,29 @@ export function DiagramCanvas(p: {
           </button>
         </div>
       </div>
-      <svg
+      <div
         class={cn(
-          "paper block min-h-0 w-full flex-1 cursor-grab touch-none select-none active:cursor-grabbing",
-          p.grid !== false && "dot-grid",
+          "canvasViewport flex min-h-0 min-w-0 flex-1 flex-col",
+          p.contentHeight !== undefined && "scroll-surface scroll-stable overflow-y-auto overscroll-contain",
         )}
-        style={{ "touch-action": p.scrollPage && scale() <= fitScale() ? "pan-y" : "none" }}
-        ref={surface}
-        aria-label={p.label}
+        ref={viewport}
       >
-        <ArrowTip />
-        <g ref={drawing}>{p.children}</g>
-      </svg>
+        <svg
+          class={cn(
+            "paper block min-h-0 w-full flex-1 cursor-grab touch-none select-none active:cursor-grabbing",
+            p.grid !== false && "dot-grid",
+          )}
+          style={{
+            "min-height": p.contentHeight !== undefined ? p.contentHeight + "px" : undefined,
+            "touch-action": scrollable() && scale() <= fitScale() ? "pan-y" : "none",
+          }}
+          ref={surface}
+          aria-label={p.label}
+        >
+          <ArrowTip />
+          <g ref={drawing}>{p.children}</g>
+        </svg>
+      </div>
     </>
   )
 }

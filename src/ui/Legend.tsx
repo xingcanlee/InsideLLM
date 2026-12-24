@@ -3,7 +3,7 @@ import { For } from "solid-js"
 import type { View } from "../controller"
 import type { Model } from "../domain/model"
 import { terms, describeLayer } from "../domain/overview"
-import { accents, AttentionGlyph, FeedForwardGlyph, ResidualGlyph } from "./LayerGlyphs"
+import { accents, CacheGlyph, AttentionGlyph, FeedForwardGlyph, ResidualGlyph } from "./LayerGlyphs"
 import { cn, dialogHeader, dialogStyle, iconButton } from "./styles"
 import { Icon } from "../visuals"
 
@@ -12,11 +12,18 @@ function LegendGlyph(p: { name: string; m: Model }) {
   const layer = p.m.layers.find((l) =>
     p.name === "MoE" || p.name === "LatentMoE" ? l.experts : p.name === "Dense" && !l.experts,
   )
-  if (!a && !layer && !["mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name))
+  if (
+    p.name !== "全复用" &&
+    !a &&
+    !layer &&
+    !["mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name)
+  )
     return <i aria-hidden="true" class="size-2 rounded-[2px]" style={{ background: accents[p.name] }} />
   return (
     <svg width="20" height="14" viewBox="0 0 28 16" aria-hidden="true">
-      {a ? (
+      {a === "CSA2" || p.name === "全复用" ? (
+        <CacheGlyph ratio={1} reuse={p.name === "全复用"} />
+      ) : a ? (
         <AttentionGlyph kind={a} />
       ) : layer ? (
         <FeedForwardGlyph m={p.m} l={layer} />
@@ -54,7 +61,7 @@ export function Legend(p: View) {
   ]
   let dialog!: HTMLDialogElement
   return (
-    <div class="legend relative flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-1.5 text-xs text-body max-sm:gap-x-2 max-sm:text-[11px]">
+    <div class="legend relative flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-1.5 text-xs text-body max-sm:gap-x-2 max-sm:text-[11px]">
       <For each={names}>
         {(name) => (
           <button

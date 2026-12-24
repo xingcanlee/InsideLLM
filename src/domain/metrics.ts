@@ -17,14 +17,22 @@ export function metrics(m: Model, l: Layer, s: Step) {
   if (s.part === "moe") {
     const single = 3 * m.dim * l.intermediate
     const routed = 3 * expertWidth(m, l) * l.intermediate
-    const total = routed * Math.max(1, l.experts) + single * l.shared
-    const active = routed * Math.max(1, l.top) + single * l.shared
+    // The latent pair runs once per token, outside the top-k expert dispatch.
+    const latent = m.kimi && l.experts ? m.kimi.latent : 0
+    const pair = 2 * m.dim * latent
+    const total = routed * Math.max(1, l.experts) + single * l.shared + pair
+    const active = routed * Math.max(1, l.top) + single * l.shared + pair
+    if (latent)
+      return {
+        title: "LatentMoE 投影",
+        total,
+        active,
+        formula: String.raw`3 \times ${l.intermediate}(${l.experts}\times ${latent}+${l.shared}\times ${m.dim})+2\times ${m.dim}\times ${latent}`,
+        note: `每个 Token 激活 ${l.top} 个路由专家和 ${l.shared} 个共享专家。总数与激活数均含外层降维和升维投影（共 ${pair.toLocaleString("en-US")} 个参数），不含路由器和归一化权重。`,
+      }
     return {
       title: l.experts ? "专家投影" : "前馈投影",
-      formula:
-        m.kimi && l.experts
-          ? `3 \\times ${l.intermediate} (${l.experts}\\times ${m.kimi.latent} + ${l.shared}\\times ${m.dim})`
-          : `3 \\times ${m.dim} \\times ${l.intermediate}`,
+      formula: `3 \\times ${m.dim} \\times ${l.intermediate}`,
       total,
       active,
       note: l.experts

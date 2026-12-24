@@ -53,7 +53,15 @@ export type Model = {
   }
   swigluOai?: { limit: number; alpha: number }
   loop?: { start: number; length: number; cycles: number; window: number }
-  kimi?: { block: number; latent: number; beta: number; upBeta: number; gateFloor: number; extraKey: number }
+  kimi?: {
+    block: number
+    latent: number
+    beta: number
+    upBeta: number
+    gateFloor: number
+    extraKey: number
+    indexNorm?: "layernorm" | "rmsnorm"
+  }
   implementation?: string
   flash?: { groups: number; rank: number; limit: number; score: string }
   checkpoint?: {

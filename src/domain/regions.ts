@@ -64,7 +64,8 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
     small = width < 600
   const groupCols = m.loop ? 3 : balancedColumns(groups.length, Math.max(3, Math.floor((width - 20) / 112)))
   const groupRows = Math.ceil(groups.length / groupCols)
-  const top = m.loop ? 176 : groupRows * 72 + 48
+  const groupPitch = 88
+  const top = m.loop ? 176 : (groupRows - 1) * groupPitch + 120
   const layers = active ? m.layers.slice(active.start, active.end) : []
   const limit = Math.max(2, Math.floor((width - 16) / 129))
   const capacity = active?.kind === "block" ? balancedColumns(layers.length, limit) : limit
@@ -110,6 +111,6 @@ export function regionLayout(m: Model, available: number, focus: Focus) {
     y: detail + 44 + (i && stacked ? panelPitch : 0),
   }))
   const height = !active ? top + 32 : detail + 48 + (stacked ? 2 : 1) * panelPitch
-  return { width, height, groups, groupCols, top, active, tiles, detail, panels, small, index }
+  return { width, height, groups, groupCols, groupPitch, top, active, tiles, detail, panels, small, index }
 }
 export type RegionLayout = NonNullable<ReturnType<typeof regionLayout>>

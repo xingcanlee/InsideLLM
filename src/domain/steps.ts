@@ -141,10 +141,17 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
         ["V", `${m.heads} \\times ${m.vHead}`],
       )
       if (m.kimi) {
+        if (a === "DSA")
+          rows.push(
+            ["Indexer K", m.kimi.indexNorm === "layernorm" ? "LayerNorm + bias" : "RMSNorm"],
+            ["Indexer RoPE", "无"],
+          )
         rows.push(["输出门", `${m.heads} \\times ${m.vHead}`])
         body =
           `共享 ${m.kimi.extraKey} 维键分量，Q、K 均不做旋转。` +
-          (a === "DSA" ? `索引器选择至多 ${m.budget} 个历史位置。` : "读取全部可见位置。") +
+          (a === "DSA"
+            ? `索引器的键使用${m.kimi.indexNorm === "layernorm" ? "带偏置的 LayerNorm" : " RMSNorm"}，索引 Q、K 不做旋转。选择至多 ${m.budget} 个历史位置。`
+            : "读取全部可见位置。") +
           "输出经 Sigmoid 门控后投影。"
         formula = "y=W_o(\\sigma(W_g h)\\odot\\operatorname{Attn}(Q,K,V))"
         break
@@ -392,7 +399,7 @@ function feedForward(m: Model, l: Layer): Step {
           : "所有 Token 通过同一个前馈网络。Gate 分支经 SiLU 激活后与 Up 分支逐元素相乘，降回隐藏维度。"),
     formula: m.kimi
       ? moe
-        ? "y=W_u\\operatorname{RMSNorm}(\\sum_i w_i E_i(W_d x))+S(x)"
+        ? "y=P_u\\operatorname{RMSNorm}(\\sum_i w_i E_i(P_d x))+S(x)"
         : `a=${m.kimi.beta}\\tanh(g/${m.kimi.beta})\\sigma(g),\\quad y=W_d(a\\odot ${m.kimi.upBeta}\\tanh(u/${m.kimi.upBeta}))`
       : moe
         ? "y=\\sum_{i\\in\\mathcal{I}}w_i E_i(x)" +

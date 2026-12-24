@@ -1,4 +1,5 @@
 import { RegionFigure } from "./RegionFigure"
+import { inLoop } from "../domain/model"
 import { regionLayout, regions, type Focus } from "../domain/regions"
 import { LayerPreview, type Preview } from "./BackbonePreview"
 import { createEffect, createMemo, createSignal, Show } from "solid-js"
@@ -13,7 +14,6 @@ import type { View } from "../controller"
 export function Architecture(p: View & { overview: boolean }) {
   const { m } = p.ctx
   const [width, measure] = createSignal(innerWidth)
-  const [viewportHeight, setViewportHeight] = createSignal(innerHeight)
   const [tip, setTip] = createSignal<Preview>()
   let touch = false,
     dismiss: ReturnType<typeof setTimeout>
@@ -33,6 +33,8 @@ export function Architecture(p: View & { overview: boolean }) {
     const source = document.activeElement
     const key = source?.closest("[data-region]")?.getAttribute("data-region")
     const fromLayer = source?.closest("[data-layer]")
+    if ((visible && focus === "all") || (!visible && focus !== "all"))
+      board.querySelector(".canvasViewport")?.scrollTo(0, 0)
     p.c.update({ focus })
     if (key || fromLayer)
       requestAnimationFrame(() => {
@@ -114,11 +116,9 @@ export function Architecture(p: View & { overview: boolean }) {
   createEffect(width, clear)
   const tall = () => {
     const r = region()
-    if (r) return Math.ceil(r.height * Math.min(0.94, width() / r.width)) + (r.small ? 175 : 122)
+    if (r) return Math.ceil(r.height * Math.min(0.94, width() / r.width)) + 12
     const g = map()
-    return g
-      ? Math.ceil(g.height * Math.min(g.compact ? 0.97 : 0.87, width() / g.width)) + (g.compact ? 145 : 51)
-      : 0
+    return g ? Math.ceil(g.height * Math.min(g.compact ? 0.97 : 0.87, width() / g.width)) + 12 : 0
   }
   return (
     <div
@@ -131,8 +131,7 @@ export function Architecture(p: View & { overview: boolean }) {
         if (!(e.target as Element).closest(".target,[data-preview]")) clear()
       }}
       style={{
-        "min-height": p.overview ? tall() + "px" : undefined,
-        height: region() && !region()?.active ? tall() + "px" : undefined,
+        height: region() && !region()?.active ? tall() + (region()?.small ? 160 : 100) + "px" : undefined,
       }}
       class="board relative flex h-[max(530px,100dvh-135px)] flex-col overflow-hidden rounded-xl border border-line bg-white shadow-xs max-sm:h-[max(495px,100dvh-125px)]"
     >
@@ -141,14 +140,11 @@ export function Architecture(p: View & { overview: boolean }) {
           grid={!p.overview}
           toolbar={toolbar()}
           maxFit={region() ? 1.14 : undefined}
-          onViewport={(available) => {
-            measure(available)
-            setViewportHeight(window.innerHeight)
-          }}
+          onViewport={measure}
           width={region()?.width ?? map()?.width ?? (small() ? 412 : 1100)}
           height={region()?.height ?? map()?.height ?? (small() ? narrowHeight(p.ctx) : layerHeight(p.ctx))}
           label={p.overview ? "模型架构图" : "层结构图"}
-          scrollPage={p.overview && tall() > viewportHeight() - 135}
+          contentHeight={p.overview ? tall() : undefined}
           separateBar={grouped || map()?.compact}
           preserveView={!p.overview}
         >
@@ -176,6 +172,19 @@ export function Architecture(p: View & { overview: boolean }) {
           )}
         </DiagramCanvas>
       </div>
+      {!p.overview && m.loop && inLoop(m, p.ctx.l) && (
+        <button
+          class="flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-2.5 text-xs text-soft hover:bg-blue-50"
+          onClick={() => p.c.overview()}
+          title="返回分区查看循环与门控公式"
+        >
+          <span class="font-semibold text-primary">Damp Gate</span>
+          <span>
+            每轮在 L{m.loop.start} 前计算门值，L{m.loop.start + m.loop.length - 1} 后混合输入与输出
+          </span>
+          <span class="text-primary">查看循环</span>
+        </button>
+      )}
       {p.overview && (
         <>
           <Legend {...p} />

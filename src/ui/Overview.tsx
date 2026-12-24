@@ -152,16 +152,17 @@ export function LayerTile(
   const selected = () => p.c.highlight() !== "全部" && match()
   const { sharing: s, action } = t
   const memory = l.memory ? "Engram" : l.ple ? "PLE" : ""
-  const title = action || memory || (p.mixed ? l.attention : "")
-  const dual = !!action && !!memory
-  const narrow = s.indexed && p.narrowSharing
+  const title = s.reuseKV && s.reuseTopK ? memory : action || memory || (p.mixed ? l.attention : "")
+  const dual = !!action && !!memory && title !== memory
+  const narrow = !!title && s.indexed && p.narrowSharing
   const tint = s.publishes
     ? accents.生成候选池
     : s.producer
       ? accents["计算 KV"]
       : (accents[title] ?? color(l.attention))
   // Narrow tiles give the action its own line below the layer number and glyph.
-  const reserved = narrow ? 62 : s.producer ? 100 : action ? 80 : memory ? 62 : 56
+  const reserved =
+    narrow || (p.narrowSharing && s.indexed) ? 62 : s.producer ? 100 : action ? 80 : memory ? 62 : 56
   const glyphScale = Math.min((w - reserved) / 58, (h - (narrow ? 24 : 11)) / 27, 1.2)
   const gx = w - 58 * glyphScale - 7
   const textX = gx / 2
@@ -177,7 +178,7 @@ export function LayerTile(
     >
       <Target
         name={t.name}
-        hint={[memory, l.attention, l.experts ? moeName(p.ctx.m) : "Dense", t.secondary]
+        hint={[memory, l.attention, action, l.experts ? moeName(p.ctx.m) : "Dense", t.secondary]
           .filter(Boolean)
           .join(" ")}
         preview={p.preview ? (node) => p.preview?.(l, node) : undefined}
@@ -260,7 +261,7 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
   const { first: l, kinds, y, last } = p.band,
     m = p.ctx.m
   const ffn = l.experts
-    ? (l.hash ? "Hash MoE" : moeName(m)) + " " + l.top + (l.shared ? " + " + l.shared : "")
+    ? (l.hash ? "Hash MoE" : moeName(m)) + " " + l.top + (l.shared ? "+" + l.shared : "")
     : denseName(m)
   const detail = inLoop(m, l)
     ? `循环 ${m.loop!.cycles} 轮`
@@ -281,26 +282,15 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
               : ""
   const title = kinds.join(" / "),
     span = l === last ? "L" + l.index : `L${l.index} - L${last.index}`
-  const source = l.index === m.candidate?.source
-  const groupSize = l.attention === "CSA2" ? m.layers.filter((t) => t.selection === l.index).length : 0
-  const sharingNote = !groupSize
-    ? []
-    : source
-      ? [`L${l.index} 提供 KV 和候选池`, `每 ${groupSize} 层重算 Top-K`]
-      : [`每 ${groupSize} 层一组`, "首层计算 KV 和 Top-K"]
+  const spec = [detail, ffn].filter(Boolean).join(" · ")
   return p.layout.compact ? (
-    <g transform={`translate(25 ${y - (sharingNote.length ? 60 : 42)})`}>
+    <g transform={`translate(25 ${y - 42})`}>
       <text class="sectionTitle" fill={color(l.attention)}>
         {title}
       </text>
       <text class="note" x={p.layout.width - 51} style={{ "text-anchor": "end", "font-size": "13px" }}>
-        {[detail, ffn, span].filter(Boolean).join("  /  ")}
+        {spec} / {span}
       </text>
-      {sharingNote.length > 0 && (
-        <text y="18" class="note" style={{ "font-size": "13px" }}>
-          {sharingNote.join("，")}
-        </text>
-      )}
     </g>
   ) : (
     <g transform={`translate(10 ${y})`}>
@@ -311,13 +301,8 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
         {span}
       </text>
       <text y="14" class="note" style={{ "font-size": "13px" }}>
-        {[detail, ffn].filter(Boolean).join("   /   ")}
+        {spec}
       </text>
-      {sharingNote.map((line, i) => (
-        <text y={36 + i * 18} class="note" style={{ "font-size": "13px" }}>
-          {line}
-        </text>
-      ))}
     </g>
   )
 }

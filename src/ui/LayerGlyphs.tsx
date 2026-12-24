@@ -1,4 +1,5 @@
 import { range, type Layer, type Model } from "../domain/model"
+import { sharing } from "../domain/mechanisms/flash"
 import { Matrix } from "./Glyphs"
 
 export const color = (a: string) => (["SWA", "GDN", "KDA", "HCA"].includes(a) ? "#10857c" : "#4176ca")
@@ -16,6 +17,35 @@ export const accents: Record<string, string> = {
   Loop: "#245eb7",
   Hash: "#a53761",
 }
+// The bottom row is a long-cache slot scale, independent of the attention mask.
+export function CacheGlyph(p: { ratio: number; reuse: boolean }) {
+  const slots = 6 / p.ratio
+  return (
+    <g data-cache-slots={slots} data-cache-role={p.reuse ? "shared" : "local"}>
+      <g opacity={p.reuse ? 0.42 : 1}>
+        <Matrix
+          x={0}
+          y={0}
+          size={4}
+          rows={3}
+          cols={6}
+          fill={(i, j) => (j <= i + 3 && (j >= i + 1 || j === 0) ? color("CSA2") : "#e1e9f3")}
+        />
+      </g>
+      {range(slots).map((i) => (
+        <rect
+          x={i * 4 * p.ratio}
+          y="13"
+          width={4 * p.ratio - 1}
+          height="3"
+          rx=".5"
+          fill={p.reuse ? "#90abcf" : "#245eb7"}
+        />
+      ))}
+    </g>
+  )
+}
+
 export function AttentionGlyph(p: { kind: Layer["attention"] }) {
   const a = p.kind,
     ink = color(a)
@@ -83,7 +113,11 @@ export function ResidualGlyph(p: { m: Model; width: number }) {
 export function LayerGlyph(p: { l: Layer; m: Model }) {
   return (
     <g aria-hidden="true">
-      <AttentionGlyph kind={p.l.attention} />
+      {p.l.attention === "CSA2" ? (
+        <CacheGlyph ratio={p.l.ratio} reuse={sharing(p.m, p.l).reuseTopK} />
+      ) : (
+        <AttentionGlyph kind={p.l.attention} />
+      )}
       <g transform="translate(30 0)">
         <FeedForwardGlyph l={p.l} m={p.m} />
       </g>

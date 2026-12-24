@@ -336,11 +336,12 @@ function attention(ops: Op[]) {
   f.trunk("norm", "kv", 16)
   f.put("compress", 101, 188, 65)
   f.put("cache", 101, 331, 47)
-  f.put("index-key", 292, 188, 48)
+  f.put("index-key", has("index-norm") ? 101 : 292, 188, 48)
+  f.put("index-norm", 292, 188, 49)
   f.put("index-score", 492, 188, 45)
   f.put("topk", 492, 331, 54)
   f.rail("latent", "index-score", 137)
-  if (ops.find((op) => op.id === "index-key")?.inputs.x?.node === "norm") {
+  if (!has("index-norm") && ops.find((op) => op.id === "index-key")?.inputs.x?.node === "norm") {
     f.trunk("norm", "index-key", 194)
   }
   f.trunk("topk", "attn-score", 602)

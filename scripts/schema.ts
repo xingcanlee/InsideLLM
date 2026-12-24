@@ -119,6 +119,7 @@ const config = z.discriminatedUnion("model_type", [
         index_head_dim: positive,
         index_num_heads: positive,
         index_rope_dim: z.literal(0),
+        index_k_norm_type: z.enum(["layernorm", "rmsnorm"]).default("rmsnorm"),
         index_topk_freq: z.literal(1),
       })
       .optional(),

@@ -69,7 +69,7 @@ export function overviewLayout(m: Model, available: number) {
   const graph = backbone(m)
   let cursor = compact ? 106 : 70
   const bands = rows.map((group, i) => {
-    if (i) cursor += compact ? (group[0][0].attention === "CSA2" ? 54 : 36) : 6
+    if (i) cursor += compact ? 36 : 6
     const y = cursor
     const lines = group.map((row) => {
       const line = row.map((l, j) => ({ l, x: left + w / 2 + j * (w + gap), y: cursor, w, h }))

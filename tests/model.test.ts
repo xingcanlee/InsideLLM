@@ -63,7 +63,16 @@ describe("loop and hybrid text backbones", () => {
     expect(ffn.ops.down.outputs.out).toBe("3584")
     expect(ffn.ops.shared.outputs.out).toBe("7168")
     expect(ffn.ops.sum.inputs.routed.node).toBe("latent-out")
-    expect(ffn.counts?.active).toBe(3 * 3072 * (16 * 3584 + 2 * 7168))
+    expect(ffn.counts).toMatchObject({ total: 29_778_509_824, active: 711_983_104 })
+    expect(ffn.ops["latent-in"].formula).toContain("P_d")
+    expect(ffn.ops["latent-out"].formula).toContain("P_u")
+    expect(ffn.s.formula).toContain("P_d")
+    expect(inspect(id, 0, "ffn").counts?.total).toBe(3 * m.dim * m.layers[0].intermediate)
+    if (kind === "DSA") {
+      expect(ops["index-norm"].inputs.x.node).toBe("index-key")
+      expect(ops["index-norm"].formula).toContain("+b")
+      expect(ops["index-score"].inputs.key.node).toBe("index-norm")
+    } else expect(ops["index-norm"]).toBeUndefined()
   })
   it("keeps the Kimi K2 dense prefix and causal MLA independent of K3", () => {
     const m = get("kimi-k26")

@@ -320,9 +320,9 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
           "dispatch",
           "Dispatch",
           width,
-          { h: m.kimi ? add("latent-in", "Latent projection", width, { h }) : h, indices },
+          { h: m.kimi ? add("latent-in", "Latent down", width, { h }, undefined, "z=P_d h") : h, indices },
           undefined,
-          m.kimi ? "h_i=W_d h" : String.raw`h_i=h,\quad i\in\mathcal I`,
+          m.kimi ? "h_i=z" : String.raw`h_i=h,\quad i\in\mathcal I`,
         )
       }
       const gate = add("gate", "Gate projection", k, { h: hidden })
@@ -384,7 +384,14 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
         if (l.shared)
           add("sum", "Add", d, {
             routed: m.kimi
-              ? add("latent-out", "Restore width", d, { x: add("latent-norm", "RMSNorm", width, { routed }) })
+              ? add(
+                  "latent-out",
+                  "Latent up",
+                  d,
+                  { x: add("latent-norm", "RMSNorm", width, { routed }) },
+                  undefined,
+                  "y_{\\rm routed}=P_u x",
+                )
               : routed,
             shared: add(
               "shared",
@@ -510,7 +517,19 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       if (a === "DSA" && l.selection !== null && l.selection !== l.index) {
         read.indices = add("topk", "Top-K from L" + l.selection, "\\leq " + m.budget, {}, l.selection)
       } else if (a === "CSA" || a === "DSA") {
-        const key = add("index-key", "Index keys", "N \\times " + m.indexWidth, { x: h })
+        const shape = "N \\times " + m.indexWidth
+        const projected = add("index-key", m.kimi ? "Index K NoPE" : "Index keys", shape, { x: h })
+        const layerNorm = m.kimi?.indexNorm === "layernorm"
+        const key = m.kimi
+          ? add(
+              "index-norm",
+              layerNorm ? "LayerNorm + bias" : "K RMSNorm",
+              shape,
+              { x: projected },
+              undefined,
+              layerNorm ? "k=\\gamma\\odot\\frac{x-\\mu}{\\sqrt{\\sigma^2+\\varepsilon}}+b" : undefined,
+            )
+          : projected
         const score = add("index-score", "Indexer score", "N", { qr, key })
         read.indices = add("topk", "Top-K", "\\leq " + m.budget, { score })
       }

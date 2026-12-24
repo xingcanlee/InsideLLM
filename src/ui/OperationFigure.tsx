@@ -319,7 +319,7 @@ function Calculation(p: View & { op: Op }) {
   if (id === "shared") return symbol(gatedShared(m) ? "\\sigma(g)S(h)" : "S(h)")
   if (id === "q-nope" || id === "pass-q") return <Projection label="W_Q" />
   if (id === "latent-in" || id === "latent-out" || id === "pass-out")
-    return <Projection label={id === "latent-in" ? "W_d" : id === "latent-out" ? "W_u" : "W_O"} />
+    return <Projection label={id === "latent-in" ? "P_d" : id === "latent-out" ? "P_u" : "W_O"} />
   if (id === "attnres") return <Combine weighted count={Number(inputs.probs.shape)} />
   if (id === "q" || id === "kv-rope" || id === "kv")
     return (

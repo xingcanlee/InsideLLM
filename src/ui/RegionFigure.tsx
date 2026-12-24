@@ -82,7 +82,18 @@ function LoopStrip(p: Props) {
           <path d="M0 0L6 3L0 6Z" fill={blue} />
         </marker>
       </defs>
-      {!n && (
+      {n ? (
+        <g style={{ "font-size": compact ? "12px" : "14px" }} text-anchor="middle">
+          <text x={a} y="21">
+            Embedding
+          </text>
+          <Wire d={`M${a} 26V45`} />
+          <Wire d={`M${c} 46V26`} />
+          <text x={c} y="21">
+            LM head
+          </text>
+        </g>
+      ) : (
         <>
           <text class="mid" x={w * 0.06} y={y + 5}>
             Embedding
@@ -158,7 +169,7 @@ function BlockStrip(p: Props) {
   const pitch = (g.width - 54) / cols,
     bw = Math.min(142, pitch - 18)
   const x = (i: number) => 27 + pitch * ((i % cols) + 0.5),
-    y = (i: number) => 37 + 72 * Math.floor(i / cols)
+    y = (i: number) => 37 + g.groupPitch * Math.floor(i / cols)
   const focus = g.active ? g.groups.indexOf(g.active) : -1
   return (
     <g data-mechanism="blocks">
@@ -167,7 +178,7 @@ function BlockStrip(p: Props) {
         const path =
           next % cols
             ? `M${x(i) + bw / 2} ${y(i)}H${x(next) - bw / 2 - 1}`
-            : `M${x(i) + bw / 2} ${y(i)}H${g.width - 19}V${y(i) + 35}H19V${y(next)}H${x(next) - bw / 2 - 1}`
+            : `M${x(i) + bw / 2} ${y(i)}H${g.width - 19}V${y(i) + 51}H19V${y(next)}H${x(next) - bw / 2 - 1}`
         return (
           <g>
             {next < g.groups.length && <Wire d={path} />}
@@ -180,7 +191,7 @@ function BlockStrip(p: Props) {
           {range(Math.floor(focus / cols) + 1).map((row) => {
             const start = row * cols,
               end = Math.min(start + cols - 1, focus),
-              lane = y(start) + 42
+              lane = y(start) + 38
             return (
               <g>
                 <path d={`M9 ${lane}H${x(end)}`} />
@@ -190,7 +201,7 @@ function BlockStrip(p: Props) {
               </g>
             )
           })}
-          <path d={`M9 ${y(0) + 42}V${g.top - 22}H27`} />
+          <path d={`M9 ${y(0) + 38}V${g.top - 22}H27`} />
           <path fill={teal} stroke="none" d={`M${x(focus)} ${y(focus) + 26}l-5 7h10Z`} />
         </g>
       )}

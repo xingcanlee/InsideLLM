@@ -41,6 +41,13 @@ try {
   const verify = async (selector, pattern) => {
     await el(selector).filter({ hasText: pattern }).first().waitFor({ state: "attached" })
   }
+  const settle = async () =>
+    page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
+    })
   const width = async (w) => {
     await page.setViewportSize({ width: w, height: 830 })
     await page.evaluate(() => document.fonts.ready)
@@ -92,6 +99,11 @@ try {
   assert.equal(await el(".paper [aria-label^=L]").count(), 40)
   assert.doesNotMatch(await el(".paper").textContent(), /Causal Encoder/)
   await verify(".paper", "候选池")
+  assert.equal(await el('.paper [data-cache-role="shared"]').count(), 30)
+  assert.equal(await el('.paper [data-cache-slots="3"]').count(), 18)
+  assert.equal(await el('.paper [data-cache-slots="6"]').count(), 20)
+  assert.equal(await el('[data-role="全复用"] text').count(), 30)
+  assert.doesNotMatch(await el(".paper").textContent(), /每 6 层一组|每 4 层重算/)
   await page.evaluate(() =>
     Object.defineProperty(navigator, "clipboard", { value: { writeText: async () => {} } }),
   )
@@ -365,7 +377,20 @@ try {
       assert.equal(await el("[data-layer]").count(), loop ? 28 : 12)
       await el(loop ? "[data-feedback]" : "[data-depth='2']").waitFor()
       if (!loop) await el("[data-mechanism=latent]").waitFor()
-      for (const w of [320, 390, 768, 1280]) await width(w)
+      for (const w of [320, 390, 768, 1280]) {
+        await width(w)
+        await settle()
+        if (loop) {
+          await verify("[data-mechanism=loop]", "Embedding")
+          await verify("[data-mechanism=loop]", "LM head")
+        } else if (w === 768) {
+          const blocks = await el("[data-region]").evaluateAll((nodes) =>
+            nodes.map((n) => n.getBoundingClientRect().y),
+          )
+          assert.equal(new Set(blocks).size, 2)
+          assert.equal(blocks[0], blocks[3])
+        }
+      }
       await click(loop ? '[aria-label="查看 第二轮 · 双缓存"]' : '[aria-label="查看 AttnRes"]')
       await page.waitForURL(loop ? /layer\/27\/attn\?path=1/ : /layer\/27\/read/)
       if (loop) {
@@ -373,15 +398,32 @@ try {
         await page.getByRole("button", { name: "第一轮 · DSA" }).click()
         await verify(".moduleCard", "复用 L26 索引")
       }
-      await click(".homeMap")
+      if (loop) await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).click()
+      else await click(".homeMap")
       await page.waitForURL(/focus=27/)
       if (!loop) {
         await click('[aria-label="查看 LatentMoE"]')
         await page.waitForURL(/layer\/27\/ffn/)
         await verify(".moduleCard", "LatentMoE")
+        await page.getByRole("button", { name: "张量", exact: true }).click()
+        await verify(".measure", "29,778,509,824")
+        await click(".measure summary")
+        await verify(".measure", "711,983,104")
         await click(".homeMap")
       }
       await fullMap()
+      for (const size of [
+        { width: 1440, height: 900 },
+        { width: 768, height: 800 },
+      ]) {
+        await page.setViewportSize(size)
+        await settle()
+        const before = await el(".legend").boundingBox()
+        assert.ok(before.y + before.height <= size.height)
+        await el(".canvasViewport").evaluate((n) => (n.scrollTop = n.scrollHeight))
+        assert.deepEqual(await el(".legend").boundingBox(), before)
+      }
+      await width(1280)
       await page.getByRole("button", { name: "分区", exact: true }).click()
       await page.waitForURL(/focus=27/)
       await fullMap()
@@ -517,11 +559,7 @@ try {
   await verify(".ports", "Head weights")
   // Compare screen positions rather than zoom percentages: the overview
   // changes its row layout and viewBox at different viewport widths.
-  const settle = async () =>
-    page.evaluate(async () => {
-      await document.fonts.ready
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-    })
+
   async function checkTabs() {
     await settle()
     const nav = el(".inspector nav")
