@@ -7,7 +7,7 @@ import sources from "../docs/sources.json"
 import { compile } from "../scripts/models"
 import { stepsFor } from "../src/domain/steps"
 import { metrics } from "../src/domain/metrics"
-import { exampleExperts, slots, windowStart } from "../src/domain/model"
+import { exampleExperts, hf, slots, windowStart } from "../src/domain/model"
 import { graphFor, layoutKey, validateGraph, size, type Layout } from "../src/domain/graph"
 import { initial, parseRoute, href } from "../src/domain/navigation"
 import { defaults, gate, mega, type Scenario } from "../src/domain/fusion"
@@ -125,6 +125,10 @@ describe("loop and hybrid text backbones", () => {
   })
 })
 describe("model plans", () => {
+  it("links pinned sources without inventing an upstream revision for archives", () => {
+    expect(hf(v41)).toBe(`https://huggingface.co/${v41.name}/blob/${v41.rev}/`)
+    expect(hf({ ...v41, rev: undefined })).toBeNull()
+  })
   it("rejects a changed snapshot or a mismatched text architecture", async () => {
     const [source] = await manifest()
     expect(() => parseSnapshot(source, Buffer.from("{}"))).toThrow(/SHA-256/)

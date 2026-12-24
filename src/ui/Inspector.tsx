@@ -526,8 +526,9 @@ export function Inspector(p: View) {
   const c = p.c,
     r = c.route,
     { m } = p.ctx
+  const hub = hf(m)
   const ref = () =>
-    m.implementation ? codeLink(p, c.step()) : hf(m) + "inference/model.py#L" + c.step().line
+    m.implementation ? codeLink(p, c.step()) : hub && hub + "inference/model.py#L" + c.step().line
   return (
     <aside
       class={cn(
@@ -563,12 +564,20 @@ export function Inspector(p: View) {
         )}
       </Show>
       <div class="source mx-3 flex items-center justify-between gap-1 border-t border-line py-3 font-mono text-xs text-soft [&_a:hover]:text-primary [&_svg]:inline [&_svg]:size-3">
-        <a target="_blank" rel="noreferrer" href={hf(m) + "config.json"}>
-          config.json <Icon name="link" />
-        </a>
-        <a target="_blank" rel="noreferrer" href={ref()}>
-          {m.loop ? "SGLang" : m.implementation ? "vLLM" : "model.py"} <Icon name="link" />
-        </a>
+        {hub ? (
+          <a target="_blank" rel="noreferrer" href={hub + "config.json"}>
+            config.json <Icon name="link" />
+          </a>
+        ) : (
+          <span>本地归档</span>
+        )}
+        <Show when={ref()}>
+          {(url) => (
+            <a target="_blank" rel="noreferrer" href={url()}>
+              {m.loop ? "SGLang" : m.implementation ? "vLLM" : "model.py"} <Icon name="link" />
+            </a>
+          )}
+        </Show>
       </div>
     </aside>
   )
