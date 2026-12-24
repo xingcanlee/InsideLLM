@@ -1,3 +1,4 @@
+import { executionSlots } from "./regions.ts"
 import { outputProjection, sharing, draftContext } from "./mechanisms/flash.ts"
 import {
   attnRes,
@@ -173,10 +174,7 @@ function attention(m: Model, l: Layer, phase: Phase): Step {
         formula = `\\mathcal I_{${l.index}}=\\mathcal I_{${l.selection}}`
       }
       if (inLoop(m, l)) {
-        rows.push(
-          ["第二轮滑窗", String(m.loop!.window)],
-          ["执行位置", `${l.index},\\;${l.index + m.loop!.length}`],
-        )
+        rows.push(["第二轮滑窗", String(m.loop!.window)], ["执行位置", executionSlots(m, l).join(", ")])
         body += ` 第二轮沿用首轮 Top-K 位置，用新查询对首轮稀疏 KV 和本轮最近 ${m.loop!.window} 个位置的 KV 联合打分，只做一次 Softmax。`
         formula = "y_2=\\operatorname{Attn}(Q_2,[K_1[\\mathcal I];K_{2,W}],[V_1[\\mathcal I];V_{2,W}])"
       }

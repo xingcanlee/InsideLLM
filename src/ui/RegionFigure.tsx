@@ -1,3 +1,4 @@
+import { createMemo, Show } from "solid-js"
 import type { View } from "../controller"
 import { inLoop, denseName, moeName, range, type Layer } from "../domain/model"
 import { describeLayer } from "../domain/overview"
@@ -175,6 +176,7 @@ function BlockStrip(p: Props) {
     bw = Math.min(142, pitch - 18)
   const x = (i: number) => 112 + pitch * ((i % cols) + 0.5),
     y = (i: number) => 37 + g.groupPitch * Math.floor(i / cols)
+  const bus = 92
   const focus = g.active ? g.groups.indexOf(g.active) : -1
   return (
     <g data-mechanism="blocks">
@@ -202,15 +204,15 @@ function BlockStrip(p: Props) {
               lane = y(start) + 38
             return (
               <g>
-                <path d={`M96 ${lane}H${x(end)}`} />
+                <path d={`M${bus} ${lane}H${x(end)}`} />
                 {range(end - start + 1).map((j) => (
                   <path d={`M${x(start + j)} ${lane}V${y(start) + 26}`} />
                 ))}
               </g>
             )
           })}
-          <circle cx="96" cy={y(0)} r="2.5" fill={teal} stroke="none" />
-          <path d={`M96 ${y(0)}V${y(focus) + 38}`} />
+          <circle cx={bus} cy={y(0)} r="2.5" fill={teal} stroke="none" />
+          <path d={`M${bus} ${y(0)}V${y(focus) + 38}`} />
           <path fill={teal} stroke="none" d={`M${x(focus)} ${y(focus) + 26}l-5 7h10Z`} />
         </g>
       )}
@@ -343,9 +345,13 @@ function Comparison(p: Props & { layer: Layer }) {
 export function RegionFigure(p: Props) {
   const { g } = p,
     m = p.ctx.m,
-    l = m.layers[g.index]
-  const relations = new Map<number, string>()
-  if (l.selection !== null && l.selection !== l.index) relations.set(l.selection, "index")
+    current = () => m.layers[p.g.index]
+  const relations = createMemo(() => {
+    const l = current()
+    const result = new Map<number, string>()
+    if (l.selection !== null && l.selection !== l.index) result.set(l.selection, "index")
+    return result
+  })
   const name = g.active?.label
   const share = g.tiles.filter(({ l }) => l.selection === g.active?.start).length
   return (
@@ -380,34 +386,40 @@ export function RegionFigure(p: Props) {
                   narrowSharing={tile.w < 136}
                   mixed
                   selectable
-                  relations={relations}
-                  current={l}
+                  relations={relations()}
+                  current={current()}
                   activate={(t) => p.pick(t.index)}
                 />
               </>
             )
           })}
-          <g transform={`translate(0 ${g.detail})`}>
-            <text class="sectionTitle" x="22" y="24">
-              L{l.index} · {l.attention}
-            </text>
-            <Target name={`进入 L${l.index} 层图`} hint="查看完整层结构" action={() => p.c.jump(l)}>
-              <rect
-                class="tileOutline"
-                x={g.width - 125}
-                y="1"
-                width="107"
-                height="32"
-                rx="6"
-                fill="#eff5ff"
-                stroke="#bdd2f7"
-              />
-              <text class="mid" fill={blue} x={g.width - 72} y="22">
-                进入层图
-              </text>
-            </Target>
-          </g>
-          <Comparison {...p} layer={l} />
+          <Show keyed when={current()}>
+            {(l) => (
+              <>
+                <g transform={`translate(0 ${g.detail})`}>
+                  <text class="sectionTitle" x="22" y="24">
+                    L{l.index} · {l.attention}
+                  </text>
+                  <Target name={`进入 L${l.index} 层图`} hint="查看完整层结构" action={() => p.c.jump(l)}>
+                    <rect
+                      class="tileOutline"
+                      x={g.width - 125}
+                      y="1"
+                      width="107"
+                      height="32"
+                      rx="6"
+                      fill="#eff5ff"
+                      stroke="#bdd2f7"
+                    />
+                    <text class="mid" fill={blue} x={g.width - 72} y="22">
+                      进入层图
+                    </text>
+                  </Target>
+                </g>
+                <Comparison {...p} layer={l} />
+              </>
+            )}
+          </Show>
         </>
       ) : (
         <text x={g.width / 2} y={g.top + 13} class="caption">

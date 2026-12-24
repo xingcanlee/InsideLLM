@@ -3,7 +3,7 @@ import { cn, wrap, iconButton } from "./ui/styles"
 import { ModelPicker } from "./ui/ModelPicker"
 import { Show } from "solid-js"
 import { createExplorer, type Controller, type View } from "./controller"
-import { pressed, tracks, type Layer } from "./domain/model"
+import { pressed, tracks } from "./domain/model"
 import { Icon } from "./visuals"
 import { LayerPicker } from "./ui/LayerPicker"
 import { Architecture } from "./ui/Architecture"
@@ -78,7 +78,7 @@ function Navigator(p: View) {
     r = c.route
   const list = [...m.layers, ...m.draft],
     position = list.indexOf(l)
-  const pick = (layer: Layer) => c.jump(layer)
+  const pick = c.selectLayer
   const overview = () => r.view === "model"
   return (
     <div class="crumbs flex min-h-[60px] items-center gap-2.5 text-[15px] font-semibold max-lg:flex-wrap max-lg:py-2.5 max-sm:min-h-13 max-sm:gap-1.5 max-sm:text-[13px] [&>svg]:text-slate-400">
@@ -90,42 +90,40 @@ function Navigator(p: View) {
         <Icon name="map" />
         模型全景
       </button>
-      {r.view === "module" && <Icon name="next" />}
-      {r.view === "module" ? (
-        <>
-          <button class="layerBack text-primary hover:underline" onClick={() => c.jump(l)}>
-            {l.draft ? "Stage " : "Layer "}
-            {l.index}
+      <div
+        class={cn(
+          "layerPicker flex items-center gap-1 max-sm:gap-0",
+          overview() ? "ml-auto" : "ml-3 max-sm:ml-0",
+        )}
+      >
+        {!overview() && (
+          <button
+            class={cn(iconButton, "max-sm:w-6")}
+            aria-label="上一层"
+            disabled={position <= 0}
+            onClick={() => pick(list[position - 1])}
+          >
+            <Icon name="back" />
           </button>
-          <Icon name="next" />
-          <span aria-current="page" class="text-ink">
+        )}
+        <LayerPicker {...p} />
+        {!overview() && (
+          <button
+            class={cn(iconButton, "max-sm:w-6")}
+            aria-label="下一层"
+            disabled={position === list.length - 1}
+            onClick={() => pick(list[position + 1])}
+          >
+            <Icon name="next" />
+          </button>
+        )}
+      </div>
+      {r.view === "module" && (
+        <>
+          <span aria-current="page" class="min-w-0 border-l border-line pl-3 text-ink max-sm:pl-2">
             {c.step().name}
           </span>
         </>
-      ) : (
-        <div class={cn("layerPicker flex items-center gap-1", overview() ? "ml-auto" : "ml-3 max-sm:ml-0")}>
-          {!overview() && (
-            <button
-              class={iconButton}
-              aria-label="上一层"
-              disabled={position <= 0}
-              onClick={() => pick(list[position - 1])}
-            >
-              <Icon name="back" />
-            </button>
-          )}
-          <LayerPicker {...p} />
-          {!overview() && (
-            <button
-              class={iconButton}
-              aria-label="下一层"
-              disabled={position === list.length - 1}
-              onClick={() => pick(list[position + 1])}
-            >
-              <Icon name="next" />
-            </button>
-          )}
-        </div>
       )}
       {overview() ? (
         <span class="overviewStats -order-1 flex items-center gap-4.5 text-[13px] font-medium text-soft before:h-4.5 before:w-px before:bg-line max-sm:hidden">

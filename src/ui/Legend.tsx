@@ -61,28 +61,30 @@ export function Legend(p: View) {
   ]
   let dialog!: HTMLDialogElement
   return (
-    <div class="legend relative flex shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t border-line bg-white px-2 py-1.5 text-xs text-body max-sm:gap-x-2 max-sm:text-[11px]">
-      <For each={names}>
-        {(name) => (
-          <button
-            class="flex items-center gap-1 rounded px-1 py-1 hover:bg-slate-100 aria-pressed:bg-blue-50 aria-pressed:font-semibold aria-pressed:text-primary"
-            title={terms[name]}
-            aria-label={name}
-            aria-pressed={p.c.highlight() === name ? "true" : "false"}
-            onClick={() => p.c.setHighlight(p.c.highlight() === name ? "全部" : name)}
-          >
-            <LegendGlyph name={name} m={m} />
-            {name}
+    <div class="legend relative flex shrink-0 items-center justify-center gap-3 border-t border-line bg-white px-2 py-1.5 text-xs text-body max-sm:gap-x-2 max-sm:text-[11px]">
+      <div class="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 max-sm:gap-x-2">
+        <For each={names}>
+          {(name) => (
+            <button
+              class="flex items-center gap-1 rounded px-1 py-1 hover:bg-slate-100 aria-pressed:bg-blue-50 aria-pressed:font-semibold aria-pressed:text-primary"
+              title={terms[name]}
+              aria-label={name}
+              aria-pressed={p.c.highlight() === name ? "true" : "false"}
+              onClick={() => p.c.setHighlight(p.c.highlight() === name ? "全部" : name)}
+            >
+              <LegendGlyph name={name} m={m} />
+              {name}
+            </button>
+          )}
+        </For>
+        {p.c.highlight() !== "全部" && (
+          <button class="rounded bg-blue-50 px-2 py-1 text-primary" onClick={() => p.c.setHighlight("全部")}>
+            {p.c.highlight()} / 清除
           </button>
         )}
-      </For>
-      {p.c.highlight() !== "全部" && (
-        <button class="rounded bg-blue-50 px-2 py-1 text-primary" onClick={() => p.c.setHighlight("全部")}>
-          {p.c.highlight()} / 清除
-        </button>
-      )}
+      </div>
       <button
-        class="rounded px-2 py-1 text-primary hover:bg-blue-50"
+        class="shrink-0 rounded px-2 py-1 text-primary hover:bg-blue-50"
         aria-haspopup="dialog"
         onClick={() => dialog.showModal()}
       >

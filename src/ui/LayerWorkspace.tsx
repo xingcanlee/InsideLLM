@@ -43,20 +43,25 @@ export function LayerWorkspace(p: View) {
   const { c, ctx } = p
   let root!: HTMLDivElement
   const [size, setSize] = createSignal(46)
-  const [expanded, expand] = createSignal(false)
+  const { expanded, setExpanded: expand } = c
   const open = () => c.route.view === "module"
   const index = () => ctx.steps.indexOf(c.step())
-  const move = (offset: number) => c.show(ctx.steps[index() + offset].id)
+  const move = (offset: number) => {
+    const next = ctx.steps[index() + offset]
+    if (next) c.show(next.id)
+  }
   const resize = (value: number) => setSize(Math.round(Math.min(64, Math.max(36, value))))
   function close() {
     const target = root.querySelector<SVGGElement>('[data-step="' + c.step().id + '"]')
-    expand(false)
     c.jump(ctx.l)
     requestAnimationFrame(() => target?.focus({ preventScroll: true }))
   }
-  function escape(e: KeyboardEvent) {
+  function shortcuts(e: KeyboardEvent) {
     if (
-      e.key !== "Escape" ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.shiftKey ||
       e.defaultPrevented ||
       e.isComposing ||
       !open() ||
@@ -64,10 +69,22 @@ export function LayerWorkspace(p: View) {
       document.querySelector("dialog[open],.modelPopup,.choicePopup")
     )
       return
-    close()
+    if (e.key === "Escape") return close()
+    if (
+      e.target instanceof Element &&
+      e.target.closest(
+        'input,textarea,select,[contenteditable],[role="separator"],[role="slider"],[role="combobox"],[role="tablist"]',
+      )
+    )
+      return
+    const delta =
+      e.key === "ArrowLeft" || e.key === "[" ? -1 : e.key === "ArrowRight" || e.key === "]" ? 1 : 0
+    if (!delta) return
+    e.preventDefault()
+    move(delta)
   }
-  window.addEventListener("keydown", escape)
-  onCleanup(() => window.removeEventListener("keydown", escape))
+  window.addEventListener("keydown", shortcuts)
+  onCleanup(() => window.removeEventListener("keydown", shortcuts))
   return (
     <div ref={root} class="layerWorkspace relative flex min-w-0">
       <div class={cn("min-w-0 flex-1", open() && "max-sm:hidden", open() && expanded() && "hidden")}>
@@ -113,6 +130,8 @@ export function LayerWorkspace(p: View) {
               class={iconButton}
               disabled={index() === 0}
               aria-label="上一个模块"
+              title="上一个模块（左方向键）"
+              aria-keyshortcuts="ArrowLeft ["
               onClick={() => move(-1)}
             >
               <Icon name="back" />
@@ -124,6 +143,8 @@ export function LayerWorkspace(p: View) {
               class={iconButton}
               disabled={index() === ctx.steps.length - 1}
               aria-label="下一个模块"
+              title="下一个模块（右方向键）"
+              aria-keyshortcuts="ArrowRight ]"
               onClick={() => move(1)}
             >
               <Icon name="next" />

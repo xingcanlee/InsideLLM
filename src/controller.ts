@@ -9,6 +9,7 @@ export { models }
 export function createExplorer() {
   const [route, change] = createStore(parseRoute(models, location.hash))
   const [scenario, setScenario] = createStore(parseScenario(location.hash))
+  const [expanded, setExpanded] = createSignal(false)
   const [highlight, setHighlight] = createSignal("全部")
   const [status, message] = createSignal("")
   let timeout: ReturnType<typeof setTimeout>
@@ -45,6 +46,16 @@ export function createExplorer() {
     apply({ ...target, view: "model" }, true)
   }
   function apply(next: Route, push = false) {
+    if (
+      route.view !== next.view ||
+      route.layer !== next.layer ||
+      route.step !== next.step ||
+      route.model !== next.model ||
+      route.phase !== next.phase ||
+      route.draft !== next.draft
+    )
+      message("")
+    if (next.view !== "module" || route.model !== next.model) setExpanded(false)
     if (route.view !== next.view) window.scrollTo(0, 0)
     if (push && href(route, scenario) !== href(next, scenario))
       history.pushState(null, "", href(next, scenario))
@@ -52,9 +63,18 @@ export function createExplorer() {
   }
   function jump(l: Layer, id?: StepId, m = model(), phase: Phase = route.phase) {
     const target = initial(m, l, phase, id)
-    if (id && target.step !== id && target.phase === "prefill")
-      notify(`${step().name} 仅在 Decode 执行，Prefill 只写入上下文缓存`)
+    const skipped = id && target.step !== id && target.phase === "prefill" ? step().name : null
     apply(target, true)
+    if (skipped) notify(`${skipped} 仅在 Decode 执行，Prefill 只写入上下文缓存`)
+  }
+  function selectLayer(target: Layer) {
+    if (route.view !== "module") return jump(target)
+    if (target === layer()) return
+    const phase = target.draft ? route.phase : "decode"
+    if (stepsFor(model(), target, phase).some((s) => s.id === route.step)) return jump(target, route.step)
+    const missing = step().name
+    jump(target)
+    notify(`${label(target)} 没有 ${missing}，已切换到层图`)
   }
   function token(q: number) {
     if (!Number.isSafeInteger(q) || q < 0 || q >= model().context) return
@@ -96,6 +116,9 @@ export function createExplorer() {
     scenario,
     setScenario,
     selected,
+    expanded,
+    setExpanded,
+    selectLayer,
     status,
     highlight,
     setHighlight,

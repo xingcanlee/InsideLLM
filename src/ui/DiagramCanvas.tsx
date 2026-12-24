@@ -15,7 +15,7 @@ export function DiagramCanvas(p: {
   grid?: boolean
   preserveView?: boolean
   toolbar?: JSX.Element
-  separateBar?: boolean
+  minContentHeight?: number
   contentHeight?: number
   padding?: number
   maxFit?: number
@@ -32,7 +32,7 @@ export function DiagramCanvas(p: {
     .scaleExtent([min, max])
     .clickDistance(5)
     .filter((e) => {
-      if (scrollable() && e.type === "wheel" && !e.ctrlKey && zoomTransform(surface).k <= fitScale())
+      if (e.type === "wheel" && viewport.scrollHeight > viewport.clientHeight + 1 && !e.ctrlKey && !e.metaKey)
         return false
       return (!e.ctrlKey || e.type === "wheel") && !e.button
     })
@@ -121,17 +121,25 @@ export function DiagramCanvas(p: {
   )
   return (
     <>
-      {p.toolbar}
       <div
         class={cn(
-          "boardBar z-10 flex items-center rounded-lg border border-line bg-white/95 p-0.5 shadow-xs",
-          p.controls || p.separateBar
-            ? "mt-2.5 mr-3 self-end"
-            : "absolute top-3 right-3 max-sm:top-1.5 max-sm:right-1.5",
+          "boardBar z-10 flex shrink-0 items-center bg-white",
+          p.contentHeight !== undefined
+            ? "gap-2 border-b border-line px-3 py-1.5 max-sm:px-1"
+            : cn(
+                "rounded-lg border border-line p-0.5 shadow-xs",
+                p.controls
+                  ? "mt-2.5 mr-3 self-end"
+                  : "absolute top-3 right-3 max-sm:top-1.5 max-sm:right-1.5",
+              ),
         )}
-        title="拖动平移，滚轮或双指缩放"
+        title={scrollable() ? "滚轮滚动，按住 Ctrl 或 Command 滚轮缩放" : "拖动平移，滚轮或双指缩放"}
       >
-        <div class="zoomBar flex items-center gap-0.5 max-sm:gap-0">
+        {p.toolbar}
+        {scrollable() && (
+          <span class="hidden text-xs text-soft md:inline">滚轮滚动，Ctrl / Cmd + 滚轮缩放</span>
+        )}
+        <div class="zoomBar ml-auto flex items-center gap-0.5 max-sm:gap-0">
           <button
             class={iconButton}
             disabled={scale() <= min}
@@ -172,7 +180,10 @@ export function DiagramCanvas(p: {
             p.grid !== false && "dot-grid",
           )}
           style={{
-            "min-height": p.contentHeight !== undefined ? p.contentHeight + "px" : undefined,
+            "min-height":
+              p.contentHeight !== undefined
+                ? `min(${p.contentHeight}px, max(100%, ${p.minContentHeight ?? p.contentHeight}px))`
+                : undefined,
             "touch-action": scrollable() && scale() <= fitScale() ? "pan-y" : "none",
           }}
           ref={surface}

@@ -25,7 +25,7 @@ export function LayerPicker(p: View) {
   )
   function choose(target: Layer) {
     dialog.close()
-    p.c.jump(target)
+    p.c.selectLayer(target)
   }
   function open() {
     setFilter(p.c.route.view === "model" ? p.c.highlight() : "全部")
@@ -34,13 +34,34 @@ export function LayerPicker(p: View) {
   }
   return (
     <>
-      <h1>
+      <h1 class="flex items-center">
+        {p.c.route.view === "module" && (
+          <button
+            class={cn(
+              trigger,
+              "layerBack rounded-r-none border-r-0 whitespace-nowrap text-primary hover:bg-blue-50 max-sm:px-1.5 max-sm:text-[13px]",
+            )}
+            title="返回层图"
+            onClick={() => p.c.jump(l)}
+          >
+            {(l.draft ? "Stage " : "Layer ") + l.index}
+          </button>
+        )}
         <button
-          class={cn(trigger, "pickLayer max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]")}
+          class={cn(
+            trigger,
+            "pickLayer whitespace-nowrap max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]",
+            p.c.route.view === "module" && "w-auto rounded-l-none px-1.5 max-sm:px-1",
+          )}
+          aria-haspopup="dialog"
           aria-label="按机制选择层"
           onClick={open}
         >
-          {p.c.route.view === "model" ? "查找层" : (l.draft ? "Stage " : "Layer ") + l.index}
+          {p.c.route.view === "module"
+            ? null
+            : p.c.route.view === "model"
+              ? "查找层"
+              : (l.draft ? "Stage " : "Layer ") + l.index}
           <Icon name="next" />
         </button>
       </h1>

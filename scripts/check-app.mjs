@@ -733,6 +733,101 @@ try {
   for (const [id, tex] of Object.entries({ "latent-in": "Pd", "latent-out": "Pu", up: "Wu", down: "Wd" })) {
     assert.equal(await el(`[data-op="${id}"] math`).first().textContent(), tex)
   }
+
+  // Module navigation, including the split layer selector and expanded cross-layer links.
+  await page.goto(base + "#/dsv41/layer/14/attn")
+  await click('[aria-label="展开详情"]')
+  await click('[aria-label="下一层"]')
+  await page.waitForURL(/layer\/15\/attn$/)
+  await click(".pickLayer")
+  await el(".pickList").getByText("L26", { exact: true }).click()
+  await page.waitForURL(/layer\/26\/attn$/)
+  await click(".refs button:nth-child(2)")
+  await page.waitForURL(/layer\/24\/attn$/)
+  await el('[aria-label="恢复分栏"]').waitFor()
+  await click(".openGraph")
+  await el(".operatorDialog").waitFor()
+  await page.keyboard.press("ArrowRight")
+  await page.mouse.click(2, 2)
+  await el(".operatorDialog").waitFor({ state: "detached" })
+  await el('[aria-label="恢复分栏"]').waitFor()
+  await el(".samples input").press("ArrowLeft")
+  assert.match(page.url(), /layer\/24\/attn/)
+  await el(".openGraph").focus()
+  for (const [key, id] of [
+    ["ArrowRight", "inject"],
+    ["ArrowLeft", "attn"],
+    ["[", "read"],
+    ["]", "attn"],
+  ]) {
+    await page.keyboard.press(key)
+    await page.waitForURL((url) => url.hash.split("?")[0] === "#/dsv41/layer/24/" + id)
+  }
+  await page.goto(base + "#/dsv41/layer/14/memory")
+  await click('[aria-label="下一层"]')
+  await page.waitForURL(/layer\/15$/)
+  await verify(".toast", "Engram")
+
+  await page.goto(base + "#/qwen3-8b/layer/0/mix")
+  await verify(".moduleCard b", "RMSNorm")
+  await verify(".crumbs", "RMSNorm")
+  await page.goto(base + "#/glm54/layer/26/attn?tab=1")
+  await verify(".reading", "26, 54")
+  await page.goto(base + "#/kimi-k31-pro/layer/0/ffn")
+  await el(".inlineWeights math").last().waitFor()
+  await settle()
+  assert.ok(
+    await el(".inlineWeights").evaluate((svg) => {
+      const label = Array.from(svg.querySelectorAll("math")).find((n) => n.textContent === "Wd")
+      return label && label.getBoundingClientRect().bottom < svg.getBoundingClientRect().bottom
+    }),
+  )
+  await click("nav button:last-child")
+  assert.doesNotMatch(await read(), /上方实现/)
+
+  // Verify the actual scroll surface, even after a modified wheel event zooms the drawing.
+  await page.setViewportSize({ width: 768, height: 800 })
+  for (const route of ["dsv41", "kimi-k31-pro?focus=all"]) {
+    await page.goto(base + "#/" + route)
+    await el("[data-layer=L39]").waitFor()
+    await settle()
+    const terms = await el(".legend").getByText("术语", { exact: true }).boundingBox()
+    assert.ok(terms && terms.y + terms.height <= 800)
+  }
+  const scroller = el(".canvasViewport")
+  const topBar = await el(".boardBar").boundingBox()
+  const scrollBox = await scroller.boundingBox()
+  assert.ok(topBar.y + topBar.height <= scrollBox.y + 1)
+  await page.mouse.move(375, 320)
+  const beforeWheel = await zoomValue()
+  await page.mouse.wheel(0, 150)
+  await page.waitForFunction(() => document.querySelector(".canvasViewport").scrollTop > 0)
+  assert.equal(await zoomValue(), beforeWheel)
+  await page.keyboard.down("Control")
+  await page.mouse.wheel(0, -36)
+  await page.keyboard.up("Control")
+  await settle()
+  const enlarged = await zoomValue()
+  assert.notEqual(enlarged, beforeWheel)
+  const lastY = await scroller.evaluate((n) => n.scrollTop)
+  await page.mouse.wheel(0, 140)
+  await page.waitForFunction((y) => document.querySelector(".canvasViewport").scrollTop > y, lastY)
+  assert.equal(await zoomValue(), enlarged)
+  assert.deepEqual(await el(".boardBar").boundingBox(), topBar)
+
+  await page.goto(base + "#/kimi-k31-pro?focus=84")
+  await el("[data-depth='7']").waitFor()
+  await settle()
+  const busClear = await el("[data-mechanism=blocks]").evaluate((strip) => {
+    const bus = strip.querySelector("[data-depth] > circle").getBoundingClientRect()
+    const fold = [...strip.querySelectorAll(":scope > g > path")].find(
+      (path) => path.getBoundingClientRect().width > 300,
+    )
+    return fold && fold.getBoundingClientRect().left > bus.right + 6
+  })
+  assert.ok(busClear)
+  await el("[data-layer=L85] .target").dblclick()
+  await page.waitForURL(/layer\/85$/)
   assert.deepEqual(problems, [])
   console.log(engine, "OK / 47-model catalog, canvas, source links, graphs, history, fusion, DSpark, mobile")
 } finally {

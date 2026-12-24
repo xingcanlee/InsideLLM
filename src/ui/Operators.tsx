@@ -80,6 +80,14 @@ export function Operators(p: View) {
   const compact = ops.length <= 5
   const groups = [...new Set(ops.flatMap((op) => (op.repeat ? [op.repeat] : [])))]
   const close = () => c.update({ op: "" })
+  let backdropPress = false
+  function outside(e: MouseEvent) {
+    const b = dialog.getBoundingClientRect()
+    return (
+      e.target === dialog &&
+      (e.clientX < b.left || e.clientX >= b.right || e.clientY < b.top || e.clientY >= b.bottom)
+    )
+  }
   function reveal(id: string) {
     const { x, y, width, height } = box(ops.findIndex((n) => n.id === id))
     controls?.reveal(x, y, width, height)
@@ -109,6 +117,13 @@ export function Operators(p: View) {
       )}
       ref={dialog}
       aria-label="算子图"
+      onPointerDown={(e) => {
+        backdropPress = e.button === 0 && outside(e)
+      }}
+      onClick={(e) => {
+        if (backdropPress && outside(e)) close()
+        backdropPress = false
+      }}
       onCancel={(e) => {
         e.preventDefault()
         close()

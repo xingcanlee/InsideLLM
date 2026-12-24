@@ -178,9 +178,19 @@ function DenseFFN(p: View) {
     </Area>
   )
 }
+function denseSize({ m, l }: View["ctx"]) {
+  return Math.round((5 * l.intermediate) / m.dim)
+}
+// The down projection grows vertically. Reserve its full matrix and math label.
+export function denseViewBox(ctx: View["ctx"]) {
+  const halfHeight = (denseSize(ctx) * 7) / 2
+  const top = Math.min(46, Math.floor(143 - halfHeight - 6))
+  const bottom = Math.max(246, Math.ceil(143 + halfHeight + 19 + 17 + 5))
+  return `272 ${top} 718 ${bottom - top}`
+}
 export function DensePath(p: View) {
   const { m, l } = p.ctx
-  const k = Math.round((5 * l.intermediate) / m.dim)
+  const k = denseSize(p.ctx)
   return (
     <>
       <path class="wire" d="M288 144H331M331 96V186" />

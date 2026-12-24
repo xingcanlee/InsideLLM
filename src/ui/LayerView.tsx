@@ -2,7 +2,7 @@ import { DepthResidual, SparseBanks } from "./MixingFigures"
 import { attentionHeads, moeName, denseName, residualName, inLoop } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
-import { DensePath } from "./Projections"
+import { DensePath, denseViewBox } from "./Projections"
 import { Formula, Value } from "./Formula"
 import { Show, For } from "solid-js"
 import type { JSX } from "@solidjs/web"
@@ -89,7 +89,7 @@ function Residual(p: View) {
   return (
     <Block
       part="mhc"
-      name={m.kimi && !l.index && c.step().id === "read" ? "RMSNorm" : residualName(m)}
+      name={multi ? residualName(m) : c.step().name}
       preview={
         m.kimi ? (
           <Show keyed when={c.step()}>
@@ -313,7 +313,11 @@ function FFN(p: View) {
   if (!l.experts)
     return (
       <Block part="moe" name={denseName(m)} meta={`${m.dim} \\to ${l.intermediate} \\to ${m.dim}`}>
-        <svg class="paper inlineWeights h-auto w-full" viewBox="272 46 718 200" aria-label={denseName(m)}>
+        <svg
+          class="paper inlineWeights h-auto w-full"
+          viewBox={denseViewBox(p.ctx)}
+          aria-label={denseName(m)}
+        >
           <ArrowTip />
           <DensePath {...p} />
         </svg>

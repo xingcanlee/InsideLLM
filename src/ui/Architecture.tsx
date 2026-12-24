@@ -45,7 +45,7 @@ export function Architecture(p: View & { overview: boolean }) {
   }
   const toolbar = () =>
     grouped ? (
-      <div class="absolute top-2.5 left-3 z-10 flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold text-soft max-xs:left-1 max-xs:text-[11px]">
+      <div class="flex shrink-0 rounded-lg bg-slate-100 p-0.5 text-xs font-semibold text-soft max-xs:text-[11px]">
         {[true, false].map((show) => (
           <button
             type="button"
@@ -115,6 +115,12 @@ export function Architecture(p: View & { overview: boolean }) {
     },
   )
   createEffect(width, clearAll)
+  // Remount the SVG only when the tile grid changes. A new selection in the
+  // same grid must keep the original pointer target for a native double-click.
+  const regionKey = () => {
+    const g = region()
+    return g ? `${g.width}/${g.active?.start ?? "closed"}` : undefined
+  }
   const tall = () => {
     const r = region()
     if (r) return Math.ceil(r.height * Math.min(0.94, width() / r.width)) + 12
@@ -146,13 +152,17 @@ export function Architecture(p: View & { overview: boolean }) {
           height={region()?.height ?? map()?.height ?? (small() ? narrowHeight(p.ctx) : layerHeight(p.ctx))}
           label={p.overview ? "模型架构图" : "层结构图"}
           contentHeight={p.overview ? tall() : undefined}
-          separateBar={grouped || map()?.compact}
+          minContentHeight={
+            p.overview && width() >= 880
+              ? Math.ceil((region()?.height ?? map()?.height ?? 0) * 0.8) + 12
+              : undefined
+          }
           preserveView={!p.overview}
         >
           {p.overview ? (
             <>
-              <Show when={region()} keyed>
-                {(g) => <RegionFigure {...p} g={g} pick={pick} />}
+              <Show when={regionKey()} keyed>
+                {(_key) => <RegionFigure {...p} g={region()!} pick={pick} />}
               </Show>
               <Show when={map()} keyed>
                 {(layout) => (

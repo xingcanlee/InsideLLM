@@ -20,7 +20,7 @@ export function Embedding(p: { x: number; y?: number; compact?: boolean }) {
         </text>
       ) : (
         <text x={first + 33} y="29" class="sectionTitle">
-          Token embedding
+          Embedding
         </text>
       )}
     </g>

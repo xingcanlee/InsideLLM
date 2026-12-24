@@ -128,6 +128,7 @@ export function LayerTile(
   return (
     <g
       data-layer={t.name}
+      onDblClick={p.selectable ? () => p.c.jump(l) : undefined}
       data-trace={trace()}
       data-role={action || l.attention}
       data-highlight={selected() ? "yes" : undefined}
@@ -136,7 +137,14 @@ export function LayerTile(
     >
       <Target
         name={t.name}
-        hint={[memory, l.attention, action, l.experts ? moeName(p.ctx.m) : "Dense", t.secondary]
+        hint={[
+          memory,
+          l.attention,
+          action,
+          l.experts ? moeName(p.ctx.m) : "Dense",
+          t.secondary,
+          p.selectable ? "双击进入层图" : "",
+        ]
           .filter(Boolean)
           .join(" ")}
         preview={p.preview ? (node) => p.preview?.(l, node) : undefined}

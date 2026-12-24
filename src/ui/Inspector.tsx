@@ -113,9 +113,7 @@ function Fusion(p: View) {
       <Show
         when={rules().length > 0}
         fallback={
-          <p class={paragraph}>
-            当前路径尚未建立可判定的融合规则。可从上方实现入口核对，不代表运行时没有融合。
-          </p>
+          <p class={paragraph}>当前路径尚未建立可判定的融合规则。可通过实现链接核对运行时的融合情况。</p>
         }
       >
         <h4 class="mt-4 text-sm font-semibold">Ascend · Mega-mHC</h4>
