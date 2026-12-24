@@ -5,4 +5,4 @@
 *.webp binary
 *.woff2 binary
 *.zip binary
-models/*/config.json -text
+models/archive/**/*.json -text

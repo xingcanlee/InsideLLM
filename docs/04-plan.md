@@ -16,7 +16,7 @@
 ## 本地测试
 
 1. `pnpm install --frozen-lockfile` 后执行 `pnpm check`。检查本地来源清单、模型事实、文档、类型和领域测试。
-2. `pnpm check:sources` 可按需核对 47 份官方配置的 SHA-256 和本地快照。该步骤需要联网，不会下载权重或执行上游代码。
+2. `pnpm check:sources` 绕过缓存，联网核对清单中每份上游配置的 SHA-256，并对本地归档执行同样的校验。该步骤只读取配置，不会下载权重或执行上游代码。
 3. `pnpm build` 生成静态站点。`pnpm test:e2e` 自动启动和关闭 Vite 预览服务，可用 `CHROME_CHANNEL=chrome` 选择本机 Chrome。浏览器需要单独安装，命令见 [README](../README.md)。
 4. 启动 `pnpm dev`，用 `APP_URL=http://127.0.0.1:5173/` 和 `ENGINE=chromium|firefox|webkit` 分别运行 `pnpm test:e2e`。脚本覆盖模型切换、选择状态、来源跳转、Prefill、DSpark、融合、筛选、键盘和窄屏触摸。它会检查页面异常和意外外部请求。
 5. 结构变更后对照[整层](figures/main14.png)、[局部算子](figures/ops26.png)、[手机](figures/qmobile.png)和[GQA 分组](figures/gqa.png)，核查连线、文本与选中状态是否准确。截图为人工参考。

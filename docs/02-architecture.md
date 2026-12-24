@@ -69,7 +69,7 @@ flowchart LR
 | 入口 | 职责 |
 | --- | --- |
 | [模型事实](../models/index.json) · [校验与适配器](../scripts/models.ts) | 固定上游版本，提取文本配置，校验结构、路由、层号与共享关系 |
-| [读取快照](../scripts/sources.ts) · [字段约束](../scripts/schema.ts) · [DeepSeek](../scripts/adapters/deepseek.ts) · [分组注意力](../scripts/adapters/grouped.ts) | 兼容顶层配置与 `text_config`，只提取已验证字段。按结构推导主干、草稿和共享关系 |
+| [获取配置](../scripts/sources.ts) · [字段约束](../scripts/schema.ts) · [DeepSeek](../scripts/adapters/deepseek.ts) · [分组注意力](../scripts/adapters/grouped.ts) | 兼容顶层配置与 `text_config`，只提取已验证字段。按结构推导主干、草稿和共享关系 |
 | [构建器](../scripts/generate.ts) | Node 读取模型，逐阶段生成局部图，通过[算子布局](../scripts/paths.ts)或 ELK 排版后写入忽略提交的 `src/generated/catalog.json` |
 | [层数据](../src/domain/model.ts) · [步骤](../src/domain/steps.ts) | 区分稠密、MoE、单流、多流和草稿阶段，生成检查器内容与参数口径 |
 | [V4.1 计算语义](../src/domain/mechanisms/flash.ts) · [算子公式](../src/domain/mechanisms/formulas.ts) · [源码定位](../src/domain/mechanisms/sources.ts) | 从配置推导共享计划、分组输出和草稿上下文，算子图按端口表达依赖，源码按模块和阶段定位 |
@@ -119,9 +119,13 @@ type Mapping = {
 
 如后续数据需要分片，初次加载只取目录和层表。按 `import.meta.env.BASE_URL` 解析资源，相对路径不越过站点根。按版本和实例缓存图，取消过时请求，Worker 结果必须匹配当前请求编号。布局失败保留端口列表。切换视图不重新执行模型生成。详情见[组合规范](05-components.md)。
 
-每个模型按 `models/<id>/config.json` 保存上游原始字节。升级前先核对配置和推理代码差异，在[清单](../models/index.json)更新 revision、SHA-256 和文本架构类型，同时更新相关源码出处。执行 `pnpm sync:models dsv41` 时，[同步脚本](../scripts/check-sources.mjs)只获取固定提交的配置，校验所有选中项后再写入。`pnpm check:sources` 只比较，日常 `pnpm generate` 从本地读取并校验摘要。新变体复用已有适配器并补层断言。新机制补显式生成函数、来源与反例，通用图可先显示。新增设备只扩展实现规则。禁止仅靠配置键或模型名称自动声称完整支持。
+[模型清单](../models/index.json)记录模型 ID、仓库名、文本架构类型、固定提交和原始字节的 SHA-256。[配置加载器](../scripts/sources.ts)默认从 Hugging Face 取数。每次构建先校验 `.cache/models/<id>-<rev>.json`，缺失或损坏时再[下载](../scripts/download.ts)。最多并发 6 个请求，按清单顺序交给适配器。新下载的内容通过摘要和字段校验后原子写入缓存。上游摘要变化会中止构建，不自动跟随 main。
 
-版本以[来源清单](sources.json)为准。依赖安装后构建可断网。上游同步和线上链接检查属于维护任务，独立于站点构建。
+[上游核查](../scripts/check-sources.mjs)绕过缓存，按固定提交核对配置并运行适配器，不改清单和缓存。CI 按清单摘要保存缓存，清单变化时恢复旧缓存并逐项校验。模型权重和上游实现代码均不参与站点构建。
+
+只有允许公开且需要本地保留的配置才使用 `"source": "archive"`。指定 `family` 并将原始字节放到 `models/archive/<family>/<id>.json`，保留 `sha256`，没有上游提交时省略 `rev`。构建与核查都只读该文件。请勿将私有配置或凭据放入公开仓库或 CI 缓存。
+
+实现基线见[来源清单](sources.json)。升级时复核配置和推理代码差异，更新相关源码出处。新变体复用已有适配器并补层断言。新机制补显式生成函数、来源与反例，通用图可先显示。新增设备只扩展实现规则。禁止仅靠配置键或模型名称自动声称完整支持。
 
 ## 图形依据
 
@@ -129,6 +133,6 @@ type Mapping = {
 
 ## 循环层和混合注意力
 
-[GLM-5.4 配置](../models/glm54/config.json)按物理层编号。L0 至 L25 执行一次，L26 至 L53 共用权重执行两轮，L54 至 L77 执行一次。全景和链接保留 78 个物理层编号。循环区的注意力算子图同时展示两次调用，第二轮的输入来自再次进入该层的隐状态。两轮共享首轮选取的位置，第二轮用新查询合并首轮稀疏 KV 与本轮局部 KV 的分数。每轮在循环入口计算门值，在出口调节更新量。参见 [SGLang 实现说明](https://www.sglang.io/blog/glm-5.4-day0-support)。
+[GLM-5.4 配置](https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json)按物理层编号。L0 至 L25 执行一次，L26 至 L53 共用权重执行两轮，L54 至 L77 执行一次。全景和链接保留 78 个物理层编号。循环区的注意力算子图同时展示两次调用，第二轮的输入来自再次进入该层的隐状态。两轮共享首轮选取的位置，第二轮用新查询合并首轮稀疏 KV 与本轮局部 KV 的分数。每轮在循环入口计算门值，在出口调节更新量。参见 [SGLang 实现说明](https://www.sglang.io/blog/glm-5.4-day0-support)。
 
-[Kimi-K2.6](../models/kimi-k26/config.json) 走标准 MLA 分支。[Kimi-K3](../models/kimi-k3/config.json) 与 [Kimi-K3.1-Pro](../models/kimi-k31-pro/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享键，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。潜空间路由专家与全宽共享专家分别统计 Gate、Up 和 Down 权重。LatentMoE 的投影参数合计和单 Token 激活数还各计入一次外层降维与升维矩阵 `P_d` 和 `P_u`，不含路由器和归一化权重。Kimi-K3.1-Pro 的 Indexer 使用带偏置的 LayerNorm 归一化键，索引 Q 和 K 均不做旋转。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。
+[Kimi-K2.6](https://huggingface.co/moonshotai/Kimi-K2.6/blob/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/config.json) 走标准 MLA 分支。[Kimi-K3](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/config.json) 与 [Kimi-K3.1-Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享键，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。潜空间路由专家与全宽共享专家分别统计 Gate、Up 和 Down 权重。LatentMoE 的投影参数合计和单 Token 激活数还各计入一次外层降维与升维矩阵 `P_d` 和 `P_u`，不含路由器和归一化权重。Kimi-K3.1-Pro 的 Indexer 使用带偏置的 LayerNorm 归一化键，索引 Q 和 K 均不做旋转。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。

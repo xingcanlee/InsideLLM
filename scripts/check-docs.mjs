@@ -69,4 +69,4 @@ for (const { from, to, guards, expected } of examples.megaMhc) {
   const blocked = (from !== to && engram.has(to)) || guards === "fail"
   assert.equal(expected, blocked ? "blocked" : guards === "pass" ? "eligible" : "unknown")
 }
-console.log(files.length, "documents,", count, "references, source pins and examples OK (offline)")
+console.log(files.length, "documents,", count, "references, source pins and examples OK")

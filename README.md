@@ -89,7 +89,7 @@ pnpm dev
 ## 开发与校验
 
 ```sh
-pnpm generate          # 从本地配置生成目录与布局
+pnpm generate          # 按需下载固定配置并生成目录与布局
 pnpm format            # Prettier 格式化
 pnpm format:check      # Prettier 格式校验
 pnpm lint              # Oxlint 静态检查
@@ -99,13 +99,15 @@ pnpm exec playwright install chromium firefox webkit
 pnpm test:e2e          # 自动启动 Vite 预览并用 Chromium 检查构建结果
 ENGINE=firefox APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 ENGINE=webkit APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
-pnpm check:sources     # 联网核对上游固定版本与本地配置
-pnpm sync:models dsv41 # 按清单同步指定配置，省略 ID 时同步全部模型
+pnpm check:sources     # 绕过缓存，联网核对固定版本的配置
+pnpm check:sources dsv41 glm54  # 只核对指定模型
 ```
 
-每个模型的原始配置保存在 `models/<id>/config.json`。更新时先复核上游版本和摘要，再修改[清单](models/index.json)并执行同步。日常构建只读本地文件，浏览器使用生成的目录和布局。[技术设计](docs/02-architecture.md)说明了模型适配与样式分工。
+[模型清单](models/index.json)锁定每个模型的提交和 SHA-256。`generate`、`dev`、`check` 和 `build` 首次运行需要联网下载缺失的 `config.json`，以后复用 `.cache/models/` 中校验通过的文件。浏览器只加载静态产物，无需连接 Hugging Face。
 
-需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型快照、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
+可通过 `HF_ENDPOINT` 指定镜像。`HF_TOKEN` 仅发送给官方 `https://huggingface.co`，请勿将凭据写入仓库。[技术设计](docs/02-architecture.md)说明了模型适配与样式分工。
+
+需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型清单、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
 
 [产品路径](docs/01-product.md) · [技术设计](docs/02-architecture.md) · [DeepSeek 源码对照](docs/03-deepseek-v41.md) · [阶段计划和验收](docs/04-plan.md) · [组件组合](docs/05-components.md)
 

@@ -25,6 +25,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore model configs
+        uses: actions/cache@v4
+        with:
+          path: .cache/models
+          key: hf-models-v1-${{ hashFiles('models/index.json') }}
+          restore-keys: |
+            hf-models-v1-
+
       - name: Run checks
         run: pnpm check
 
