@@ -122,7 +122,7 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 
 ### 读出图的依据
 
-[mHC 图 1](https://arxiv.org/pdf/2512.24880#page=1) 展示 pre、post 和残差映射，[Hyper-Connections 图 2](https://arxiv.org/pdf/2409.19606#page=2) 展示多路系数如何进入各分支。LLMInside 根据 [DeepSeek 子层实现](03-deepseek-v41.md) 绘制四路乘权和归约，Layer 14 Attention 的系数来自 Layer 13 FFN。图中的实线表示向量路径，虚线表示系数输入。
+[mHC 图 1](https://arxiv.org/pdf/2512.24880#page=1) 展示 pre、post 和残差映射，[Hyper-Connections 图 2](https://arxiv.org/pdf/2409.19606#page=2) 展示多路系数如何进入各分支。InsideLLM 根据 [DeepSeek 子层实现](03-deepseek-v41.md) 绘制四路乘权和归约，Layer 14 Attention 的系数来自 Layer 13 FFN。图中的实线表示向量路径，虚线表示系数输入。
 
 [RMSNorm 式 4](https://arxiv.org/pdf/1910.07467#page=3) 给出按均方根缩放再逐元素乘增益的计算。图中横线表示对隐藏维求均值，根号内的稳定项取自模型实现。矩阵颜色与柱高仅示意数据流。
 

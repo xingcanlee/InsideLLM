@@ -1,12 +1,12 @@
-# AGENTS.md — LLMInside
+# AGENTS.md — InsideLLM
 
-本文件为在 `LLMInside` 仓库中工作的 AI 编码代理提供权威的工程约定、架构边界、设计约束与校验流程。
+本文件为在 `InsideLLM` 仓库中工作的 AI 编码代理提供权威的工程约定、架构边界、设计约束与校验流程。
 
 ---
 
 ## 1. 项目定位与不可违背边界
 
-LLMInside 是一个纯前端静态构建的**本地交互式大模型架构浏览、算子追溯、Attention 原理推演与跨版本对比工具**。
+InsideLLM 是一个纯前端静态构建的**本地交互式大模型架构浏览、算子追溯、Attention 原理推演与跨版本对比工具**。
 
 - **技术栈**：Solid 2 (`solid-js` + `@solidjs/web`)、Vite 8、TypeScript 7、Tailwind CSS 4 (`@tailwindcss/vite`)、Kobalte Core、D3 Zoom、ELK.js（构建期布局）、Temml（本地 MathML 公式）、Zod、Vitest、Playwright、Oxlint、Prettier。
 - **运行环境**：Node `26.13.0` + pnpm `12.18.0`。若本机仓库根目录下存在 `.tools/bin`，执行命令前可设置：
@@ -52,10 +52,10 @@ LLMInside 是一个纯前端静态构建的**本地交互式大模型架构浏�
 
 1. **极净白画廊 + 轻盈线稿 + 少而准的科学专色**：底面保持纯白画廊（无灰底套白框、无 SaaS Hero、无 Eyebrow 眉标、无装饰胶囊、无画布点阵）；专色严格使用普鲁士海蓝（Attention/品牌）、森林松绿（mHC/Linear/V）、博朗信号橙（MoE/路由命中/Top-K/DSpark）与学术赭金（Engram/Diff），严禁回退为 Tailwind 科技蓝/紫/青或沉重炭黑实心块。
 2. **字号与动效卫生**：首屏与常规 UI 控件禁止 `< 13px` 文字；MathML 须保留 `var(--cjk)` 及 `mtext` 字体回退防止中文变方框；严禁使用 `transition-all`。
-2. **禁止硬编码色值**：所有颜色必须来自 [src/styles/theme.css](src/styles/theme.css) 的语义 Token；浅/深双模式统一通过原生 CSS `light-dark()` 声明，连续热力图统一通过 `color-mix(in srgb, ..., var(--color-paper))` 实现，确保深色模式不发生明度反转。
-3. **Tailwind CSS 4 纪律**：在 Solid 组件中始终编写完整静态类名（可配合 [src/ui/styles.ts](src/ui/styles.ts) 的 `cn()`），禁止动态字符串拼接类名（如 `` `bg-${tone}` ``）。
-4. **复用共享样式**：按钮、面板、分段控件、输入框、弹窗优先复用 `src/ui/styles.ts` 导出的组合常量，不随意在单页另起圆角、阴影或间距体系。
-5. **拒绝模板化反模式**：遵守 `DESIGN.md` 第 5 节的禁令（无 Hero 光晕、无默认七色机制彩虹、无表格彩色胶囊泛滥、无圆角数据格、无常驻点阵背景噪音）。
+3. **禁止硬编码色值**：所有颜色必须来自 [src/styles/theme.css](src/styles/theme.css) 的语义 Token；浅/深双模式统一通过原生 CSS `light-dark()` 声明，连续热力图统一通过 `color-mix(in srgb, ..., var(--color-paper))` 实现，确保深色模式不发生明度反转。
+4. **Tailwind CSS 4 纪律**：在 Solid 组件中始终编写完整静态类名（可配合 [src/ui/styles.ts](src/ui/styles.ts) 的 `cn()`），禁止动态字符串拼接类名（如 `` `bg-${tone}` ``）。
+5. **复用共享样式**：按钮、面板、分段控件、输入框、弹窗优先复用 `src/ui/styles.ts` 导出的组合常量，不随意在单页另起圆角、阴影或间距体系。
+6. **拒绝模板化反模式**：遵守 `DESIGN.md` 第 5 节的禁令（无 Hero 光晕、无默认七色机制彩虹、无表格彩色胶囊泛滥、无圆角数据格、无常驻点阵背景噪音）。
 
 ---
 
@@ -65,6 +65,11 @@ LLMInside 是一个纯前端静态构建的**本地交互式大模型架构浏�
 - 遵守 Solid 2 细粒度响应式习惯：派生态用 `createMemo`，上下文切换用 `<Show keyed>`，列表用 `<For>`，避免破坏响应追踪的提前解构。
 - `DiagramCanvas` 负责 D3 Zoom 平移缩放与视口测量，图表坐标必须由容器测量或确定性 `viewBox` 派生，避免依赖窗口全局变量造成窄屏裁切。
 - 弹层（`Operators`、`MemoryPanel`、`Damp Gate`、术语表）统一使用原生 `<dialog>` + `showModal()`，菜单与下拉统一沿用 Kobalte（`ModelPicker` / `ChoiceMenu`）。
+
+### 首页与画布回归
+- 首页改版须验证搜索、系列筛选、无结果、重置、模型跳转与专题入口。层序列取自模型目录，筛选前后使用同一比例。
+- 全景和 Attention 原理复用 `wrap`、`canvasFrame` 与 `DiagramCanvas`。修改布局时在宽于内容上限的视口比较普通态实际边界，验证按钮、`F` 与 `Esc` 全屏往返及 `data-fullscreen` 状态。
+- 改动图中文字或占位时按 [DESIGN.md](DESIGN.md) 第 1.3–1.4 节检查。覆盖无条件记忆层与有条件记忆层切换，以及推演步骤与公式抽屉同步，保留无障碍名称和键盘操作。
 
 ### 保护 E2E DOM 与可访问性契约
 `scripts/check-app.mjs`、`scripts/check-compare.mjs` 和 `scripts/check-layout.mjs` 依赖大量稳定的语义属性与选择器。**重构 UI 时严禁随意删除或改名以下挂钩**（如确需变更，必须同步更新测试并说明原因）：

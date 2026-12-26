@@ -36,19 +36,26 @@
   --font-sans: Inter, var(--cjk);
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, "Noto Sans SC", monospace;
 
-  /* Disciplined type scale (>= 13px everywhere above the fold; consistent 14px body) */
+  /* Disciplined type scale (>= 13px everywhere above the fold; optical leading & tracking by role) */
   --text-caption: 0.8125rem;
-  --text-caption--line-height: 1.4;
+  --text-caption--line-height: 1.45;
   --text-ui: 0.875rem;
-  --text-ui--line-height: 1.45;
-  --text-prose: 0.875rem;
-  --text-prose--line-height: 1.65;
+  --text-ui--line-height: 1.5;
+  --text-prose: 0.90625rem;
+  --text-prose--line-height: 1.72;
   --text-subhead: 0.9375rem;
-  --text-subhead--line-height: 1.45;
+  --text-subhead--line-height: 1.42;
   --text-heading: 1.0625rem;
-  --text-heading--line-height: 1.35;
+  --text-heading--line-height: 1.32;
   --text-display: 1.375rem;
-  --text-display--line-height: 1.2;
+  --text-display--line-height: 1.18;
+
+  /* Reading measure & scientific stroke hierarchy shared by Pipeline A & Pipeline B */
+  --measure-prose: 62ch;
+  --stroke-frame: 1px;
+  --stroke-wire: 1.35px;
+  --stroke-node: 1.45px;
+  --stroke-active: 2px;
 
   /* Pure Crisp Gallery White & Obsidian Surfaces */
   --color-canvas: light-dark(#ffffff, #0e1013);
@@ -208,24 +215,26 @@
   }
 }
 
-@layer base {
-  html:has([data-attention-lab]) {
-    scrollbar-gutter: stable;
-  }
+.brandMark {
+  mask: url("../inside-llm.svg") center / contain no-repeat;
+}
 
+@layer base {
   :root {
     color-scheme: light dark;
     font-family: var(--font-sans);
+    font-optical-sizing: auto;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     font-variant-numeric: tabular-nums;
+    text-autospace: normal;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     accent-color: var(--color-primary);
 
-    &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    &:is([data-theme="dark"], :has(> head > meta[name="color-scheme"][content="dark"])) {
       color-scheme: dark;
     }
-    &:has(> head > meta[name="color-scheme"][content="light"]) {
+    &:is([data-theme="light"], :has(> head > meta[name="color-scheme"][content="light"])) {
       color-scheme: light;
     }
   }
@@ -241,7 +250,21 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-size: var(--text-prose);
-    line-height: 1.5;
+    line-height: 1.55;
+    text-align: start;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  /* Optical sizing for inline monospace inside running prose (matches Inter x-height) */
+  :where(p, li, dd, small, .reading) code:not(.block) {
+    font-size: 0.875em;
+    letter-spacing: -0.01em;
   }
 
   body:has(dialog[open]),

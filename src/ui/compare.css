@@ -113,14 +113,21 @@
     th,
     td {
       text-align: left;
-      padding: 10px 14px;
+      padding: 11px 14px;
       border-bottom: 1px solid var(--color-line-subtle);
       background: var(--color-paper);
+    }
+    th {
+      text-wrap: balance;
+    }
+    .numCol {
+      text-align: right;
     }
     thead th {
       color: var(--color-soft);
       font-size: var(--text-caption);
       font-weight: 600;
+      letter-spacing: 0.015em;
       white-space: nowrap;
       z-index: 3;
       position: sticky;
@@ -161,7 +168,6 @@
     .changed {
       background: var(--color-diff-bg);
       color: var(--color-diff-fg);
-      box-shadow: inset 3px 0 0 var(--color-diff-border);
     }
   }
   .matrixTable {

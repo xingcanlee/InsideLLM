@@ -166,25 +166,6 @@ export function MultiStream(p: View) {
           )}
         </>
       )}
-      {!hasInput(p.ctx) && reserveInput(p.ctx) && !prefill(p.ctx) && (
-        <g transform="translate(0 47)" aria-hidden="true">
-          <rect
-            x="286"
-            y="42"
-            width="647"
-            height="64"
-            rx="6"
-            fill="none"
-            stroke="var(--color-line)"
-            stroke-dasharray="4 4"
-            stroke-width="1"
-          />
-          <text class="note" x="609" y="79" text-anchor="middle">
-            本层未配置 {p.ctx.m.layers.some((x) => x.ple) ? "PLE" : "Engram"} 条件记忆 · {p.ctx.m.streams}{" "}
-            路残差直通下方注意力
-          </text>
-        </g>
-      )}
       {hasInput(p.ctx) && (
         <g transform="translate(0 47)">
           <Stage

@@ -4,8 +4,8 @@ import type { LabLesson } from "../../domain/attention-lab/scenes"
 import { sharing } from "../../domain/mechanisms/flash"
 import { label, nameOf, pressed, type Layer, type Model } from "../../domain/model"
 import { Formula } from "../Formula"
-import { badge, cn, inputStyle, panel, segmented, segmentedItem } from "../styles"
-import { attentionColor, attentionWash } from "../tokens"
+import { badge, cn, inputStyle, segmented, segmentedItem } from "../styles"
+import { attentionColor } from "../tokens"
 
 const PRESETS = [1, 8, 128, 4096, 131072, 1048576] as const
 
@@ -20,15 +20,12 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
   )
 
   return (
-    <div class="rounded-xl border border-line bg-surface-subtle/50 p-3.5">
-      <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="border-t border-line-subtle pt-4">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span class="text-caption font-semibold text-ink">物理显存组织示意图</span>
         <span
-          class="rounded-md px-2 py-0.5 font-mono text-[11px] font-medium"
-          style={{
-            color: attentionColor(isLinear() ? "GDN" : attn()),
-            "background-color": attentionWash(isLinear() ? "GDN" : attn()),
-          }}
+          class="font-mono text-caption font-medium"
+          style={{ color: attentionColor(isLinear() ? "GDN" : attn()) }}
         >
           {isLinear()
             ? "固定递归状态矩阵"
@@ -74,8 +71,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
               ）
             </div>
             <p class="text-soft">
-              无论上下文从 1 增长到 {formatContext(p.m.context)}，状态显存保持常数{" "}
-              <Formula tex="\mathcal{O}(1)" />
+              无论上下文从 1 增长到 {formatContext(p.m.context)}，状态显存保持常数 <Formula tex="O(1)" />
               ，无需按 Token 增长 KV 块。
             </p>
           </div>
@@ -239,13 +235,11 @@ export function MemoryPanel(p: {
   })
 
   return (
-    <section class={cn(panel, "mt-2.5 p-4 max-sm:p-3")} aria-label="单层显存与访存预算">
-      <div class="mb-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-line-subtle pb-3">
+    <section class="p-5 max-sm:p-3.5" aria-label="单层显存与访存预算">
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
         <div>
-          <h3 class="text-ui font-semibold text-ink">
-            真实模型上下文（影响下方显存与访存估算，不改变上方微型教学矩阵）
-          </h3>
-          <p class="mt-0.5 text-caption text-soft">
+          <h3 class="text-subhead font-semibold tracking-[-0.014em] text-ink">单层显存与访存预算</h3>
+          <p class="mt-1 text-caption text-soft">
             参照 {nameOf(m())} · {label(l())}（{l().attention}），按 BF16 等效字节估算单层主存储与单步 Decode
             读宽
           </p>
@@ -288,32 +282,33 @@ export function MemoryPanel(p: {
         </div>
       </div>
 
-      <div class="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-        <div class="rounded-xl border border-line bg-surface-subtle/50 p-3">
+      {/* Hairline-divided KPI strip — zero nested boxed cards inside dialog */}
+      <div class="mb-6 grid grid-cols-1 divide-y divide-line-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div class="pb-3 sm:pr-5 sm:pb-0">
           <div class="text-caption text-soft">主存储（BF16 等效）</div>
-          <div class="mt-1 flex items-baseline gap-2">
-            <span class="font-mono text-heading font-bold text-ink tabular-nums">
+          <div class="mt-1.5 flex items-baseline gap-2">
+            <span class="font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
               {formatBytes(currentBudget().storageBytes)}
             </span>
             <Show when={currentBudget().savingRatio > 1.05}>
-              <span class="rounded bg-status-ok-bg px-1.5 py-0.5 font-mono text-[11px] font-medium text-status-ok-fg">
+              <span class="font-mono text-caption font-semibold text-status-ok-fg">
                 较 MHA 省 {currentBudget().savingRatio.toFixed(1)}×
               </span>
             </Show>
           </div>
-          <div class="mt-0.5 text-caption text-soft">
+          <div class="mt-1 text-caption text-soft">
             {currentBudget().storageLabel} · {currentBudget().complexityLabel}
           </div>
         </div>
 
-        <div class="rounded-xl border border-line bg-surface-subtle/50 p-3">
+        <div class="py-3 sm:px-5 sm:py-0">
           <div class="text-caption text-soft">本层索引打分</div>
-          <div class="mt-1 font-mono text-heading font-bold text-ink tabular-nums">
+          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
             {currentBudget().indexerScoredEntries > 0
               ? `${formatContext(currentBudget().indexerScoredEntries)} 项`
               : "0（无本层索引）"}
           </div>
-          <div class="mt-0.5 text-caption text-soft">
+          <div class="mt-1 text-caption text-soft">
             {currentBudget().candidatePoolEntries > 0
               ? `候选池上限 ${formatContext(currentBudget().candidatePoolEntries)} 项`
               : currentBudget().indexerScoredEntries > 0
@@ -324,14 +319,14 @@ export function MemoryPanel(p: {
           </div>
         </div>
 
-        <div class="rounded-xl border border-line bg-surface-subtle/50 p-3">
+        <div class="pt-3 sm:pt-0 sm:pl-5">
           <div class="text-caption text-soft">主注意力读取上限</div>
-          <div class="mt-1 font-mono text-heading font-bold text-ink tabular-nums">
+          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
             {currentBudget().isRecurrent
               ? "1 份固定状态"
               : `${formatContext(currentBudget().mainReadUpperBound)} pos`}
           </div>
-          <div class="mt-0.5 text-caption text-soft">
+          <div class="mt-1 text-caption text-soft">
             {currentBudget().windowEntries > 0 && currentBudget().longEntries > 0
               ? `局部窗口 ${formatContext(currentBudget().windowEntries)} + 长程池 ${formatContext(currentBudget().longEntries)}`
               : currentBudget().windowEntries > 0
@@ -341,21 +336,21 @@ export function MemoryPanel(p: {
         </div>
       </div>
 
-      <div class="mb-4 space-y-2">
+      <div class="mb-6 space-y-2.5">
         <div class="flex items-center justify-between text-caption">
           <span class="font-semibold text-ink">单层 BF16 等效存储随上下文变化</span>
           <span class="font-mono text-soft">模型上限 {formatContext(m().context)}</span>
         </div>
-        <div class="grid gap-1.5">
+        <div class="grid gap-2">
           <For each={scaleBars()}>
             {(row) => (
-              <div class="grid grid-cols-[104px_minmax(0,1fr)_82px] items-center gap-2 text-caption">
+              <div class="grid grid-cols-[108px_minmax(0,1fr)_84px] items-center gap-2.5 text-caption">
                 <span
                   class={cn("truncate font-mono", row.active ? "font-semibold text-primary" : "text-soft")}
                 >
                   {row.label}
                 </span>
-                <div class="h-3 overflow-hidden bg-surface-muted">
+                <div class="h-2.5 overflow-hidden bg-surface-muted">
                   <div
                     class="h-full transition-[width] duration-200 ease-out"
                     style={{
@@ -363,7 +358,7 @@ export function MemoryPanel(p: {
                       "background-color": row.active
                         ? "var(--color-primary)"
                         : attentionColor(currentBudget().isRecurrent ? "GDN" : l().attention),
-                      opacity: row.active ? 1 : 0.65,
+                      opacity: row.active ? 1 : 0.6,
                     }}
                   />
                 </div>

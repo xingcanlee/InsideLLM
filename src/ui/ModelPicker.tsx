@@ -49,9 +49,7 @@ export function ModelPicker(p: { c: Controller }) {
           aria-label="选择模型"
           class={cn(trigger, "modelName max-sm:gap-1 max-sm:px-1.5 max-sm:text-caption sm:min-w-[245px]")}
         >
-          <span class="truncate">
-            {p.c.route.view === "home" ? `选择模型 · ${sorted.length}` : nameOf(p.c.model())}
-          </span>
+          <span class="truncate">{p.c.route.view === "home" ? "选择模型" : nameOf(p.c.model())}</span>
           <Icon name="next" />
         </Popover.Trigger>
         <Popover.Portal>

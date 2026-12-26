@@ -1,10 +1,21 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import type { Controller } from "../../controller"
-import { computeBudget, formatBytes } from "../../domain/attention-lab/budget"
+import { formatBytes } from "../../domain/attention-lab/budget"
 import { SCENE_MAP, buildLesson, type LabState, type SceneId } from "../../domain/attention-lab/scenes"
 import { pressed, type Phase } from "../../domain/model"
 import { Icon } from "../../visuals"
-import { cn, dialogHeader, dialogStyle, iconButton, segmented, segmentedItem } from "../styles"
+import {
+  button,
+  canvasFrame,
+  cn,
+  dialogHeader,
+  dialogStyle,
+  iconButton,
+  segmented,
+  segmentedItem,
+  subtleButton,
+  wrap,
+} from "../styles"
 import { DetailDrawer } from "./DetailDrawer"
 import { EvolutionMapDialog } from "./EvolutionMapDialog"
 import { ArchitectureFlowView } from "./flow/ArchitectureFlowView"
@@ -32,6 +43,7 @@ export function AttentionLab(p: { c: Controller }) {
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [memoryOpen, setMemoryOpen] = createSignal(false)
   const [fullscreen, setFullscreen] = createSignal(false)
+  const [activeFlowStage, setActiveFlowStage] = createSignal(0)
 
   let memoryDialog!: HTMLDialogElement
 
@@ -67,23 +79,6 @@ export function AttentionLab(p: { c: Controller }) {
   const arch = createMemo(() => spineArchForScene(lab().scene))
   const spec = createMemo(() => buildArchSpec(arch(), model(), layer(), !lab().free, phase()))
   const onMainSpine = createMemo(() => isMainSpineScene(lab().scene))
-  const budget = createMemo(() => computeBudget(lesson(), lab().contextLen, lab().kvGroups ?? undefined))
-
-  const toolbarKv = createMemo(() => {
-    if (lab().free) {
-      return {
-        label: "示例 KV",
-        bytes: estimateSpecKvBytes(spec(), lab().contextLen),
-        title: "当前架构示例参数估算（单层 BF16）；绑定真实模型后自动切为实测模型口径",
-      }
-    }
-    return {
-      label: "模型 KV",
-      bytes: budget().storageBytes,
-      title: "点击查看真实模型单层 KV 显存占用与物理分块布局",
-    }
-  })
-
   function setPhase(ph: Phase) {
     c.patchLab({ decode: ph === "decode" })
   }
@@ -151,42 +146,38 @@ export function AttentionLab(p: { c: Controller }) {
     )
   }
 
-  const ghostBtn =
-    "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-caption font-medium text-body transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-primary"
-
   return (
     <main
       data-attention-lab
       data-fullscreen={fullscreen() ? "true" : undefined}
-      class={cn(
+      class={
         fullscreen()
-          ? "fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-paper"
-          : "flex h-[calc(100dvh-54px)] flex-col overflow-hidden bg-paper",
-      )}
+          ? canvasFrame(true)
+          : cn(wrap, "flex h-[max(610px,100dvh-77px)] flex-col max-sm:h-[max(600px,100dvh-65px)]")
+      }
     >
-      {/* Seamless full-width gallery toolbar — zero nested card borders */}
-      <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-paper px-5 py-1.5 max-sm:px-2.5 lg:flex-nowrap">
-        <button
-          type="button"
-          class={ghostBtn}
-          onClick={() => {
-            if (fullscreen()) setFullscreen(false)
-            else c.leaveLab()
-          }}
+      <div
+        class={cn(
+          "flex min-h-[58px] shrink-0 flex-wrap items-center gap-2 py-2 max-sm:gap-1.5",
+          fullscreen() && "border-b border-line px-3",
+        )}
+      >
+        <Show when={!fullscreen()}>
+          <button type="button" class={cn(subtleButton, "px-1.5 text-primary")} onClick={() => c.leaveLab()}>
+            <Icon name="back" />
+            返回
+          </button>
+        </Show>
+        <div
+          class={cn(segmented, "max-sm:order-3 max-sm:w-full max-sm:flex-wrap max-sm:justify-between")}
+          role="group"
+          aria-label="Attention 架构演进主线"
         >
-          <Icon name="back" />
-          <span>{fullscreen() ? "退出全屏" : "返回"}</span>
-        </button>
-
-        <span class="h-4 w-px shrink-0 bg-line" aria-hidden="true" />
-
-        {/* Unified Mechanism Switcher: 5-Stage Spine + Seamless More Mechanisms Trigger */}
-        <div class={cn(segmented, "shrink-0")} role="group" aria-label="Attention 架构演进主线">
           <For each={SPINE_SCENES}>
             {(item) => (
               <button
                 type="button"
-                class={cn(segmentedItem, "h-6.5 px-2.5")}
+                class={cn(segmentedItem, "h-6.5 px-2.5 max-sm:px-1.5")}
                 aria-pressed={pressed(lab().scene === item.scene)}
                 onClick={() => selectScene(item.scene)}
               >
@@ -196,7 +187,10 @@ export function AttentionLab(p: { c: Controller }) {
           </For>
           <button
             type="button"
-            class={cn(segmentedItem, "inline-flex h-6.5 items-center gap-1 px-2.5 whitespace-nowrap")}
+            class={cn(
+              segmentedItem,
+              "inline-flex h-6.5 items-center gap-1 px-2.5 whitespace-nowrap max-sm:px-1.5",
+            )}
             aria-pressed={pressed(!onMainSpine())}
             aria-label="打开注意力演进地图"
             onClick={() => setMapOpen(true)}
@@ -206,23 +200,7 @@ export function AttentionLab(p: { c: Controller }) {
           </button>
         </div>
 
-        <Show when={spec().supportsPhase}>
-          <div class={segmented} title="切换 Prefill 并行与 Decode 单步生成视图">
-            {(["prefill", "decode"] as const).map((mode) => (
-              <button
-                type="button"
-                class={cn(segmentedItem, "h-6.5 px-2.5")}
-                aria-pressed={pressed(phase() === mode)}
-                onClick={() => setPhase(mode)}
-              >
-                {mode === "prefill" ? "Prefill" : "Decode"}
-              </button>
-            ))}
-          </div>
-        </Show>
-
-        {/* Right Minimal Ghost Utility Strip */}
-        <div class="ml-auto flex flex-wrap items-center gap-1 lg:flex-nowrap">
+        <div class="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
           <ModelBindPopover
             bound={!lab().free}
             model={model()}
@@ -231,43 +209,29 @@ export function AttentionLab(p: { c: Controller }) {
             onUnbind={() => c.unbindLab(lab().scene)}
           />
 
-          <span class="h-3.5 w-px shrink-0 bg-line max-sm:hidden" aria-hidden="true" />
-
           <button
             type="button"
-            aria-expanded={memoryOpen() ? "true" : "false"}
-            title={toolbarKv().title}
-            class={cn(ghostBtn, memoryOpen() && "bg-primary-soft text-primary")}
+            aria-haspopup="dialog"
+            class={cn(button, "max-sm:px-2")}
             onClick={() => setMemoryOpen(true)}
           >
-            <span class="font-mono">
-              {toolbarKv().label} · {formatBytes(toolbarKv().bytes)}
-            </span>
+            显存估算
           </button>
-
-          <button type="button" class={ghostBtn} onClick={() => setDrawerOpen(true)}>
-            <Icon name="formula" />
-            <span class="max-md:hidden">公式与源码</span>
-          </button>
-
           <button
             type="button"
-            class={cn(
-              iconButton,
-              "size-7 rounded-lg text-body hover:bg-surface-hover hover:text-ink aria-pressed:bg-primary-soft aria-pressed:text-primary",
-            )}
-            aria-label={fullscreen() ? "退出全屏" : "全屏查看"}
-            aria-pressed={pressed(fullscreen())}
-            title={fullscreen() ? "退出全屏 (Esc / F)" : "全屏查看 (F)"}
-            onClick={() => setFullscreen((v) => !v)}
+            aria-haspopup="dialog"
+            class={cn(button, "max-sm:px-2")}
+            onClick={() => setDrawerOpen(true)}
           >
-            <Icon name={fullscreen() ? "collapse" : "expand"} />
+            公式与源码
           </button>
         </div>
       </div>
 
-      {/* Unified Full-Canvas SVG Architecture Flow Stage (edge-to-edge gallery surface) */}
-      <section class="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper" aria-label={sceneMeta().title}>
+      <section
+        class={cn("flex min-h-0 flex-1 flex-col", !fullscreen() && canvasFrame(false))}
+        aria-label={sceneMeta().title}
+      >
         <ArchitectureFlowView
           arch={arch()}
           model={model()}
@@ -275,7 +239,9 @@ export function AttentionLab(p: { c: Controller }) {
           bound={!lab().free}
           phase={phase()}
           onPhaseChange={setPhase}
+          onStageChange={setActiveFlowStage}
           fullscreen={fullscreen()}
+          onFullscreen={() => setFullscreen((v) => !v)}
         />
       </section>
 
@@ -301,7 +267,7 @@ export function AttentionLab(p: { c: Controller }) {
             <Icon name="layers" />
           </span>
           <b>KV 访存与物理显存组织</b>
-          <span class="hidden text-caption text-soft sm:inline">单层真实模型估算与 Cache 布局</span>
+
           <button
             type="button"
             class={cn(iconButton, "ml-auto")}
@@ -312,6 +278,17 @@ export function AttentionLab(p: { c: Controller }) {
           </button>
         </div>
         <div class="scroll-surface max-h-[calc(88dvh-54px)] overflow-y-auto overscroll-contain">
+          <Show when={lab().free}>
+            <div class="flex flex-wrap items-baseline gap-x-3 px-5 pt-5 text-ui max-sm:px-3.5">
+              <b>{spec().title}</b>
+              <span class="text-soft">
+                示例单层 · BF16 · {lab().contextLen.toLocaleString("en-US")} tokens
+              </span>
+              <span class="font-mono text-primary">
+                {formatBytes(estimateSpecKvBytes(spec(), lab().contextLen))}
+              </span>
+            </div>
+          </Show>
           <MemoryPanel
             lesson={lesson()}
             contextLen={lab().contextLen}
@@ -333,7 +310,12 @@ export function AttentionLab(p: { c: Controller }) {
       <DetailDrawer
         open={drawerOpen()}
         lesson={lesson()}
-        step={lesson().steps[0]}
+        step={
+          lesson().steps[Math.min(activeFlowStage(), Math.max(0, lesson().steps.length - 1))] ??
+          lesson().steps[0]
+        }
+        flowSteps={spec().steps}
+        activeFlowStage={activeFlowStage()}
         model={model()}
         layer={layer()}
         bound={!lab().free}

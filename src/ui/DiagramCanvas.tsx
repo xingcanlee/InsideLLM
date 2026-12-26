@@ -6,15 +6,35 @@ import { zoom, zoomIdentity, zoomTransform, type D3ZoomEvent } from "d3-zoom"
 import { Icon } from "../visuals"
 import { ArrowTip } from "./Glyphs"
 
+export function CanvasFullscreenButton(p: { fullscreen?: boolean; onFullscreen: () => void }) {
+  return (
+    <button
+      type="button"
+      class={cn(
+        iconButton,
+        "fullscreenToggle ml-0.5 rounded-l-none border-l border-line pl-1.5 aria-pressed:bg-primary-soft aria-pressed:text-primary",
+      )}
+      aria-label={p.fullscreen ? "退出全屏" : "全屏查看"}
+      aria-pressed={p.fullscreen ? "true" : "false"}
+      title={p.fullscreen ? "退出全屏 (Esc)" : "全屏查看 (F)"}
+      onClick={p.onFullscreen}
+    >
+      <Icon name={p.fullscreen ? "collapse" : "expand"} />
+    </button>
+  )
+}
+
 export type CanvasControls = { reveal: (x: number, y: number, width: number, height: number) => void }
 export function DiagramCanvas(p: {
   width: number
   height: number
+  originY?: number
   label: string
   children: JSX.Element
   grid?: boolean
   viewKey?: string
   toolbar?: JSX.Element
+  docked?: boolean
   minContentHeight?: number
   contentHeight?: number
   padding?: number
@@ -140,8 +160,11 @@ export function DiagramCanvas(p: {
       <div
         class={cn(
           "boardBar z-10 flex shrink-0 items-center",
-          p.contentHeight !== undefined
-            ? "gap-2 border-b border-line bg-paper/95 px-3 py-1.5 backdrop-blur-sm max-sm:px-1.5"
+          p.contentHeight !== undefined || p.docked
+            ? cn(
+                "gap-2 border-b border-line bg-paper/95 px-3 py-1.5 backdrop-blur-sm max-sm:px-1.5",
+                p.docked && "flex-wrap",
+              )
             : cn(
                 "rounded-xl border border-line bg-paper/90 p-0.5 shadow-sm backdrop-blur-md",
                 p.controls
@@ -191,21 +214,7 @@ export function DiagramCanvas(p: {
             <Icon name="reset" />
           </button>
         </div>
-        {p.onFullscreen && (
-          <button
-            type="button"
-            class={cn(
-              iconButton,
-              "fullscreenToggle ml-0.5 rounded-l-none border-l border-line pl-1.5 aria-pressed:bg-primary-soft aria-pressed:text-primary",
-            )}
-            aria-label={p.fullscreen ? "退出全屏" : "全屏查看"}
-            aria-pressed={p.fullscreen ? "true" : "false"}
-            title={p.fullscreen ? "退出全屏 (Esc)" : "全屏查看 (F)"}
-            onClick={p.onFullscreen}
-          >
-            <Icon name={p.fullscreen ? "collapse" : "expand"} />
-          </button>
-        )}
+        {p.onFullscreen && <CanvasFullscreenButton fullscreen={p.fullscreen} onFullscreen={p.onFullscreen} />}
       </div>
       <div
         class={cn(
@@ -230,7 +239,9 @@ export function DiagramCanvas(p: {
           aria-label={p.label}
         >
           <ArrowTip />
-          <g ref={drawing}>{p.children}</g>
+          <g ref={drawing}>
+            {p.originY ? <g transform={`translate(0 ${-p.originY})`}>{p.children}</g> : p.children}
+          </g>
         </svg>
       </div>
     </>

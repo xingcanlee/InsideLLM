@@ -9,6 +9,7 @@
         const saved = localStorage.getItem("color-scheme")
         if (saved === "light" || saved === "dark") {
           document.querySelector('meta[name="color-scheme"]').content = saved
+          document.documentElement.dataset.theme = saved
         }
       } catch {}
     </script>
@@ -18,7 +19,8 @@
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400..700&display=swap"
     />
-    <title>LLMInside</title>
+    <link rel="icon" type="image/svg+xml" href="./inside-llm.svg" />
+    <title>InsideLLM · 大模型架构可视化</title>
   </head>
   <body>
     <div id="root"></div>

@@ -49,7 +49,7 @@ export function ArrowTip() {
   return (
     <defs>
       <marker id="arr" orient="auto" markerWidth="7" markerHeight="7" refX="6" refY="3.5" viewBox="0 0 7 7">
-        <path d="M0 0L7 3.5L0 7Z" fill="var(--color-wire-arrow)" />
+        <path d="M0.4 0.7L6.6 3.5L0.4 6.3L1.7 3.5Z" fill="var(--color-wire-arrow)" />
       </marker>
     </defs>
   )
@@ -101,12 +101,13 @@ export function Summation(p: { x: number; y: number }) {
 export function Add(p: { x: number; y: number; times?: boolean }) {
   return (
     <g transform={`translate(${p.x} ${p.y})`}>
-      <circle r="15" fill="var(--color-paper)" stroke="currentColor" stroke-width="1.8" />
+      <circle r="15" fill="var(--color-paper)" stroke="currentColor" stroke-width="1.55" />
       <path
-        d="M-8 0H8M0 -8V8"
+        d="M-7.5 0H7.5M0 -7.5V7.5"
         transform={p.times ? "rotate(45)" : ""}
         stroke="currentColor"
-        stroke-width="2"
+        stroke-width="1.75"
+        stroke-linecap="round"
       />
     </g>
   )

@@ -6,8 +6,9 @@ import { stepsFor } from "../../domain/steps"
 import catalog from "../../generated/catalog.json"
 import { Icon } from "../../visuals"
 import { Formula } from "../Formula"
-import { badge, button, cn, dialogHeader, dialogStyle, iconButton, paragraph, primaryButton } from "../styles"
-import { attentionColor, attentionWash } from "../tokens"
+import { button, cn, dialogHeader, dialogStyle, iconButton, paragraph, primaryButton } from "../styles"
+import { attentionColor } from "../tokens"
+import type { BuildStep } from "./flow/spec"
 
 const SCENE_PAPERS: Record<SceneId, { label: string; url: string }> = {
   dense: { label: "Attention Is All You Need (arXiv:1706.03762)", url: "https://arxiv.org/abs/1706.03762" },
@@ -38,24 +39,16 @@ function LabSourceCard(p: { source: Implementation }) {
   const revision = () =>
     p.source.backend === "vLLM" ? catalog.vllm : p.source.backend === "Ascend" ? catalog.ascend : undefined
   return (
-    <div class="overflow-hidden rounded-xl border border-line bg-surface-subtle/50">
-      <a
-        href={sourceUrl(p.source)}
-        target="_blank"
-        rel="noreferrer"
-        class="block px-3.5 py-2.5 hover:bg-surface-hover/60"
-      >
-        <span class="flex items-center gap-1.5 text-ui font-semibold text-primary">
+    <div class="border-l-2 border-primary-border bg-surface-subtle/40 transition-colors hover:bg-surface-subtle/80">
+      <a href={sourceUrl(p.source)} target="_blank" rel="noreferrer" class="block px-3.5 py-2.5">
+        <span class="flex items-center gap-1.5 text-caption font-semibold text-primary">
           <span>
             {p.source.backend} · {revision() ? "源码" : "技术说明"}
           </span>
           <Icon name="link" />
           <Show when={revision()}>
             {(rev) => (
-              <code
-                class="ml-auto rounded bg-surface-muted px-1.5 py-0.5 font-mono text-caption font-normal text-soft"
-                title={rev()}
-              >
+              <code class="ml-auto font-mono text-caption font-normal text-soft" title={rev()}>
                 {rev().slice(0, 8)}
               </code>
             )}
@@ -67,9 +60,7 @@ function LabSourceCard(p: { source: Implementation }) {
         </Show>
       </a>
       <Show when={p.source.note}>
-        <p class="border-t border-line-subtle bg-paper/60 px-3.5 py-2 text-caption leading-relaxed text-body">
-          {p.source.note}
-        </p>
+        <p class="px-3.5 pt-0.5 pb-2.5 text-caption leading-relaxed text-body">{p.source.note}</p>
       </Show>
     </div>
   )
@@ -79,6 +70,8 @@ export function DetailDrawer(p: {
   open: boolean
   lesson: LabLesson
   step: LabStep
+  flowSteps?: BuildStep[]
+  activeFlowStage?: number
   model: Model
   layer: Layer
   bound: boolean
@@ -207,22 +200,48 @@ export function DetailDrawer(p: {
         </button>
       </div>
 
-      <div class="scroll-surface flex h-[calc(100dvh-54px)] flex-col gap-5 overflow-y-auto overscroll-contain p-5 max-sm:p-3.5">
+      <div class="scroll-surface flex h-[calc(100dvh-54px)] flex-col gap-6 overflow-y-auto overscroll-contain p-5 max-sm:p-3.5">
+        <Show when={(p.flowSteps?.length ?? 0) > 0}>
+          <section>
+            <h4 class="mb-3 text-ui font-semibold text-ink">逐步公式推演</h4>
+            <ol class="space-y-2.5">
+              <For each={p.flowSteps}>
+                {(fs, idx) => {
+                  const isCurrent = () => idx() === (p.activeFlowStage ?? 0)
+                  return (
+                    <li
+                      aria-current={isCurrent() ? "step" : undefined}
+                      class={cn("px-3 py-1", isCurrent() && "bg-primary-soft/50")}
+                    >
+                      <div
+                        class={cn("text-caption font-semibold", isCurrent() ? "text-primary" : "text-ink")}
+                      >
+                        {fs.label}
+                      </div>
+                      <div class="my-1 scroll-surface overflow-x-auto text-ink">
+                        <Formula tex={fs.formulaTex} />
+                      </div>
+                      <p class="text-caption leading-relaxed text-soft">{fs.caption}</p>
+                    </li>
+                  )
+                }}
+              </For>
+            </ol>
+          </section>
+        </Show>
+
         <section>
-          <div class="mb-2 flex flex-wrap items-center gap-2">
+          <div class="mb-2 flex flex-wrap items-baseline gap-2">
             <span
-              class="rounded-md px-2 py-0.5 text-caption font-semibold"
-              style={{
-                color: attentionColor(p.layer.attention),
-                "background-color": attentionWash(p.layer.attention),
-              }}
+              class="font-mono text-caption font-semibold"
+              style={{ color: attentionColor(p.layer.attention) }}
             >
               {sceneMeta().badge}
             </span>
-            <h3 class="text-subhead font-semibold text-ink">{p.step.title}</h3>
+            <h3 class="text-subhead font-semibold tracking-[-0.014em] text-ink">{p.step.title}</h3>
           </div>
 
-          <div class="my-2.5 scroll-surface overflow-x-auto rounded-xl border border-line bg-surface-subtle/60 px-4 py-3 text-center">
+          <div class="my-3 scroll-surface overflow-x-auto border-y border-line-subtle bg-surface-subtle/35 px-3 py-3.5 text-center">
             <Formula tex={p.step.formula} display />
           </div>
 
@@ -253,22 +272,20 @@ export function DetailDrawer(p: {
           </div>
         </section>
 
-        <section class="border-t border-line-subtle pt-4">
-          <div class="mb-2 flex items-center justify-between gap-2">
+        <section class="border-t border-line-subtle pt-5">
+          <div class="mb-2.5 flex items-baseline justify-between gap-2">
             <h4 class="text-ui font-semibold text-ink">
               {p.bound ? "已绑定层规格与特性" : "当前参照模型规格"}
             </h4>
-            <span class={badge}>{p.bound ? "已绑定" : "自由探索参照"}</span>
+            <span class="text-caption font-medium text-soft">{p.bound ? "已绑定" : "自由探索参照"}</span>
           </div>
 
           <Show when={overlayChips().length > 0}>
-            <div class="mb-3 flex flex-wrap gap-1.5">
+            <div class="mb-3 flex flex-wrap gap-x-3 gap-y-1 text-caption">
               <For each={overlayChips()}>
                 {(chip) => (
-                  <span
-                    title={chip.detail}
-                    class="inline-flex items-center gap-1 rounded-md border border-primary-border bg-primary-soft px-2 py-0.5 text-caption font-medium text-primary"
-                  >
+                  <span title={chip.detail} class="inline-flex items-center gap-1.5 font-medium text-primary">
+                    <span class="size-1.5 rounded-full bg-primary" aria-hidden="true" />
                     {chip.label}
                   </span>
                 )}
@@ -276,31 +293,27 @@ export function DetailDrawer(p: {
             </div>
           </Show>
 
-          <dl class="divide-y divide-line-subtle rounded-xl border border-line bg-surface-subtle/40 px-3">
+          <dl class="divide-y divide-line-subtle/80">
             <For each={specRows()}>
               {([k, v]) => (
-                <div class="flex items-center justify-between gap-3 py-2 text-caption">
+                <div class="flex items-baseline justify-between gap-3 py-2 text-caption">
                   <dt class="text-soft">{k}</dt>
-                  <dd class="text-right font-mono font-medium text-ink">{v}</dd>
+                  <dd class="text-right font-mono font-medium text-ink tabular-nums">{v}</dd>
                 </div>
               )}
             </For>
           </dl>
         </section>
 
-        <section class="border-t border-line-subtle pt-4">
-          <div class="mb-2.5 flex items-center justify-between gap-2">
+        <section class="border-t border-line-subtle pt-5">
+          <div class="mb-3 flex items-baseline justify-between gap-2">
             <h4 class="text-ui font-semibold text-ink">推理框架真实实现</h4>
             <span class="text-caption text-soft">vLLM / Ascend / SGLang</span>
           </div>
-          <div class="grid gap-2.5">
+          <div class="grid gap-3">
             <For
               each={sources()}
-              fallback={
-                <p class="rounded-lg border border-line-subtle bg-surface-subtle/50 p-3 text-caption text-soft">
-                  当前参照模型暂无对应的开源推理框架锚点。
-                </p>
-              }
+              fallback={<p class="py-2 text-caption text-soft">当前参照模型暂无对应的开源推理框架锚点。</p>}
             >
               {(source) => <LabSourceCard source={source} />}
             </For>

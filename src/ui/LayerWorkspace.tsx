@@ -5,6 +5,7 @@ import { Icon } from "../visuals"
 import { Architecture } from "./Architecture"
 import { Cards } from "./LayerView"
 import { Formula } from "./Formula"
+import { FormulaLegend } from "./FormulaLegend"
 import { AttentionDetails } from "./AttentionDetails"
 import { Inspector } from "./Inspector"
 import { button, cn, iconButton } from "./styles"
@@ -48,10 +49,10 @@ function ModuleContent(p: View) {
         <Cards {...p} />
         <div
           class={cn(
-            "equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-paper px-4 py-4 text-[clamp(13px,3.4cqw,21px)]",
+            "equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-paper px-4 pt-4 pb-3 text-[clamp(13px,3.4cqw,21px)]",
             c.step().part === "mhc" &&
               p.ctx.m.streams > 1 &&
-              "grid min-h-[120px] grid-cols-1 items-center py-3",
+              "grid min-h-[164px] grid-cols-1 grid-rows-[1fr_auto] items-center pt-3 pb-2.5",
           )}
         >
           <Formula
@@ -64,6 +65,7 @@ function ModuleContent(p: View) {
             }
             display
           />
+          <FormulaLegend {...p} />
         </div>
       </div>
       <Inspector {...p} />

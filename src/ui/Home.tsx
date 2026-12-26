@@ -1,14 +1,17 @@
+import { Popover } from "@kobalte/core/popover"
 import { createMemo, createSignal, For, Show } from "solid-js"
 import type { Controller } from "../controller"
 import { contextLabel, entries, groups, sorted, type Entry } from "../domain/catalog"
 import { pressed } from "../domain/model"
 import { parameters, weightLabel } from "../domain/parameters"
 import { Icon } from "../visuals"
-import { button, cn, inputStyle, primaryButton, wrap } from "./styles"
-import { isSpecialResidual, layerStripColor } from "./tokens"
+import { cn, inputStyle, primaryButton, subtleButton, wrap } from "./styles"
+import { isSpecialResidual, layerStripColor, linearAttentions } from "./tokens"
 
 const byId = new Map(sorted.map((e) => [e.m.id, e]))
-const totalLayers = entries.reduce((sum, e) => sum + e.m.layers.length, 0)
+const maxLayers = Math.max(...entries.map((e) => e.m.layers.length))
+
+const actionSize = "h-9 w-[6.5rem] shrink-0 px-2"
 
 const comparisons = [
   {
@@ -20,7 +23,7 @@ const comparisons = [
     step: "attn" as const,
   },
   {
-    title: "1M 长上下文如何控显存",
+    title: "1M 上下文的注意力机制",
     note: "对比 CSA2、KDA/DSA、Loop 与 IndexPool 四条路线",
     ids: ["dsv41", "kimi-k31-pro", "glm54", "hy41-flash"],
     mode: "specs" as const,
@@ -28,7 +31,7 @@ const comparisons = [
     step: "attn" as const,
   },
   {
-    title: "Kimi vs 混元潜空间专家",
+    title: "Kimi 与混元的潜空间专家",
     note: "单层 LatentMoE 投影与路由算子对照",
     ids: ["kimi-k31-pro", "hy41-flash"],
     mode: "layers" as const,
@@ -38,51 +41,111 @@ const comparisons = [
   },
 ]
 
-function LayerHairline(p: { e: Entry }) {
+function Topics(p: { c: Controller }) {
   return (
-    <div class="flex h-[3px] w-full gap-[0.5px] overflow-hidden bg-surface-subtle" aria-hidden="true">
-      {p.e.m.layers.map((l) => (
-        <span class="flex-1" style={{ background: layerStripColor(l.attention) }} />
-      ))}
-    </div>
+    <Popover placement="bottom-end" gutter={6}>
+      <Popover.Trigger class={cn(subtleButton, actionSize)}>
+        探索专题 <Icon name="chevronDown" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          aria-label="探索专题"
+          class="choicePopup z-50 grid max-h-[75dvh] w-[min(340px,92vw)] overflow-y-auto rounded-lg border border-line bg-paper p-2 text-ui shadow-lg"
+        >
+          <For each={comparisons.filter((v) => v.ids.every((id) => byId.has(id)))}>
+            {(preset) => (
+              <button
+                type="button"
+                class="rounded-md px-3 py-2 text-left font-medium hover:bg-surface-hover"
+                onClick={() =>
+                  p.c.compare({
+                    items: preset.ids.map((id, idx) => ({ id, layer: preset.layers?.[idx] ?? 0 })),
+                    mode: preset.mode,
+                    diff: preset.diff,
+                    step: preset.step,
+                  })
+                }
+              >
+                {preset.title}
+                <span class="mt-0.5 block text-caption font-normal text-soft">{preset.note}</span>
+              </button>
+            )}
+          </For>
+          <div class="mt-2 grid border-t border-line pt-2 text-caption text-primary [&>a]:rounded-md [&>a]:px-3 [&>a]:py-2 [&>a:hover]:bg-surface-hover">
+            <a href="#/glm54?focus=27">GLM-5.4 循环层</a>
+            <a href="#/kimi-k31-pro?focus=27">Kimi-K3.1 AttnRes</a>
+            <a href="#/dsv41/layer/14/read?op=root">DeepSeek-V4.1 L14 mHC 算子图</a>
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
   )
 }
 
-function ModelCard(p: { e: Entry; c: Controller }) {
-  const { e, c } = p
+const columns =
+  "grid items-center gap-x-5 px-2 lg:grid-cols-[minmax(240px,1.1fr)_minmax(220px,1.35fr)_minmax(140px,1fr)_4ch_8ch_8ch_13ch]"
+
+function LayerStrip(p: { e: Entry }) {
+  return (
+    <svg class="h-5 w-full" viewBox={`0 0 ${maxLayers * 4} 20`} preserveAspectRatio="none" aria-hidden="true">
+      <For each={p.e.m.layers}>
+        {(l) => (
+          <g transform={`translate(${l.index * 4} 0)`}>
+            <rect
+              y={linearAttentions.has(l.attention) ? 10 : 5}
+              width="3"
+              height={linearAttentions.has(l.attention) ? 8 : 13}
+              fill={layerStripColor(l.attention)}
+            />
+            <Show when={l.memory || l.ple}>
+              <rect width="3" height="3" fill="var(--color-mech-engram)" />
+            </Show>
+          </g>
+        )}
+      </For>
+    </svg>
+  )
+}
+
+function ModelRow(p: { e: Entry; c: Controller }) {
+  const e = p.e
   const m = e.m
-  const weights = parameters(m)
   const highlights = [
     e.kinds.join(" / "),
     isSpecialResidual(e.residual) ? e.residual : "",
-    e.mechanisms[0] ?? "",
+    e.mechanisms[0],
   ].filter(Boolean)
-
   return (
     <a
       href={"#/" + m.id}
       data-home-model={m.id}
       onClick={(ev) => {
+        if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
         ev.preventDefault()
-        c.overview(m)
+        p.c.overview(m)
       }}
-      class="group flex min-w-0 flex-col gap-3 rounded-md border border-line bg-paper px-4 py-3.5 transition-[border-color,background-color] duration-150 ease-out hover:border-line-strong hover:bg-surface-subtle/50"
+      class={cn(
+        columns,
+        "group min-h-14 gap-y-1.5 border-b border-line-subtle py-3 text-right text-caption text-body transition-colors hover:bg-surface-subtle focus-visible:bg-primary-soft max-lg:grid-cols-[minmax(0,1fr)_auto_auto] max-lg:gap-x-3 max-sm:px-1",
+      )}
     >
-      <div class="flex items-baseline justify-between gap-2">
-        <span class="truncate text-ui font-semibold text-ink group-hover:text-primary">{e.label}</span>
-        <span class="shrink-0 font-mono text-caption text-soft tabular-nums">
-          {weights.total ? weightLabel(weights.total) : contextLabel(m.context)}
-        </span>
-      </div>
-
-      <LayerHairline e={e} />
-
-      <div class="flex items-center justify-between gap-3 text-caption text-soft">
-        <span class="shrink-0 font-mono tabular-nums">
-          {m.layers.length} 层 · d {m.dim} · {contextLabel(m.context)}
-        </span>
-        <span class="truncate text-right text-body">{highlights.join(" · ")}</span>
-      </div>
+      <span class="text-left text-subhead font-semibold tracking-[-0.014em] wrap-anywhere text-ink group-hover:text-primary max-lg:col-span-2">
+        {e.label}
+      </span>
+      <span class="max-lg:order-3 max-lg:col-span-2">
+        <LayerStrip e={e} />
+      </span>
+      <span class="text-left text-pretty max-lg:order-5">{highlights.join(" · ")}</span>
+      <span class="font-mono max-lg:order-4 max-lg:text-soft">
+        {m.layers.length}
+        <span class="lg:hidden"> 层</span>
+      </span>
+      <span class="font-mono max-lg:order-6 max-lg:text-soft">
+        <span class="lg:hidden">d </span>
+        {m.dim}
+      </span>
+      <span class="font-mono max-lg:order-7 max-lg:text-soft">{contextLabel(m.context)}</span>
+      <span class="font-mono whitespace-nowrap text-ink">{weightLabel(parameters(m).total)}</span>
     </a>
   )
 }
@@ -98,181 +161,122 @@ export function Home(p: { c: Controller }) {
       (e) => (!family() || e.family === family()) && terms.every((t) => e.text.includes(t)),
     )
   })
-  const flagship = byId.get("dsv41")?.m ?? sorted[0].m
+  function reset() {
+    setQuery("")
+    setFamily("")
+  }
 
   return (
-    <main class="homePage bg-canvas pb-16">
-      {/* Direct Gallery Masthead — opens straight into architecture workspace & index, zero SaaS hero */}
-      <section class="border-b border-line bg-paper">
-        <div class={cn(wrap, "py-7 max-sm:py-5")}>
-          <div class="flex flex-wrap items-end justify-between gap-5">
-            <div class="max-w-2xl min-w-0">
-              <h1 class="text-[32px] leading-[1.12] font-semibold tracking-[-0.03em] text-ink max-sm:text-[26px]">
-                透视大模型内部架构
-              </h1>
-              <p class="mt-2 text-ui leading-relaxed text-body">
-                覆盖 {entries.length} 个文本主干与 {totalLayers.toLocaleString("en-US")}{" "}
-                个解码层，从层间全景直达单层算子、跨层共享与注意力原理推演。
-              </p>
-            </div>
-            <div class="flex shrink-0 flex-wrap items-center gap-4">
+    <main class={cn(wrap, "homePage pt-9 pb-12 max-sm:pt-5")}>
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-4">
+        <div class="flex items-baseline gap-3">
+          <h1 class="text-[32px] leading-[1.12] font-semibold tracking-[-0.032em] max-sm:text-[26px]">
+            模型索引
+          </h1>
+          <output aria-label="匹配模型数" class="font-mono text-heading text-soft">
+            {filtered().length}
+          </output>
+        </div>
+        <form
+          class="ml-auto flex w-full items-center gap-2 max-sm:order-last sm:max-w-[min(460px,55%)]"
+          onSubmit={(ev) => {
+            ev.preventDefault()
+            const first = filtered()[0]
+            if (first) c.overview(first.m)
+          }}
+        >
+          <label class="relative min-w-0 flex-1">
+            <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-soft">
+              <Icon name="search" />
+            </span>
+            <input
+              type="search"
+              value={query()}
+              aria-label="搜索全部模型或机制"
+              placeholder="搜索模型或机制"
+              class={cn(inputStyle, "h-9 w-full pl-9")}
+              onInput={(ev) => setQuery(ev.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            class={cn(primaryButton, actionSize)}
+            disabled={!filtered().length}
+            title={filtered()[0]?.label}
+          >
+            进入模型全景
+          </button>
+        </form>
+        <div class="ml-auto flex sm:ml-0">
+          <Topics c={c} />
+        </div>
+      </div>
+      <div class="mt-6 flex flex-wrap items-center gap-x-5 border-b border-line max-sm:mt-3">
+        <div
+          class="flex flex-wrap gap-x-6 max-sm:w-full max-sm:justify-between max-sm:gap-x-1"
+          role="group"
+          aria-label="按模型系列筛选"
+        >
+          <For each={["", ...groups]}>
+            {(f) => (
               <button
                 type="button"
-                class={cn(primaryButton, "h-9 px-4 text-caption")}
-                onClick={() => c.overview(flagship)}
+                aria-pressed={pressed(family() === f)}
+                onClick={() => setFamily(f)}
+                class="-mb-px border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary max-sm:text-caption"
               >
-                进入模型全景
-                <Icon name="arrow" />
+                {f || "全部"}
               </button>
-              <a
-                href="#/compare"
-                onClick={(ev) => {
-                  ev.preventDefault()
-                  c.compare({ items: [], mode: "matrix", diff: false, step: "attn" })
-                }}
-                class="text-caption font-medium text-primary underline-offset-4 hover:underline"
-              >
-                架构对比矩阵 →
-              </a>
-            </div>
-          </div>
-
-          {/* Problem-led curated shortcuts — hairline-divided, zero nested cards */}
-          <div class="mt-6 grid grid-cols-1 gap-4 border-t border-line-subtle pt-4 md:grid-cols-3 md:gap-0 md:divide-x md:divide-line-subtle">
-            <For each={comparisons.filter((v) => v.ids.every((id) => byId.has(id)))}>
-              {(preset, i) => (
-                <button
-                  type="button"
-                  onClick={() =>
-                    c.compare({
-                      items: preset.ids.map((id, idx) => ({ id, layer: preset.layers?.[idx] ?? 0 })),
-                      mode: preset.mode,
-                      diff: preset.diff,
-                      step: preset.step,
-                    })
-                  }
-                  class={cn(
-                    "group flex min-w-0 items-baseline justify-between gap-3 text-left transition-colors",
-                    i() === 0 ? "md:pr-5" : i() === 1 ? "md:px-5" : "md:pl-5",
-                  )}
-                >
-                  <div class="min-w-0">
-                    <div class="truncate text-ui font-medium text-ink group-hover:text-primary">
-                      {preset.title}
-                    </div>
-                    <div class="mt-0.5 truncate text-caption text-soft">{preset.note}</div>
-                  </div>
-                  <span class="shrink-0 text-soft transition-transform duration-150 ease-out group-hover:translate-x-0.5 group-hover:text-primary">
-                    →
-                  </span>
-                </button>
-              )}
-            </For>
-          </div>
+            )}
+          </For>
         </div>
-      </section>
-
-      <div class={cn(wrap, "mt-6")}>
-        <section aria-label="模型索引">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-            <div
-              class="flex max-w-full min-w-0 items-center gap-1 overflow-x-auto"
-              role="group"
-              aria-label="按模型系列筛选"
-            >
-              {["", ...groups].map((f) => (
-                <button
-                  type="button"
-                  aria-pressed={pressed(family() === f)}
-                  onClick={() => setFamily(f)}
-                  class="shrink-0 rounded-md px-2.5 py-1.5 text-caption font-medium whitespace-nowrap text-soft hover:bg-surface-hover hover:text-ink aria-pressed:bg-primary-soft aria-pressed:font-semibold aria-pressed:text-primary"
-                >
-                  {f || "全部"}
-                </button>
-              ))}
-            </div>
-
-            <div class="flex min-w-0 flex-1 items-center justify-end gap-3 sm:max-w-md">
-              <form
-                class="relative min-w-0 flex-1"
-                onSubmit={(ev) => {
-                  ev.preventDefault()
-                  const first = filtered()[0]
-                  if (first) c.overview(first.m)
-                }}
-              >
-                <span class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-soft">
-                  <Icon name="search" />
-                </span>
-                <input
-                  type="search"
-                  value={query()}
-                  aria-label="搜索全部模型或机制"
-                  placeholder="搜索模型或机制，如 GLM-5.4、AttnRes、IndexPool…"
-                  class={cn(inputStyle, "h-9 w-full pr-10 pl-9 text-caption")}
-                  onInput={(ev) => setQuery(ev.currentTarget.value)}
-                />
-                <span class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 font-mono text-caption text-faint tabular-nums">
-                  {filtered().length}
-                </span>
-              </form>
-              <Show when={query() || family()}>
-                <button
-                  type="button"
-                  class="shrink-0 text-caption font-medium text-primary hover:underline"
-                  onClick={() => {
-                    setQuery("")
-                    setFamily("")
-                  }}
-                >
-                  重置筛选
-                </button>
-              </Show>
-            </div>
-          </div>
-
-          <Show
-            when={filtered().length > 0}
-            fallback={
-              <div class="py-14 text-center text-ui text-soft">
-                未找到匹配的模型。
-                <button
-                  type="button"
-                  class={cn(button, "ml-3")}
-                  onClick={() => {
-                    setQuery("")
-                    setFamily("")
-                  }}
-                >
-                  重置筛选
-                </button>
-              </div>
-            }
+        <Show when={query() || family()}>
+          <button
+            type="button"
+            class="py-2 text-caption font-medium text-primary hover:underline"
+            onClick={reset}
           >
-            <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <For each={filtered()}>{(e) => <ModelCard e={e} c={c} />}</For>
-            </div>
-          </Show>
-        </section>
-
-        <footer class="mt-12 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5 text-caption text-soft">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>LLMInside · 基于固定上游配置与源码校验编译</span>
-            <a href="#/glm54?focus=27" class="hover:text-primary hover:underline">
-              GLM-5.4 循环层 ↗
-            </a>
-            <a href="#/kimi-k31-pro?focus=27" class="hover:text-primary hover:underline">
-              Kimi-K3.1 AttnRes ↗
-            </a>
-            <a href="#/dsv41/layer/14/read?op=root" class="hover:text-primary hover:underline">
-              L14 mHC 算子图 ↗
-            </a>
-          </div>
-          <span class="font-mono tabular-nums">
-            {entries.length} Models · {totalLayers.toLocaleString("en-US")} Layers
+            重置筛选
+          </button>
+        </Show>
+        <div class="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-caption text-soft max-sm:gap-x-2.5">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-3 w-1.5 bg-mech-attn" />
+            全局 / 稀疏
           </span>
-        </footer>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2 w-1.5 bg-mech-linear" />
+            线性 / 滑窗
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="size-1.5 bg-mech-engram" />
+            Engram / PLE
+          </span>
+        </div>
       </div>
+
+      <section aria-label="模型索引">
+        <Show
+          when={filtered().length}
+          fallback={<p class="py-12 text-center text-ui text-soft">未找到匹配的模型</p>}
+        >
+          <div
+            class={cn(
+              columns,
+              "border-b border-line-subtle py-3 text-right text-caption text-soft max-lg:hidden",
+            )}
+          >
+            <span class="text-left">模型</span>
+            <span class="text-left">层序列</span>
+            <span class="text-left">架构特征</span>
+            <span>层数</span>
+            <span>隐藏维度</span>
+            <span>上下文</span>
+            <span>总参数</span>
+          </div>
+          <For each={filtered()}>{(e) => <ModelRow e={e} c={c} />}</For>
+        </Show>
+      </section>
     </main>
   )
 }

@@ -28,7 +28,7 @@ const source = {
 const request = vi.fn<typeof fetch>()
 let root: string
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "llminside-"))
+  root = await mkdtemp(join(tmpdir(), "insidellm-"))
   vi.stubEnv("HF_ENDPOINT", "https://mirror.example/hub/")
   vi.stubEnv("HF_TOKEN", "test-token")
   vi.stubGlobal(

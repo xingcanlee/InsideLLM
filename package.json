@@ -1,5 +1,5 @@
 {
-  "name": "llminside",
+  "name": "insidellm",
   "version": "0.1.0",
   "private": true,
   "description": "Local interactive architecture and operator explorer for transformer models",

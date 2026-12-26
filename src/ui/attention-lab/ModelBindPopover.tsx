@@ -3,7 +3,7 @@ import { For, Show, createMemo, createSignal } from "solid-js"
 import { contextLabel, groups, sorted } from "../../domain/catalog"
 import { label, nameOf, pressed, type Layer, type Model } from "../../domain/model"
 import { Icon } from "../../visuals"
-import { cn, segmented, segmentedItem, subtleButton } from "../styles"
+import { button, cn, segmented, segmentedItem, subtleButton } from "../styles"
 import { attentionColor, attentionWash } from "../tokens"
 
 export function ModelBindPopover(p: {
@@ -68,22 +68,16 @@ export function ModelBindPopover(p: {
       <Popover.Trigger
         aria-label="绑定模型与层"
         class={cn(
-          "inline-flex h-7 max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-caption font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary [&>svg]:shrink-0 [&>svg]:text-faint [&>svg]:transition-transform data-expanded:[&>svg]:rotate-180",
-          p.bound
-            ? "bg-primary-soft text-primary hover:bg-primary-soft/80"
-            : "text-body hover:bg-surface-hover hover:text-ink",
+          button,
+          "max-w-[220px] max-sm:max-w-[120px] max-sm:px-2 [&>svg]:shrink-0 data-expanded:[&>svg]:rotate-180",
+          p.bound && "border-primary-border bg-primary-soft text-primary",
         )}
+        title={p.bound ? `${nameOf(p.model)} · ${label(p.layer)}` : undefined}
       >
-        <span class="flex min-w-0 items-center gap-1.5 truncate">
-          <span
-            class="size-1.5 shrink-0 rounded-full"
-            style={{
-              "background-color": p.bound ? attentionColor(p.layer.attention) : "var(--color-faint)",
-            }}
-            aria-hidden="true"
-          />
-          <span class="truncate">{p.bound ? `${nameOf(p.model)} · ${label(p.layer)}` : "绑定模型"}</span>
-        </span>
+        <span class="truncate">{p.bound ? nameOf(p.model) : "绑定模型"}</span>
+        <Show when={p.bound}>
+          <span class="shrink-0">{label(p.layer)}</span>
+        </Show>
         <Icon name="chevronDown" />
       </Popover.Trigger>
 

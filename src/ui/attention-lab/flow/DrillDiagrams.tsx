@@ -1,4 +1,4 @@
-import { For, Match, Show, Switch, createSignal } from "solid-js"
+import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js"
 import { pressed, type Phase } from "../../../domain/model"
 import { Icon } from "../../../visuals"
 import { DiagramCanvas } from "../../DiagramCanvas"
@@ -47,7 +47,11 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 flex-wrap items-center justify-center gap-3 border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="压缩器内部视角">
+        <div
+          class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+          role="group"
+          aria-label="压缩器内部视角"
+        >
           <button
             type="button"
             class={cn(segmentedItem, "px-3")}
@@ -68,7 +72,7 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
         <Show when={mode() === "overlap"}>
           <div class="flex items-center gap-1.5 text-caption text-soft">
-            <span>聚焦压缩槽：</span>
+            <span class="max-sm:sr-only">聚焦压缩槽</span>
             <div class={segmented} role="group" aria-label="聚焦压缩槽位">
               {([0, 1, 2] as const).map((sIdx) => (
                 <button
@@ -595,7 +599,11 @@ function AbsorbDrill(p: {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 items-center justify-center border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="切换 MLA 计算路径">
+        <div
+          class={cn(segmented, "max-w-full max-sm:[&>button]:px-2")}
+          role="group"
+          aria-label="切换 MLA 计算路径"
+        >
           <button
             type="button"
             class={cn(segmentedItem, "px-4")}
@@ -963,7 +971,11 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 items-center justify-center border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="聚焦跨层角色">
+        <div
+          class={cn(segmented, "max-w-full max-md:grid max-md:grid-cols-2 max-md:[&>button]:px-1.5")}
+          role="group"
+          aria-label="聚焦跨层角色"
+        >
           {[
             { id: "all" as const, label: "全部 3 层总览" },
             { id: "owner" as const, label: `L${s().ownerLayer} 源层（写 KV + 候选池）` },
@@ -1206,12 +1218,27 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 /** 5. GQA Head Grouping Drill-Down */
 function GroupingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   const [kvCount, setKvCount] = createSignal<1 | 2 | 4 | 8>(2)
-  const qHeads = [0, 1, 2, 3, 4, 5, 6, 7]
+  const queryCount = 8
+  const pitch = 116
+  const center = 530
+  const groups = createMemo(() => {
+    const count = kvCount()
+    const size = queryCount / count
+    return Array.from({ length: count }, (_, index) => ({
+      index,
+      cx: center + (index - (count - 1) / 2) * size * pitch,
+      queries: Array.from({ length: size }, (_, offset) => index * size + offset),
+    }))
+  })
 
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 items-center justify-center border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="切换 KV 头数对比">
+        <div
+          class={cn(segmented, "max-w-full max-md:grid max-md:grid-cols-2 max-md:[&>button]:px-1.5")}
+          role="group"
+          aria-label="切换 KV 头数对比"
+        >
           {[
             { k: 8 as const, label: "MHA (8 KV · 100%)" },
             { k: 4 as const, label: "GQA (4 KV · 50%)" },
@@ -1241,62 +1268,62 @@ function GroupingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
-          <text x={500} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14, 700)}>
-            8 个独立查询头映射到 {kvCount()} 组共享 KV 缓存（KV 显存直降{" "}
-            {Math.round((1 - kvCount() / 8) * 100)}%）
+          <text x={center} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14, 700)}>
+            示例 · 每组 {queryCount / kvCount()} 个查询头 · KV 缓存较 MHA 节省{" "}
+            {(1 - kvCount() / queryCount) * 100}%
           </text>
 
-          <For each={qHeads}>
-            {(q) => {
-              const qx = 90 + q * 116
-              const groupSize = 8 / kvCount()
-              const gIdx = Math.floor(q / groupSize)
-              const kvW = (928 - (kvCount() - 1) * 18) / kvCount()
-              const kvCx = 66 + gIdx * (kvW + 18) + kvW / 2
-              return (
-                <g>
-                  <VectorBar x={qx - 40} y={66} w={80} h={24} segments={4} tone="blue" topTex={`Q_${q}`} />
-                  <path
-                    d={`M ${qx} 94 C ${qx} 145, ${kvCx} 145, ${kvCx} 196`}
-                    fill="none"
-                    stroke={gIdx % 2 === 0 ? toneStroke("blue") : toneStroke("teal")}
-                    stroke-width="1.8"
-                    stroke-opacity="0.75"
-                  />
-                </g>
-              )
-            }}
-          </For>
-
-          <For each={Array.from({ length: kvCount() }, (_, i) => i)}>
-            {(g) => {
-              const kvW = (928 - (kvCount() - 1) * 18) / kvCount()
-              const x = 66 + g * (kvW + 18)
-              return (
-                <g>
-                  <rect
-                    x={x}
-                    y={200}
-                    width={kvW}
-                    height={76}
-                    rx={12}
-                    fill={toneWash("teal")}
-                    fill-opacity="0.35"
-                    stroke={toneStroke("teal")}
-                    stroke-width="1.7"
-                  />
-                  <SvgMath
-                    x={x + kvW / 2}
-                    y={222}
-                    w={kvW}
-                    tex={`K_${g},\\; V_${g}`}
-                    color="var(--color-ink)"
-                    size={13.5}
-                  />
-                  <VectorBar x={x + 14} y={240} w={kvW - 28} h={22} segments={6} tone="teal" />
-                </g>
-              )
-            }}
+          <For each={groups()}>
+            {(group) => (
+              <g data-kv-group={group.index}>
+                <For each={group.queries}>
+                  {(q) => {
+                    const qx = center + (q - (queryCount - 1) / 2) * pitch
+                    return (
+                      <g>
+                        <VectorBar
+                          x={qx - 40}
+                          y={66}
+                          w={80}
+                          h={24}
+                          segments={4}
+                          tone="blue"
+                          topTex={`Q_${q}`}
+                        />
+                        <path
+                          data-query-head={q}
+                          d={`M ${qx} 94 C ${qx} 145, ${group.cx} 145, ${group.cx} 196`}
+                          fill="none"
+                          stroke={toneStroke(group.index % 2 === 0 ? "blue" : "teal")}
+                          stroke-width="var(--stroke-wire)"
+                          stroke-opacity="0.75"
+                        />
+                      </g>
+                    )
+                  }}
+                </For>
+                <rect
+                  x={group.cx - 50}
+                  y={200}
+                  width={100}
+                  height={76}
+                  rx={6}
+                  fill={toneWash("teal")}
+                  fill-opacity="0.35"
+                  stroke={toneStroke("teal")}
+                  stroke-width="var(--stroke-node)"
+                />
+                <SvgMath
+                  x={group.cx}
+                  y={222}
+                  w={100}
+                  tex={`K_${group.index},\\; V_${group.index}`}
+                  color="var(--color-ink)"
+                  size={13.5}
+                />
+                <VectorBar x={group.cx - 40} y={240} w={80} h={22} segments={6} tone="teal" />
+              </g>
+            )}
           </For>
 
           <SvgMath

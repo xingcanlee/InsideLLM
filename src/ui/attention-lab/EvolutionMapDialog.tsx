@@ -9,7 +9,7 @@ import {
 import { models } from "../../domain/catalog"
 import { nameOf, type Model } from "../../domain/model"
 import { Icon } from "../../visuals"
-import { badge, cn, dialogHeader, dialogStyle, iconButton } from "../styles"
+import { cn, dialogHeader, dialogStyle, iconButton } from "../styles"
 
 function SceneMotif(p: { id: SceneId }) {
   const attn = "var(--color-mech-attn)"
@@ -358,30 +358,28 @@ export function EvolutionMapDialog(p: {
                           type="button"
                           onClick={() => pickScene(scene.id)}
                           class={cn(
-                            "group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-[border-color,background-color] duration-150 ease-out",
+                            "group flex items-center gap-3.5 rounded-lg border px-3.5 py-3 text-left transition-[border-color,background-color] duration-150 ease-out",
                             active()
-                              ? "border-primary bg-primary-soft/60 ring-2 ring-primary/15"
-                              : "border-line bg-surface-subtle/35 hover:border-line-strong hover:bg-surface-hover/60",
+                              ? "border-primary bg-primary-soft/55"
+                              : "border-line/80 bg-paper hover:border-line-strong hover:bg-surface-subtle/60",
                           )}
                         >
-                          <div class="shrink-0 rounded-lg border border-line-subtle bg-paper p-1.5 shadow-2xs">
+                          <div class="shrink-0">
                             <SceneMotif id={scene.id} />
                           </div>
                           <div class="min-w-0 flex-1">
-                            <div class="flex items-center justify-between gap-1.5">
+                            <div class="flex items-baseline justify-between gap-2">
                               <div class="flex min-w-0 items-baseline gap-1.5 truncate">
-                                <span class="font-mono text-ui font-bold text-ink group-hover:text-primary">
+                                <span class="font-mono text-ui font-semibold text-ink group-hover:text-primary">
                                   {copy().code}
                                 </span>
                                 <span class="truncate text-caption font-medium text-body">{copy().name}</span>
                               </div>
                               <Show
                                 when={usedByModel()}
-                                fallback={<span class={cn(badge, "shrink-0 text-[11px]")}>{copy().dim}</span>}
+                                fallback={<span class="shrink-0 text-caption text-faint">{copy().dim}</span>}
                               >
-                                <span class="inline-flex shrink-0 items-center rounded-md border border-primary-border bg-primary-soft px-1.5 py-0.5 text-[11px] font-medium text-primary">
-                                  当前模型
-                                </span>
+                                <span class="shrink-0 text-caption font-semibold text-primary">当前模型</span>
                               </Show>
                             </div>
                             <p class="mt-1 text-caption text-soft">{copy().tagline}</p>

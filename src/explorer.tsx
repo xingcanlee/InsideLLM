@@ -5,7 +5,7 @@ import { createTheme } from "./ui/theme"
 import { ModelPicker } from "./ui/ModelPicker"
 import { Show, lazy, Loading, Errored, onCleanup } from "solid-js"
 import { createExplorer, type Controller, type View } from "./controller"
-import { pressed, tracks } from "./domain/model"
+import { pressed } from "./domain/model"
 import { Icon } from "./visuals"
 import { Home } from "./ui/Home"
 import { LayerPicker } from "./ui/LayerPicker"
@@ -34,19 +34,12 @@ function Switcher(p: { c: Controller }) {
         <button
           aria-label="回到首页"
           onClick={() => c.home()}
-          class="logo flex shrink-0 items-center gap-2 text-[20px] font-semibold tracking-[-0.03em] text-ink max-sm:gap-1.5 max-sm:text-heading max-sm:[&>svg]:w-[22px]"
+          class="logo flex shrink-0 items-center gap-2 text-[20px] font-semibold tracking-[-0.03em] text-ink max-sm:gap-1.5 max-sm:text-heading"
         >
-          <svg width="26" height="28" viewBox="0 0 32 32" aria-hidden="true">
-            {tracks.map((i) => (
-              <path
-                d={`M1 ${14 + i * 5}C15 ${14 + i * 5} 14 ${3 + i * 5} 31 ${3 + i * 5}`}
-                stroke="var(--color-primary)"
-                stroke-width="2.75"
-                fill="none"
-              />
-            ))}
-          </svg>
-          LLMInside
+          <span aria-hidden="true" class="brandMark size-7 bg-primary max-sm:size-6" />
+          <span>
+            Inside<span class="text-primary">LLM</span>
+          </span>
         </button>
         <Show
           when={!c.route.comparison}

@@ -47,7 +47,11 @@ function RoPEGeomDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
       <div class="flex shrink-0 flex-wrap items-center justify-center gap-4 border-b border-line-subtle bg-paper px-4 py-2">
         <div class="flex items-center gap-2 text-caption text-soft">
           <span>同步平移位置</span>
-          <div class={segmented} role="group" aria-label="同步平移词元位置">
+          <div
+            class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+            role="group"
+            aria-label="同步平移词元位置"
+          >
             {[0, 1, 2, 3].map((sIdx) => (
               <button
                 type="button"
@@ -63,7 +67,11 @@ function RoPEGeomDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
         <div class="flex items-center gap-2 text-caption text-soft">
           <span>相对间距</span>
-          <div class={segmented} role="group" aria-label="切换相对距离">
+          <div
+            class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+            role="group"
+            aria-label="切换相对距离"
+          >
             {[1, 2, 3].map((d) => (
               <button
                 type="button"
@@ -374,7 +382,11 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
       <div class="flex shrink-0 flex-wrap items-center justify-center gap-4 border-b border-line-subtle bg-paper px-4 py-2">
         <div class="flex items-center gap-2 text-caption text-soft">
           <span>当前生成步</span>
-          <div class={segmented} role="group" aria-label="步进环形缓存写入">
+          <div
+            class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+            role="group"
+            aria-label="步进环形缓存写入"
+          >
             {[4, 5, 6, 7].map((t) => (
               <button
                 type="button"
@@ -390,7 +402,11 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
         <div class="flex items-center gap-2 text-caption text-soft">
           <span>Attention Sink</span>
-          <div class={segmented} role="group" aria-label="切换 Sink 偏置">
+          <div
+            class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+            role="group"
+            aria-label="切换 Sink 偏置"
+          >
             {[
               { label: "关闭", val: null },
               { label: "标准 (0.8)", val: 0.8 },
@@ -605,7 +621,11 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 items-center justify-center border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="对比块级粗筛策略">
+        <div
+          class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+          role="group"
+          aria-label="对比块级粗筛策略"
+        >
           <button
             type="button"
             class={cn(segmentedItem, "px-4")}
@@ -722,7 +742,11 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <div class="flex shrink-0 items-center justify-center border-b border-line-subtle bg-paper px-4 py-2">
-        <div class={segmented} role="group" aria-label="对比遗忘衰减粒度">
+        <div
+          class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
+          role="group"
+          aria-label="对比遗忘衰减粒度"
+        >
           <button
             type="button"
             class={cn(segmentedItem, "px-4")}

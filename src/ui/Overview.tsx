@@ -194,7 +194,7 @@ export function LayerTile(
                         : "var(--color-tile-border)"
           }
           stroke-opacity={trace() || selected() ? 1 : s.localIndex || memory ? 0.42 : 1}
-          stroke-width={selected() || trace() ? 1.9 : 1.1}
+          stroke-width={selected() || trace() ? 1.85 : 1}
         />
         <text
           class="layerNumber"
@@ -363,9 +363,28 @@ function Traces(p: MapView) {
               : `M${ax} ${start}v-${h}H${lane}V${end - h}H${bx}V${end}`
           return (
             <g data-dependency={d.kind} stroke={color}>
-              <path d={path} stroke-dasharray={d.kind === "kv" ? undefined : "4 3"} />
-              <circle cx={ax} cy={start} r="2" fill={color} />
-              <path d={`M${bx - 3} ${end - 4}l3 4 3 -4`} />
+              <path
+                d={path}
+                stroke="var(--color-paper)"
+                stroke-width="4.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <path
+                d={path}
+                stroke-dasharray={d.kind === "kv" ? undefined : "4 3"}
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+              <circle
+                cx={ax}
+                cy={start}
+                r="2.2"
+                fill={color}
+                stroke="var(--color-paper)"
+                stroke-width="0.9"
+              />
+              <path d={`M${bx - 3.2} ${end - 4.2}l3.2 4.2 3.2 -4.2`} stroke-linecap="round" />
             </g>
           )
         }}

@@ -41,12 +41,14 @@ function ConnectionList(p: { links: Connection[]; select: (id: string) => void; 
     <>
       {p.links.length > 0 && (
         <div class="mt-5">
-          <h4 class="mb-2 text-caption font-semibold text-soft">{p.incoming ? "上游输入" : "下游算子"}</h4>
-          <div class="divide-y divide-line-subtle overflow-hidden rounded-xl border border-line bg-paper">
+          <h4 class="mb-2 text-caption font-semibold tracking-[0.02em] text-soft">
+            {p.incoming ? "上游输入" : "下游算子"}
+          </h4>
+          <div class="divide-y divide-line-subtle/80 border-y border-line-subtle">
             <For each={p.links}>
               {(link) => (
                 <button
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-ui text-body hover:bg-wash focus-visible:bg-wash focus-visible:-outline-offset-2 [&>svg]:shrink-0 [&>svg]:text-accent"
+                  class="flex w-full items-center gap-2.5 px-2 py-2.5 text-left text-ui text-body hover:bg-wash/70 focus-visible:bg-wash/70 focus-visible:-outline-offset-2 [&>svg]:shrink-0 [&>svg]:text-accent"
                   onClick={() => p.select(link.op.id)}
                 >
                   {p.incoming && (
@@ -60,7 +62,7 @@ function ConnectionList(p: { links: Connection[]; select: (id: string) => void; 
                       <small class="mt-0.5 block text-caption font-normal text-soft">{link.role}</small>
                     )}
                   </span>
-                  <span class="shrink-0 font-mono text-caption text-body">
+                  <span class="shrink-0 font-mono text-caption text-body tabular-nums">
                     <Value text={link.shape} />
                   </span>
                   {!p.incoming && <Icon name="arrow" />}

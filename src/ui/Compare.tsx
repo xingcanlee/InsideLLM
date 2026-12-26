@@ -285,12 +285,12 @@ function SingleSpecs(p: { entry: Entry }) {
             </a>
           </div>
         </div>
-        <div class="grid grid-cols-1 gap-4 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+        <div class="grid grid-cols-1 gap-5 px-5 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
           <div class="min-w-0">
-            <div class="mb-1.5 text-caption font-semibold text-soft">层序分布</div>
+            <div class="mb-2 text-caption font-semibold text-soft">层序分布</div>
             <LayerStrip e={e()} />
           </div>
-          <div class="rounded-lg border border-line-subtle bg-surface-subtle px-3.5 py-2.5 text-caption md:min-w-[190px]">
+          <div class="border-t border-line-subtle pt-3 text-caption md:min-w-[190px] md:border-t-0 md:border-l md:pt-0 md:pl-5">
             <div class="mb-1 font-semibold text-soft">固定配置</div>
             <Show when={hf(m())} fallback={<span class="font-medium text-ink">本地归档</span>}>
               {(url) => (
@@ -304,7 +304,7 @@ function SingleSpecs(p: { entry: Entry }) {
                 </a>
               )}
             </Show>
-            <small class="mt-0.5 block font-mono text-[11px] text-faint" title={m().sha256}>
+            <small class="mt-1 block font-mono text-caption text-faint" title={m().sha256}>
               SHA-256 · {m().sha256.slice(0, 12)}
             </small>
           </div>
@@ -318,10 +318,10 @@ function SingleSpecs(p: { entry: Entry }) {
               <For each={col}>
                 {(g) => (
                   <section class={cn(panel, "overflow-hidden")}>
-                    <h2 class="border-b border-line bg-surface-subtle px-4 py-2.5 text-caption font-semibold tracking-wide text-body">
+                    <h2 class="px-5 pt-4 pb-2 text-caption font-semibold tracking-[0.02em] text-soft">
                       {g.group}
                     </h2>
-                    <div class="divide-y divide-line-subtle">
+                    <div class="divide-y divide-line-subtle/75">
                       <For each={g.rows}>
                         {(row) => {
                           const cell = row.cells[0]
@@ -329,7 +329,7 @@ function SingleSpecs(p: { entry: Entry }) {
                             <div
                               data-field={row.name}
                               title={cell.hint}
-                              class="flex items-start justify-between gap-4 px-4 py-2.5 text-ui transition-colors hover:bg-surface-hover/60"
+                              class="flex items-start justify-between gap-4 px-5 py-2.5 text-ui transition-colors hover:bg-surface-hover/55"
                             >
                               <div class="min-w-0 text-soft">
                                 <span>{row.name}</span>
@@ -403,17 +403,19 @@ function Matrix(p: {
         <thead>
           <tr>
             {[
-              "模型 · " + results().length,
-              "层数",
-              "维度 d",
-              "上下文",
-              "注意力",
-              "前馈",
-              "残差",
-              "关键机制",
-              "量化",
-            ].map((t) => (
-              <th scope="col">{t}</th>
+              ["模型 · " + results().length, false],
+              ["层数", true],
+              ["维度 d", true],
+              ["上下文", true],
+              ["注意力", false],
+              ["前馈", false],
+              ["残差", false],
+              ["关键机制", false],
+              ["量化", false],
+            ].map(([t, numeric]) => (
+              <th scope="col" class={numeric ? "numCol" : undefined}>
+                {t}
+              </th>
             ))}
           </tr>
         </thead>
@@ -461,14 +463,21 @@ function Matrix(p: {
                       </a>
                     </div>
                   </th>
-                  <td class="whitespace-nowrap">
+                  <td class="numCol font-mono whitespace-nowrap tabular-nums">
                     {m.layers.length}
                     {m.loop && (
-                      <small class="block text-[11px] font-medium text-soft">{e.executions} 次</small>
+                      <small class="block font-sans text-[11px] font-medium text-soft">
+                        {e.executions} 次
+                      </small>
                     )}
                   </td>
-                  <td class="whitespace-nowrap">{m.dim.toLocaleString("en-US")}</td>
-                  <td class="whitespace-nowrap" title={m.context.toLocaleString("en-US") + " tokens"}>
+                  <td class="numCol font-mono whitespace-nowrap tabular-nums">
+                    {m.dim.toLocaleString("en-US")}
+                  </td>
+                  <td
+                    class="numCol font-mono whitespace-nowrap tabular-nums"
+                    title={m.context.toLocaleString("en-US") + " tokens"}
+                  >
                     {contextLabel(m.context)}
                   </td>
                   <td>

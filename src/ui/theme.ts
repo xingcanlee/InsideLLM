@@ -19,6 +19,8 @@ function systemScheme(): Scheme {
 function applyMeta(value: Scheme | null) {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')
   if (meta) meta.content = value ?? "light dark"
+  if (value) document.documentElement.dataset.theme = value
+  else delete document.documentElement.dataset.theme
 }
 
 export function createTheme() {

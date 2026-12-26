@@ -171,17 +171,17 @@ export function createExplorer() {
   createEffect(
     () =>
       route.view === "home"
-        ? "LLMInside · 交互式大模型架构与算子浏览器"
+        ? "InsideLLM · 大模型架构可视化"
         : route.view === "lab" && route.lab
           ? SCENE_MAP[route.lab.scene].title +
             (route.lab.free ? " / Attention 原理" : " / " + label(layer()) + " · " + nameOf(model())) +
-            " / LLMInside"
+            " / InsideLLM"
           : route.comparison
-            ? "架构对比 / LLMInside"
+            ? "架构对比 / InsideLLM"
             : (route.view === "model" ? "模型全景" : label(layer())) +
               " / " +
               nameOf(model()) +
-              " / LLMInside",
+              " / InsideLLM",
     (title) => {
       document.title = title
     },

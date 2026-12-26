@@ -34,7 +34,7 @@ function CompactRightAttention(p: {
   vWireX: number
   vWireY: number
   sinkIntoSoftmax?: boolean
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const isPrefill = () => p.phase === "prefill"
   const s = () => p.spec
@@ -195,43 +195,9 @@ function CompactRightAttention(p: {
           size={11.5}
         />
 
-        <Show
-          when={!isPrefill()}
-          fallback={
-            <g>
-              <rect
-                x={370}
-                y={558}
-                width={480}
-                height={26}
-                rx={13}
-                fill={toneWash("blue")}
-                stroke={tonePale("blue")}
-                stroke-width="1.2"
-              />
-              <text
-                x={610}
-                y={575}
-                text-anchor="middle"
-                fill={toneStroke("blue")}
-                style={svgTextStyle(11.5, 600)}
-              >
-                Prefill 并行阶段：整段序列并行计算并填充缓存，随后切入 Decode 逐词生成
-              </text>
-            </g>
-          }
-        >
-          <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.9} />
-          <rect
-            x={444}
-            y={558}
-            width={332}
-            height={30}
-            rx={15}
-            fill="var(--color-paper)"
-            stroke="var(--color-mech-draft-pale)"
-            stroke-width="1.2"
-          />
+        <Show when={!isPrefill()}>
+          <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.8} />
+          <rect x={448} y={560} width={324} height={26} fill="var(--color-paper)" />
           <SvgMath
             x={610}
             y={573}
@@ -251,7 +217,7 @@ function InputNode(p: {
   spec: ArchSpec
   phase: Phase
   labelTex?: string
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const isPrefill = () => p.phase === "prefill"
   return (
@@ -288,7 +254,7 @@ export function ExtendedFlowContent(p: {
   phase: Phase
   stage: number
   onDrill: (id: DrillId) => void
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const s = () => p.spec
   const st = () => p.stage
@@ -1195,14 +1161,14 @@ export function ExtendedFlowContent(p: {
           </g>
 
           {/* Recurrent loop S_{t-1} -> S_t along top of matrix */}
-          <FlowWire d="M 690 162 L 690 130 L 544 130 L 544 160" tone="teal" dashed />
+          <FlowWire d="M 690 162 V 134 H 544 V 160" tone="teal" dashed />
           <SvgMath
             x={617}
-            y={114}
-            w={260}
-            tex="S_{t-1} \longrightarrow S_t\;\text{（原地递推更新）}"
+            y={110}
+            w={140}
+            tex="S_{t-1} \longrightarrow S_t"
             color={toneStroke("teal")}
-            size={11.5}
+            size={12.5}
           />
         </Reveal>
 
@@ -1234,7 +1200,7 @@ export function ExtendedFlowContent(p: {
 
         <Reveal show={st() >= 3}>
           {/* Query meets State S_t directly (NO Softmax!) */}
-          <FlowWire d="M 404 132 L 844 132 L 844 264" tone="blue" />
+          <FlowWire d="M 404 132 H 444 V 86 H 844 V 264" tone="blue" />
           <FlowWire d="M 746 284 L 824 284" tone="teal" />
 
           <OpCircle cx={844} cy={284} tex="\otimes" tone="teal" />
@@ -1278,32 +1244,7 @@ export function ExtendedFlowContent(p: {
             size={11.5}
           />
 
-          <Show
-            when={!isPrefill()}
-            fallback={
-              <g>
-                <rect
-                  x={320}
-                  y={554}
-                  width={580}
-                  height={28}
-                  rx={14}
-                  fill={toneWash("teal")}
-                  stroke={tonePale("teal")}
-                  stroke-width="1.2"
-                />
-                <text
-                  x={610}
-                  y={572}
-                  text-anchor="middle"
-                  fill={toneStroke("teal")}
-                  style={svgTextStyle(11.5, 600)}
-                >
-                  Prefill 分块并行（Chunkwise Scan）：块内用矩阵乘法并行，块间仅传递一张定长状态矩阵 S
-                </text>
-              </g>
-            }
-          >
+          <Show when={!isPrefill()}>
             <FlowWire d="M 1052 460 L 1052 574 L 78 574 L 78 344" tone="orange" width={1.9} />
             <rect
               x={424}

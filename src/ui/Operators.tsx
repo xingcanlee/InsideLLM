@@ -201,14 +201,14 @@ export function Operators(p: View) {
                 <marker
                   id={t}
                   viewBox="0 0 10 10"
-                  refX="9"
+                  refX="8.5"
                   refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  markerWidth="6.5"
+                  markerHeight="6.5"
                   orient="auto"
                 >
                   <path
-                    d="M0 0L10 5L0 10Z"
+                    d="M0.8 1.4L8.8 5L0.8 8.6L2.6 5Z"
                     fill={t === "linked" ? "var(--accent)" : "var(--color-wire-arrow)"}
                   />
                 </marker>
@@ -222,7 +222,7 @@ export function Operators(p: View) {
                 const related = () => edges[i].includes(active().id)
                 return (
                   <path
-                    class={related() ? "edge related" : "edge"}
+                    class={related() ? "edge related" : "edge dimmed"}
                     d={line}
                     marker-end={related() ? "url(#linked)" : "url(#neutral)"}
                   />
@@ -288,7 +288,7 @@ export function Operators(p: View) {
               <Value text={active().outputs.out} />
             </span>
           </div>
-          <div class="opEquation my-3 scroll-surface grid min-h-[124px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto rounded-lg border border-line bg-surface-subtle px-3 py-3 [&>.formula]:my-1.5 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
+          <div class="opEquation my-3 scroll-surface grid min-h-[124px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto rounded-lg border border-line-subtle bg-surface-subtle/55 px-3.5 py-3 [&>.formula]:my-1.5 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
             <div class="flex h-5 items-center justify-between">
               <h4 class="text-caption font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
               {active().sourceLayer !== undefined && (

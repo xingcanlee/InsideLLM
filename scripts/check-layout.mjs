@@ -51,6 +51,77 @@ export async function checkLayout(page, base, settle) {
     }
     assert.ok(await el(".moduleBody").evaluate((n) => n.scrollWidth <= n.clientWidth + 1))
   }
+  // An inactive fullscreen switch alone does not rule out an edge-to-edge canvas.
+  await page.setViewportSize({ width: 1920, height: 960 })
+  await go("dsv41")
+  const normal = await boxes(".board")
+  assert.ok(normal[0][0] > 0)
+  for (const [route, frame] of [
+    ["dsv41", ".board"],
+    ["lab/dense", "[data-attention-lab] > section"],
+  ]) {
+    await page.goto(base + "#/" + route)
+    await el(frame + " .paper").waitFor()
+    await settle()
+    await stable(frame, normal)
+    assert.equal(await el("[data-fullscreen=true]").count(), 0)
+    await click(frame + ' [aria-label="全屏查看"]')
+    await stable("[data-fullscreen=true]", [[0, 0, 1920, 960]])
+    await page.keyboard.press("Escape")
+    await settle()
+    await stable(frame, normal)
+    await page.keyboard.press("f")
+    await el('[data-fullscreen=true] [aria-label="退出全屏"]').waitFor()
+    await click(frame + ' [aria-label="退出全屏"]')
+    await stable(frame, normal)
+  }
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(base + "#/")
+    const action = page.getByRole("button", { name: "进入模型全景" })
+    const topics = page.getByRole("button", { name: "探索专题" })
+    await action.waitFor()
+    await settle()
+    const primary = await action.boundingBox()
+    const secondary = await topics.boundingBox()
+    assert.equal(primary.height, secondary.height)
+    assert.equal(primary.width, secondary.width)
+    if (width === 1280) assert.equal(primary.y, secondary.y)
+
+    await page.goto(base + "#/lab/heads")
+    await page.getByRole("button", { name: "头分组对比" }).click()
+    await settle()
+    const controls = '[aria-label="切换 KV 头数对比"] button'
+    for (const [x, , w] of await boxes(controls)) {
+      assert.ok(x >= 0 && x + w <= width, "clipped grouping control")
+    }
+    assert.equal(await page.evaluate(() => window.scrollY), 0)
+
+    // Reuse the same mounted diagram. A fresh visit cannot expose stale group geometry.
+    for (const count of [8, 4, 1, 2, 8]) {
+      await el(controls)
+        .filter({ hasText: count + " KV" })
+        .click()
+      await settle()
+      const groups = await el("[data-kv-group]").evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { x, width } = node.querySelector(":scope > rect").getBBox()
+          const lines = Array.from(
+            node.querySelectorAll("[data-query-head]"),
+            (path) => path.getPointAtLength(path.getTotalLength()).x,
+          )
+          return { x, width, lines }
+        }),
+      )
+      assert.equal(groups.length, count)
+      for (const [i, group] of groups.entries()) {
+        if (i) assert.ok(group.x > groups[i - 1].x + groups[i - 1].width, "overlapping KV blocks")
+        assert.equal(group.lines.length, 8 / count)
+        for (const x of group.lines)
+          assert.ok(Math.abs(x - group.x - group.width / 2) < 1, "query misses KV center")
+      }
+    }
+  }
   for (const [width, height] of [
     [1440, 900],
     [1280, 800],
@@ -98,6 +169,9 @@ export async function checkLayout(page, base, settle) {
     for (const suffix of width >= 701 ? ["", "/attn"] : [""]) {
       for (const route of ["dsv41/layer/0", "glm54/layer/25", "dsv41/dspark/0", "dsv41/dspark/2"]) {
         await go(route + suffix)
+        if (route === "dsv41/layer/0") {
+          assert.doesNotMatch(await el(".board .paper").textContent(), /本层未配置|路残差直通/)
+        }
         if (suffix) await checkEdges()
         const target = ".board .paper,[data-step=attn] .hotspot"
         const before = await boxes(target)

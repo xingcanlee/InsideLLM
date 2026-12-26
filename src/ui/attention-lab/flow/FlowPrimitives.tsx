@@ -97,7 +97,7 @@ export function FlowDefs() {
             markerHeight="6.5"
             orient="auto-start-reverse"
           >
-            <path d="M 1 1.5 L 8.8 5 L 1 8.5 z" fill={STROKE[t]} />
+            <path d="M 0.8 1.5 L 8.6 5 L 0.8 8.5 L 2.5 5 z" fill={STROKE[t]} />
           </marker>
         )}
       </For>
@@ -177,7 +177,7 @@ export function VectorBar(p: {
   highlight?: boolean
   dim?: boolean
   inspect?: NodeInspectInfo
-  onInspect?: (info: NodeInspectInfo | null) => void
+  onInspect?: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const h = () => p.h ?? 22
   const segs = () => (p.values ? p.values.length : (p.segments ?? 6))
@@ -193,7 +193,10 @@ export function VectorBar(p: {
   return (
     <g
       opacity={p.dim ? 0.35 : 1}
-      class={p.inspect ? "cursor-default" : undefined}
+      class={p.inspect ? "cursor-pointer" : undefined}
+      onClick={() => {
+        if (p.inspect) p.onInspect?.(p.inspect, true)
+      }}
       onMouseEnter={() => {
         if (p.inspect) p.onInspect?.(p.inspect)
       }}
@@ -339,15 +342,18 @@ export function WeightBox(p: {
   stackLabel?: string
   onClick?: () => void
   inspect?: NodeInspectInfo
-  onInspect?: (info: NodeInspectInfo | null) => void
+  onInspect?: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const w = () => p.w ?? 52
   const h = () => p.h ?? 44
   const stackCount = () => p.stacked ?? 0
   return (
     <g
-      class={p.onClick ? "group cursor-pointer" : p.inspect ? "group cursor-default" : undefined}
-      onClick={p.onClick}
+      class={p.onClick || p.inspect ? "group cursor-pointer" : undefined}
+      onClick={() => {
+        if (p.onClick) p.onClick()
+        else if (p.inspect) p.onInspect?.(p.inspect, true)
+      }}
       onMouseEnter={() => {
         if (p.inspect) p.onInspect?.(p.inspect)
       }}
@@ -446,11 +452,11 @@ export function CacheStack(p: {
   badgeText?: string
   onClick?: () => void
   inspect?: NodeInspectInfo
-  onInspect?: (info: NodeInspectInfo | null) => void
+  onInspect?: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const stackCount = () => p.stacked ?? 0
   const rowCount = () => Math.max(1, p.rows.length)
-  const padTop = 30
+  const padTop = 32
   const padBottom = p.footerTex ? 30 : 12
   const availH = () => Math.max(24, p.h - padTop - padBottom)
   const rowGap = 5
@@ -461,8 +467,11 @@ export function CacheStack(p: {
 
   return (
     <g
-      class={p.onClick ? "group cursor-pointer" : p.inspect ? "group cursor-default" : undefined}
-      onClick={p.onClick}
+      class={p.onClick || p.inspect ? "group cursor-pointer" : undefined}
+      onClick={() => {
+        if (p.onClick) p.onClick()
+        else if (p.inspect) p.onInspect?.(p.inspect, true)
+      }}
       onMouseEnter={() => {
         if (p.inspect) p.onInspect?.(p.inspect)
       }}
@@ -480,10 +489,10 @@ export function CacheStack(p: {
               y={p.y - layer * 5}
               width={p.w}
               height={p.h}
-              rx="8"
+              rx="6"
               fill={WASH[p.tone]}
               stroke={PALE[p.tone]}
-              stroke-width="1.1"
+              stroke-width="1"
             />
           )}
         </For>
@@ -494,59 +503,53 @@ export function CacheStack(p: {
         y={p.y}
         width={p.w}
         height={p.h}
-        rx="8"
+        rx="6"
         fill="var(--color-paper)"
         stroke={STROKE[p.tone]}
-        stroke-width="1.5"
-        class="transition-[stroke-width] duration-150 ease-out group-hover:stroke-[2]"
+        stroke-width="1.35"
+        class="transition-[stroke-width] duration-150 ease-out group-hover:stroke-[1.9]"
       />
       <rect
         x={p.x + 1.5}
         y={p.y + 1.5}
         width={p.w - 3}
         height={p.h - 3}
-        rx="6.5"
+        rx="4.5"
         fill={WASH[p.tone]}
-        fill-opacity="0.22"
+        fill-opacity="0.18"
       />
 
+      {/* Integrated scientific header strip — eliminates protruding pill stickers */}
+      <line
+        x1={p.x + 1}
+        y1={p.y + 25}
+        x2={p.x + p.w - 1}
+        y2={p.y + 25}
+        stroke={PALE[p.tone]}
+        stroke-width="0.85"
+      />
       <text
-        x={p.x + p.w / 2}
-        y={p.y + 19}
-        text-anchor="middle"
+        x={p.badgeText ? p.x + 11 : p.x + p.w / 2}
+        y={p.y + 17}
+        text-anchor={p.badgeText ? "start" : "middle"}
         fill={STROKE[p.tone]}
-        style={{ ...svgTextStyle(11.5, 700), "letter-spacing": "0.03em" }}
+        style={{ ...svgTextStyle(11, 700), "letter-spacing": "0.02em" }}
       >
         {p.title}
       </text>
 
       <Show when={p.badgeText}>
-        {(b) => {
-          const bw = Math.max(66, b().length * 10 + 18)
-          return (
-            <g>
-              <rect
-                x={p.x + p.w - bw - 8}
-                y={p.y - 10}
-                width={bw}
-                height="18"
-                rx="9"
-                fill="var(--color-paper)"
-                stroke={STROKE[p.tone]}
-                stroke-width="1.2"
-              />
-              <text
-                x={p.x + p.w - bw / 2 - 8}
-                y={p.y + 2}
-                text-anchor="middle"
-                fill={STROKE[p.tone]}
-                style={svgTextStyle(10, 700)}
-              >
-                {b()}
-              </text>
-            </g>
-          )
-        }}
+        {(b) => (
+          <text
+            x={p.x + p.w - 10}
+            y={p.y + 17}
+            text-anchor="end"
+            fill="var(--color-soft)"
+            style={svgTextStyle(10.5, 600, true)}
+          >
+            {b()}
+          </text>
+        )}
       </Show>
 
       <For each={p.rows}>
@@ -681,7 +684,7 @@ export function ModuleBox(p: {
   active?: boolean
   onClick?: () => void
   inspect?: NodeInspectInfo
-  onInspect?: (info: NodeInspectInfo | null) => void
+  onInspect?: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const tone = () => p.tone ?? "slate"
   const isClickable = () => Boolean(p.onClick || p.clickable)
@@ -692,8 +695,11 @@ export function ModuleBox(p: {
   const clipId = () => `mod-clip-${Math.round(p.x)}-${Math.round(p.y)}-${Math.round(p.w)}-${Math.round(p.h)}`
   return (
     <g
-      class={isClickable() ? "group cursor-pointer" : p.inspect ? "group cursor-default" : undefined}
-      onClick={p.onClick}
+      class={isClickable() || p.inspect ? "group cursor-pointer" : undefined}
+      onClick={() => {
+        if (p.onClick) p.onClick()
+        else if (p.inspect) p.onInspect?.(p.inspect, true)
+      }}
       onMouseEnter={() => {
         if (p.inspect) p.onInspect?.(p.inspect)
       }}
@@ -851,7 +857,7 @@ export function FlowWire(p: {
         d={p.d}
         fill="none"
         stroke={STROKE[tone()]}
-        stroke-width={p.width ?? 1.8}
+        stroke-width={p.width ?? 1.55}
         stroke-linecap="round"
         stroke-linejoin="round"
         stroke-dasharray={p.dashed ? "5 4" : undefined}
@@ -863,7 +869,13 @@ export function FlowWire(p: {
           y={p.labelY}
           text-anchor="middle"
           fill={STROKE[tone()]}
-          style={svgTextStyle(11, 600)}
+          style={{
+            ...svgTextStyle(11, 600),
+            "paint-order": "stroke",
+            stroke: "var(--color-paper)",
+            "stroke-width": "3.5px",
+            "stroke-linejoin": "round",
+          }}
         >
           {p.label}
         </text>

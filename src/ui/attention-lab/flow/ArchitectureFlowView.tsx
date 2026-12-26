@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { pressed, type Layer, type Model, type Phase } from "../../../domain/model"
 import { Icon } from "../../../visuals"
+import { CanvasFullscreenButton } from "../../DiagramCanvas"
 import { Formula } from "../../Formula"
 import { cn, iconButton, segmented, segmentedItem } from "../../styles"
 import { DrillDiagramView } from "./DrillDiagrams"
@@ -14,7 +15,9 @@ export function ArchitectureFlowView(p: {
   bound: boolean
   phase: Phase
   onPhaseChange: (ph: Phase) => void
+  onStageChange?: (stage: number) => void
   fullscreen?: boolean
+  onFullscreen: () => void
 }) {
   const spec = createMemo(() => buildArchSpec(p.arch, p.model, p.layer, p.bound, p.phase))
   const drills = createMemo(() => DRILLS_FOR_ARCH[p.arch])
@@ -22,10 +25,28 @@ export function ArchitectureFlowView(p: {
 
   const [stage, setStage] = createSignal(maxStage())
   const [drill, setDrill] = createSignal<DrillId | null>(null)
-  const [inspect, setInspect] = createSignal<NodeInspectInfo | null>(null)
+  const [hoverInspect, setHoverInspect] = createSignal<NodeInspectInfo | null>(null)
+  const [pinnedInspect, setPinnedInspect] = createSignal<NodeInspectInfo | null>(null)
   const [playing, setPlaying] = createSignal(false)
   const [progress, setProgress] = createSignal(0)
   let stepRail!: HTMLDivElement
+
+  const activeInspect = createMemo(() => hoverInspect() ?? pinnedInspect())
+
+  function handleInspect(info: NodeInspectInfo | null, pin?: boolean) {
+    if (pin && info) {
+      setPinnedInspect((cur) => (cur?.id === info.id ? null : info))
+      return
+    }
+    setHoverInspect(info)
+  }
+
+  createEffect(
+    () => stage(),
+    (s) => {
+      p.onStageChange?.(s)
+    },
+  )
 
   const resetKey = createMemo(() => `${p.arch}:${p.model.id}:${p.layer.index}:${p.bound ? 1 : 0}`)
   let lastResetKey = resetKey()
@@ -35,7 +56,8 @@ export function ArchitectureFlowView(p: {
     setPlaying(false)
     setProgress(0)
     setDrill(null)
-    setInspect(null)
+    setHoverInspect(null)
+    setPinnedInspect(null)
     setStage(maxStage())
   })
 
@@ -45,9 +67,12 @@ export function ArchitectureFlowView(p: {
     () => {
       if (drill()) return
       requestAnimationFrame(() => {
-        stepRail
-          ?.querySelector<HTMLElement>('[aria-pressed="true"]')
-          ?.scrollIntoView({ inline: "nearest", block: "nearest" })
+        const step = stepRail?.querySelector<HTMLElement>('[aria-pressed="true"]')
+        if (!step) return
+        const active = step.getBoundingClientRect()
+        const rail = stepRail.getBoundingClientRect()
+        if (active.left < rail.left) stepRail.scrollLeft += active.left - rail.left
+        else if (active.right > rail.right) stepRail.scrollLeft += active.right - rail.right
       })
     },
   )
@@ -93,6 +118,7 @@ export function ArchitectureFlowView(p: {
       return
     }
     setDrill(null)
+    setPinnedInspect(null)
     if (stage() >= maxStage()) {
       setStage(0)
     }
@@ -102,58 +128,115 @@ export function ArchitectureFlowView(p: {
   function stepBy(delta: -1 | 1) {
     setPlaying(false)
     setDrill(null)
+    setPinnedInspect(null)
     setStage((cur) => Math.min(maxStage(), Math.max(0, cur + delta)))
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.defaultPrevented || document.querySelector("dialog[open],.modelPopup,.choicePopup")) return
-    if (e.key === "Escape" && drill()) {
+    if (
+      e.defaultPrevented ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.isComposing ||
+      document.querySelector("dialog[open],.modelPopup,.choicePopup")
+    ) {
+      return
+    }
+    if (e.key === "Escape") {
+      if (pinnedInspect()) {
+        e.preventDefault()
+        setPinnedInspect(null)
+        return
+      }
+      if (drill()) {
+        e.preventDefault()
+        setDrill(null)
+      }
+      return
+    }
+    if (
+      drill() ||
+      (e.target instanceof Element &&
+        e.target.closest('input,textarea,select,[contenteditable],[role="slider"],[role="combobox"],button'))
+    ) {
+      return
+    }
+    if (e.key === "ArrowLeft") {
       e.preventDefault()
-      setDrill(null)
+      stepBy(-1)
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault()
+      stepBy(1)
     }
   }
   window.addEventListener("keydown", onKey)
   onCleanup(() => window.removeEventListener("keydown", onKey))
 
+  const views = () => (
+    <>
+      <Show when={!drill() && spec().supportsPhase}>
+        <div class={segmented} role="group" aria-label="计算阶段">
+          <For each={["prefill", "decode"] as const}>
+            {(mode) => (
+              <button
+                type="button"
+                class={cn(segmentedItem, "max-sm:px-1.5")}
+                aria-pressed={pressed(p.phase === mode)}
+                onClick={() => p.onPhaseChange(mode)}
+              >
+                {mode === "prefill" ? "Prefill" : "Decode"}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={drills().length > 0}>
+        <div
+          class={cn(segmented, "max-w-full flex-wrap", !drill() && "max-sm:order-last")}
+          role="group"
+          aria-label="视图切换"
+        >
+          <button
+            type="button"
+            class={cn(segmentedItem, "px-3 max-sm:px-1.5")}
+            aria-pressed={pressed(!drill())}
+            onClick={() => {
+              setHoverInspect(null)
+              setPinnedInspect(null)
+              setDrill(null)
+            }}
+          >
+            架构全景
+          </button>
+          <For each={drills()}>
+            {(item) => (
+              <button
+                type="button"
+                class={cn(segmentedItem, "px-3 max-sm:px-1.5")}
+                aria-pressed={pressed(drill() === item.id)}
+                onClick={() => {
+                  setPlaying(false)
+                  setHoverInspect(null)
+                  setPinnedInspect(null)
+                  setDrill(item.id)
+                }}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+    </>
+  )
+
   return (
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
-      {/* Unified Slim Sub-View Switcher (1-click access to GQA Grouping, MLA Absorption, CSA Compressor/Indexer, CSA2 Cross-Layer) */}
-      <Show when={drills().length > 0}>
-        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-subtle bg-paper px-4 py-1.5 max-sm:px-2.5">
-          <div class={segmented} role="group" aria-label="视图切换">
-            <button
-              type="button"
-              class={cn(segmentedItem, "px-3")}
-              aria-pressed={pressed(!drill())}
-              onClick={() => {
-                setInspect(null)
-                setDrill(null)
-              }}
-            >
-              架构全景
-            </button>
-            <For each={drills()}>
-              {(item) => (
-                <button
-                  type="button"
-                  class={cn(segmentedItem, "px-3")}
-                  aria-pressed={pressed(drill() === item.id)}
-                  onClick={() => {
-                    setPlaying(false)
-                    setInspect(null)
-                    setDrill(item.id)
-                  }}
-                >
-                  {item.label}
-                </button>
-              )}
-            </For>
-          </div>
-          <span class="hidden text-caption text-soft md:inline">
-            {drill()
-              ? "按 Esc 或切回「架构全景」返回主数据流图"
-              : "点击画布内带展开底栏的模块，或直接使用左侧标签切换子图"}
-          </span>
+      <Show when={drill()}>
+        <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-3 py-1.5 max-sm:px-1.5">
+          {views()}
+          <CanvasFullscreenButton fullscreen={p.fullscreen} onFullscreen={p.onFullscreen} />
         </div>
       </Show>
 
@@ -162,16 +245,19 @@ export function ArchitectureFlowView(p: {
           when={drill()}
           fallback={
             <MainFlowDiagram
+              toolbar={views()}
+              onFullscreen={p.onFullscreen}
               spec={spec()}
               phase={p.phase}
               stage={stage()}
               fullscreen={p.fullscreen}
               onDrill={(id) => {
                 setPlaying(false)
-                setInspect(null)
+                setHoverInspect(null)
+                setPinnedInspect(null)
                 setDrill(id)
               }}
-              onInspect={setInspect}
+              onInspect={handleInspect}
             />
           }
         >
@@ -189,9 +275,8 @@ export function ArchitectureFlowView(p: {
         </Show>
       </div>
 
-      {/* Two-row Bottom Bar: Full Non-Truncating Explanation / Hover Spec + Auto-Scrolling Stepper */}
       <Show when={!drill()}>
-        <div class="relative flex shrink-0 flex-col border-t border-line-subtle bg-paper">
+        <div class="relative flex shrink-0 flex-col border-t border-line bg-paper">
           <div
             class="pointer-events-none absolute top-0 right-0 left-0 h-[2px] bg-transparent"
             aria-hidden="true"
@@ -205,24 +290,21 @@ export function ArchitectureFlowView(p: {
             />
           </div>
 
-          {/* Row 1: Complete step caption or hovered node specification (zero ellipsis truncation!) */}
-          <div class="flex min-h-9 items-center gap-2.5 border-b border-line-subtle/70 bg-surface-subtle/50 px-4 py-1.5 text-ui leading-snug max-sm:px-2.5 max-sm:text-caption">
+          <div class="flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line-subtle bg-surface-subtle/45 px-5 py-2 text-ui leading-snug max-sm:px-3 max-sm:text-caption">
             <Show
-              when={inspect()}
+              when={activeInspect()}
               fallback={
-                <>
-                  <span class="shrink-0 rounded-md border border-primary-border/70 bg-primary-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                <div class="flex min-w-0 flex-1 items-baseline gap-2.5">
+                  <span class="shrink-0 font-mono text-caption font-semibold text-primary tabular-nums">
                     {stage() + 1} / {spec().steps.length}
                   </span>
-                  <p class="min-w-0 flex-1 text-body">{currentStep().caption}</p>
-                </>
+                  <p class="min-w-0 text-pretty text-body">{currentStep().caption}</p>
+                </div>
               }
             >
               {(info) => (
-                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span class="shrink-0 rounded-md border border-primary-border bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary">
-                    {info().title}
-                  </span>
+                <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                  <span class="shrink-0 text-caption font-semibold text-primary">{info().title}</span>
                   <Show
                     when={info().shapeTex}
                     fallback={
@@ -237,14 +319,23 @@ export function ArchitectureFlowView(p: {
                       </span>
                     )}
                   </Show>
-                  <span class="min-w-0 text-body">{info().detail}</span>
+                  <span class="min-w-0 flex-1 text-pretty text-body">{info().detail}</span>
+                  <Show when={pinnedInspect()?.id === info().id}>
+                    <button
+                      type="button"
+                      class="ml-auto shrink-0 text-caption font-medium text-primary hover:underline"
+                      onClick={() => setPinnedInspect(null)}
+                    >
+                      取消固定
+                    </button>
+                  </Show>
                 </div>
               )}
             </Show>
           </div>
 
           {/* Row 2: Scrollable step selector + playback transport */}
-          <div class="flex min-h-10 items-center justify-between gap-2 px-4 py-1.5 max-sm:px-2.5">
+          <div class="flex min-h-10 items-center justify-between gap-2 px-5 py-1.5 max-sm:px-2">
             <div
               ref={stepRail}
               class="scroll-surface flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto"
@@ -260,7 +351,7 @@ export function ArchitectureFlowView(p: {
                       type="button"
                       aria-pressed={pressed(active())}
                       class={cn(
-                        "inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-2.5 text-caption whitespace-nowrap transition-colors",
+                        "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-caption whitespace-nowrap transition-colors max-sm:w-7 max-sm:justify-center max-sm:px-0",
                         active()
                           ? "bg-primary-soft font-semibold text-primary"
                           : built()
@@ -269,10 +360,14 @@ export function ArchitectureFlowView(p: {
                       )}
                       onClick={() => {
                         setPlaying(false)
+                        setPinnedInspect(null)
                         setStage(idx())
                       }}
                     >
-                      <span>{st.label}</span>
+                      <span class="max-sm:sr-only">{st.label}</span>
+                      <span class="sm:hidden" aria-hidden="true">
+                        {idx() + 1}
+                      </span>
                     </button>
                   )
                 }}

@@ -1,3 +1,4 @@
+import type { JSX } from "@solidjs/web"
 import { Match, Show, Switch } from "solid-js"
 import type { Phase } from "../../../domain/model"
 import { DiagramCanvas } from "../../DiagramCanvas"
@@ -35,7 +36,7 @@ function RightAttentionColumn(p: {
   vWireY: number
   lowRankWo?: boolean
   inverseRope?: boolean
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const s = () => p.spec
   const isPrefill = () => p.phase === "prefill"
@@ -241,24 +242,7 @@ function RightAttentionColumn(p: {
           size={11.5}
         />
 
-        {/* Decode: Autoregressive Cycle stopping CLEANLY below dimension text (y=344); Prefill: Batch Forward Banner */}
-        <Show
-          when={!isPrefill()}
-          fallback={
-            <g>
-              <line x1={320} y1={556} x2={900} y2={556} stroke="var(--color-line)" stroke-width="1" />
-              <text
-                x={610}
-                y={576}
-                text-anchor="middle"
-                fill="var(--color-soft)"
-                style={svgTextStyle(12, 500)}
-              >
-                Prefill 并行阶段：整段序列一次前向计算并批量写入 KV 缓存，随后切入 Decode 逐词生成
-              </text>
-            </g>
-          }
-        >
+        <Show when={!isPrefill()}>
           <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.8} />
           <rect x={448} y={560} width={324} height={26} fill="var(--color-paper)" />
           <SvgMath
@@ -280,7 +264,7 @@ function InputTokenNode(p: {
   spec: ArchSpec
   phase: Phase
   labelTex?: string
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const isPrefill = () => p.phase === "prefill"
   return (
@@ -324,8 +308,10 @@ export function MainFlowDiagram(p: {
   phase: Phase
   stage: number
   fullscreen?: boolean
+  onFullscreen: () => void
+  toolbar: JSX.Element
   onDrill: (id: DrillId) => void
-  onInspect: (info: NodeInspectInfo | null) => void
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
 }) {
   const s = () => p.spec
   const st = () => p.stage
@@ -337,31 +323,20 @@ export function MainFlowDiagram(p: {
   return (
     <DiagramCanvas
       width={1220}
-      height={620}
+      originY={48}
+      height={
+        s().arch === "csa" || s().arch === "csa2" ? 576 : isPrefill() && s().arch !== "rope" ? 510 : 550
+      }
       label={`${s().title} 架构数据流图`}
       viewKey={`flow-${s().arch}`}
       padding={14}
-      maxFit={1.35}
+      maxFit={p.fullscreen ? 2.4 : 1.35}
+      docked
+      toolbar={p.toolbar}
+      onFullscreen={p.onFullscreen}
       fullscreen={p.fullscreen}
     >
       <FlowDefs />
-
-      {/* Header Row — clean typographic title + subtle inline spec metadata (zero decorative capsules) */}
-      <g>
-        <text x={28} y={32} fill="var(--color-ink)" style={svgTextStyle(18, 600)}>
-          {s().title}
-        </text>
-        <text x={28} y={50} fill="var(--color-soft)" style={svgTextStyle(12.5, 500)}>
-          {s().subtitle}
-        </text>
-        <Show when={s().badges.length > 0}>
-          <text x={968} y={32} text-anchor="end" fill="var(--color-soft)" style={svgTextStyle(12, 500, true)}>
-            {s()
-              .badges.map((b) => b.text)
-              .join("  ·  ")}
-          </text>
-        </Show>
-      </g>
 
       <Switch>
         {/* 1. STANDARD MHA */}

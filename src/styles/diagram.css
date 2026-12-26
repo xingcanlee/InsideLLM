@@ -1,19 +1,29 @@
 @layer components {
   .explorer {
     & .paper text {
-      font: 500 15px var(--font-sans);
+      font: 500 14.5px var(--font-sans);
       fill: var(--color-ink);
       pointer-events: none;
     }
     & .paper text[fill] {
       fill: revert-layer;
     }
+    & .paper .tileOutline {
+      transition:
+        fill 140ms ease-out,
+        stroke 140ms ease-out,
+        stroke-width 140ms ease-out;
+    }
+    & .paper [data-layer] {
+      transition: opacity 150ms ease-out;
+    }
     & .paper .wire,
     .paper .tap,
     .paper .stream {
       fill: none;
-      stroke-width: 1.45;
+      stroke-width: var(--stroke-wire);
       stroke: var(--color-wire);
+      stroke-linecap: round;
       stroke-linejoin: round;
     }
     & .paper .tap {
@@ -22,6 +32,7 @@
     }
     & .paper .stream {
       stroke: var(--color-mech-mhc-mark);
+      stroke-width: 1.45px;
     }
     & .mathLabel {
       pointer-events: none;
@@ -35,13 +46,13 @@
     }
     & .paper .target:is(:hover, :focus-visible) .tileOutline {
       stroke: var(--mark, var(--color-primary));
-      stroke-width: 2;
+      stroke-width: var(--stroke-active);
       fill: var(--wash, var(--color-primary-soft));
     }
     & .paper .target.draft:is(:hover, :focus-visible, .inspected) .tileOutline {
       fill: var(--color-mech-draft-wash);
       stroke: var(--color-mech-draft);
-      stroke-width: 2;
+      stroke-width: var(--stroke-active);
     }
     & .paper .hotspot {
       stroke: none;
@@ -52,34 +63,34 @@
       stroke: var(--mark);
       stroke-width: 1.85;
       vector-effect: non-scaling-stroke;
-      rx: 7px;
+      rx: 6px;
     }
     & .paper .writeback:hover .hotspot,
     & .paper .target:is(:hover, :focus-visible) .hotspot {
       fill: var(--wash, var(--color-primary-soft));
       stroke: var(--mark, var(--color-primary));
-      stroke-width: 1.55;
-      rx: 7px;
+      stroke-width: 1.5;
+      rx: 6px;
     }
     & .paper .writeback:is(:hover, :focus-within) .returnHit {
       fill: var(--pale);
-      fill-opacity: 0.36;
+      fill-opacity: 0.32;
     }
     & .paper .shape {
       fill: var(--wash);
       stroke: var(--mark);
-      stroke-width: 1.45;
+      stroke-width: var(--stroke-node);
     }
     & .paper .boundary {
       fill: var(--color-paper);
       stroke: var(--mark);
       stroke-dasharray: 5 3;
-      stroke-width: 1.4;
+      stroke-width: 1.3;
     }
     & .paper .normShape {
       fill: var(--color-norm-fill);
       stroke: var(--color-norm-stroke);
-      stroke-width: 1.3;
+      stroke-width: 1.2;
     }
     & .paper .layerNumber,
     & .paper .attName,
@@ -88,19 +99,20 @@
       text-anchor: middle;
     }
     & .paper .layerNumber {
-      font: 600 16px var(--font-mono);
+      font: 600 15.5px var(--font-mono);
     }
     & .paper .attName {
       font-size: 14px;
       font-weight: 600;
     }
     & .paper .sectionTitle {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 600;
+      letter-spacing: -0.015em;
     }
     & .paper .note,
     .paper .caption {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
       fill: var(--color-soft);
     }
@@ -108,20 +120,22 @@
       font-weight: 600;
     }
     & .paper .heading {
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 600;
+      letter-spacing: -0.02em;
       fill: var(--accent, var(--color-ink));
     }
     & .paper .symbol {
-      font-size: 15.5px;
+      font-size: 15px;
       font-weight: 600;
+      letter-spacing: -0.01em;
       fill: var(--accent, var(--color-ink));
     }
     & .mathLabel {
       height: 100%;
       display: grid;
       place-items: center;
-      font-size: 18px;
+      font-size: 17.5px;
       line-height: 1;
       color: var(--color-ink);
     }
@@ -151,13 +165,23 @@
     }
     & .graphSurface .edge {
       stroke: var(--color-wire-edge);
-      stroke-width: 1.55;
+      stroke-width: 1.45;
+      stroke-opacity: 0.72;
       fill: none;
+      stroke-linecap: round;
       stroke-linejoin: round;
+      transition:
+        stroke 140ms ease-out,
+        stroke-opacity 140ms ease-out,
+        stroke-width 140ms ease-out;
+    }
+    & .graphSurface .edge.dimmed {
+      stroke-opacity: 0.3;
     }
     & .graphSurface .edge.related {
       stroke: var(--accent);
-      stroke-width: 2.1;
+      stroke-width: var(--stroke-active);
+      stroke-opacity: 1;
     }
     & .paper .opDrawing {
       cursor: pointer;
@@ -166,7 +190,9 @@
       & .opHotspot {
         fill: transparent;
         rx: 6px;
-        transition: fill 140ms ease-out;
+        transition:
+          fill 140ms ease-out,
+          stroke 140ms ease-out;
       }
       & .selectionLine {
         stroke-width: 3;
@@ -198,25 +224,27 @@
         stroke-width: 4;
       }
       & .rowTitle {
-        font: 600 15.5px var(--font-sans);
+        font: 600 15px var(--font-sans);
       }
     }
   }
 
   .explorer .paper .field {
     fill: var(--wash);
-    fill-opacity: 0.35;
+    fill-opacity: 0.24;
     stroke: var(--pale);
-    stroke-width: 1.1;
+    stroke-width: var(--stroke-frame);
     rx: 6px;
   }
   .explorer .paper .skip {
     stroke: var(--color-mech-mhc-mark);
-    stroke-width: 1.55;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     fill: none;
   }
   .explorer .paper .field + .heading {
-    font-size: 16.5px;
+    font-size: 16px;
   }
 
   .explorer .paper .pickRegion {

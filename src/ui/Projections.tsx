@@ -24,7 +24,9 @@ export function Weight(p: {
         y={-h / 2 - 1}
         width={w + 1}
         height={h + 1}
+        rx="2"
         stroke="var(--mark)"
+        stroke-width="1.15"
         fill="var(--color-paper)"
       />
       <Matrix

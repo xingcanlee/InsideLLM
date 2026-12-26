@@ -16,6 +16,15 @@ export function cn(...classes: ClassValue[]) {
 export const wrap =
   "mx-auto w-[calc(100%-48px)] max-w-[1380px] max-xl:w-[calc(100%-28px)] max-sm:w-[calc(100%-20px)]"
 
+export function canvasFrame(fullscreen: boolean) {
+  return cn(
+    "flex flex-col overflow-hidden bg-paper",
+    fullscreen
+      ? "fixed inset-0 z-40 h-dvh w-dvw"
+      : "relative h-[max(530px,100dvh-135px)] rounded-lg border border-line max-sm:h-[max(495px,100dvh-125px)]",
+  )
+}
+
 export const panel = "min-w-0 rounded-lg border border-line bg-paper"
 
 export const dialogStyle =
@@ -56,4 +65,15 @@ export const inputStyle =
 export const badge =
   "inline-flex items-center gap-1 rounded-[4px] border border-line bg-surface-subtle px-1.5 py-0.5 text-caption font-medium text-body"
 
-export const paragraph = "mt-1 mb-3 text-prose text-pretty text-body"
+/** Prose paragraph with comfortable reading measure, pretty line wrapping, and balanced typographic color */
+export const paragraph =
+  "mt-1 mb-3.5 max-w-[62ch] text-prose font-[420] tracking-[-0.006em] text-pretty text-body"
+
+/** Asymmetric proximity heading: wider breathing room above, tight bond to content below */
+export const sectionHeading = "mt-6 mb-2 text-subhead font-semibold tracking-[-0.014em] text-ink first:mt-0"
+
+/** Compact label for metadata / sub-sections separated by space rather than divider rules */
+export const sectionLabel = "text-caption font-semibold tracking-[0.02em] text-soft"
+
+/** Quiet hairline container without heavy nested box clutter */
+export const insetSurface = "rounded-lg border border-line-subtle bg-surface-subtle/55"

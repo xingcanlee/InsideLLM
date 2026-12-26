@@ -1,7 +1,7 @@
 import { poolBudget } from "../domain/mechanisms/hunyuan"
 import { StableTabs } from "./StableTabs"
 import { implementations, fusionSources, type Implementation } from "../domain/mechanisms/sources"
-import { cn, panel, button, toggle, paragraph, inputStyle } from "./styles"
+import { cn, panel, button, toggle, paragraph, inputStyle, sectionHeading } from "./styles"
 import { ChoiceMenu } from "./ChoiceMenu"
 import { Formula } from "./Formula"
 import { For, Show, createMemo } from "solid-js"
@@ -30,21 +30,13 @@ function SourceCard(p: { source: Implementation }) {
   const revision =
     source.backend === "vLLM" ? catalog.vllm : source.backend === "Ascend" ? catalog.ascend : undefined
   return (
-    <div class="overflow-hidden rounded-xl border border-line bg-surface-subtle/50">
-      <a
-        href={sourceUrl(source)}
-        target="_blank"
-        rel="noreferrer"
-        class="block px-3.5 py-2.5 hover:bg-wash/60"
-      >
-        <span class="flex items-center gap-1.5 text-ui font-semibold text-primary">
+    <div class="border-l-2 border-primary-border bg-surface-subtle/40 transition-colors hover:bg-surface-subtle/80">
+      <a href={sourceUrl(source)} target="_blank" rel="noreferrer" class="block px-3.5 py-2.5">
+        <span class="flex items-center gap-1.5 text-caption font-semibold text-primary">
           {source.backend} · {revision ? "源码" : "技术说明"}
           <Icon name="link" />
           {revision && (
-            <code
-              class="ml-auto rounded bg-surface-muted px-1.5 py-0.5 font-mono text-caption font-normal text-soft"
-              title={revision}
-            >
+            <code class="ml-auto font-mono text-caption font-normal text-soft" title={revision}>
               {revision.slice(0, 8)}
             </code>
           )}
@@ -53,9 +45,7 @@ function SourceCard(p: { source: Implementation }) {
         {revision && <code class="mt-0.5 block font-mono text-caption text-soft">{source.path}</code>}
       </a>
       {source.note && (
-        <p class="border-t border-line-subtle bg-paper/60 px-3.5 py-2 text-caption leading-relaxed text-body">
-          {source.note}
-        </p>
+        <p class="px-3.5 pt-0.5 pb-2.5 text-caption leading-relaxed text-body">{source.note}</p>
       )}
     </div>
   )
@@ -112,9 +102,9 @@ function ImplementationPanel(p: View & { sources: Implementation[] }) {
         </div>
       )}
       <Show when={rules().length > 0}>
-        <h4 class="mt-4 text-subhead font-semibold text-ink">融合判定 · Ascend Mega-mHC</h4>
+        <h4 class={sectionHeading}>融合判定 · Ascend Mega-mHC</h4>
         {memory() && (
-          <code class="mt-2 block rounded-lg border border-pale bg-wash px-3 py-2 text-center font-mono text-caption font-medium text-accent">
+          <code class="mt-1.5 mb-3 block rounded-md border border-pale bg-wash px-3 py-2 text-center font-mono text-caption font-medium text-accent">
             {gate(state)}
           </code>
         )}
@@ -122,31 +112,31 @@ function ImplementationPanel(p: View & { sources: Implementation[] }) {
           {(b) => (
             <div
               class={cn(
-                "boundary my-2.5 rounded-xl border border-l-[3px] p-3 [&_p]:mb-0",
+                "boundary my-2.5 rounded-md border-l-[2.5px] px-3.5 py-2.5 [&_p]:mb-0",
                 b.status,
                 b.status === "eligible"
-                  ? "border-status-ok-border border-l-status-ok-fg bg-status-ok-bg/60"
+                  ? "border-l-status-ok-fg bg-status-ok-bg/55"
                   : b.status === "blocked"
-                    ? "border-status-warn-border border-l-status-warn-fg bg-status-warn-bg/60"
-                    : "border-line border-l-line-strong bg-surface-subtle",
+                    ? "border-l-status-warn-fg bg-status-warn-bg/55"
+                    : "border-l-line-strong bg-surface-subtle/70",
               )}
             >
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <strong class="text-ui font-semibold text-ink">{b.title}</strong>
                 <span
                   class={cn(
-                    "inline-flex items-center rounded-md border px-2 py-0.5 text-caption font-medium",
+                    "text-caption font-semibold",
                     b.status === "eligible"
-                      ? "border-status-ok-border bg-status-ok-bg text-status-ok-fg"
+                      ? "text-status-ok-fg"
                       : b.status === "blocked"
-                        ? "border-status-warn-border bg-status-warn-bg text-status-warn-fg"
-                        : "border-line bg-surface-muted text-soft",
+                        ? "text-status-warn-fg"
+                        : "text-soft",
                   )}
                 >
                   {statuses[b.status]}
                 </span>
               </div>
-              <p class={cn(paragraph, "mt-1.5 text-ui")}>{b.reason}</p>
+              <p class={cn(paragraph, "mt-1 text-ui")}>{b.reason}</p>
               {b.inside && b.status !== "blocked" && (
                 <small class="mt-1.5 block">
                   专家直写 ·{" "}

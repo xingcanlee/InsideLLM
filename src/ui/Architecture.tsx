@@ -1,5 +1,14 @@
 import { Icon } from "../visuals"
-import { cn, dialogHeader, dialogStyle, iconButton, button, segmented, segmentedItem } from "./styles"
+import {
+  canvasFrame,
+  cn,
+  dialogHeader,
+  dialogStyle,
+  iconButton,
+  button,
+  segmented,
+  segmentedItem,
+} from "./styles"
 import { RegionFigure } from "./RegionFigure"
 import { inLoop, label, nameOf } from "../domain/model"
 import { regionLayout, regions, type Focus } from "../domain/regions"
@@ -205,12 +214,7 @@ export function Architecture(p: View & { overview: boolean }) {
         touch = e.pointerType === "touch"
         if (!(e.target as Element).closest(".target,[data-preview]")) clear()
       }}
-      class={cn(
-        "board relative flex flex-col overflow-hidden bg-paper",
-        fullscreen()
-          ? "fixed inset-0 z-40 h-dvh w-dvw rounded-none border-0 shadow-none"
-          : "h-[max(530px,100dvh-135px)] rounded-lg border border-line max-sm:h-[max(495px,100dvh-125px)]",
-      )}
+      class={cn("board", canvasFrame(fullscreen()))}
     >
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {!p.overview && fullscreen() && (
