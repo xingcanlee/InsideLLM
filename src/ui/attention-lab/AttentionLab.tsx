@@ -4,7 +4,7 @@ import { computeBudget, formatBytes } from "../../domain/attention-lab/budget"
 import { SCENE_MAP, buildLesson, type LabState, type SceneId } from "../../domain/attention-lab/scenes"
 import { pressed, type Phase } from "../../domain/model"
 import { Icon } from "../../visuals"
-import { cn, dialogHeader, dialogStyle, iconButton, panel, segmented, segmentedItem, wrap } from "../styles"
+import { cn, dialogHeader, dialogStyle, iconButton, segmented, segmentedItem } from "../styles"
 import { DetailDrawer } from "./DetailDrawer"
 import { EvolutionMapDialog } from "./EvolutionMapDialog"
 import { ArchitectureFlowView } from "./flow/ArchitectureFlowView"
@@ -160,12 +160,12 @@ export function AttentionLab(p: { c: Controller }) {
       data-fullscreen={fullscreen() ? "true" : undefined}
       class={cn(
         fullscreen()
-          ? "fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-canvas px-4 py-2.5 max-sm:px-2"
-          : cn(wrap, "flex h-[calc(100dvh-54px)] flex-col overflow-hidden pt-2 pb-3"),
+          ? "fixed inset-0 z-40 flex h-dvh w-dvw flex-col overflow-hidden bg-paper"
+          : "flex h-[calc(100dvh-54px)] flex-col overflow-hidden bg-paper",
       )}
     >
-      {/* Sleek Unified Control Bar — zero chunky multi-box clutter */}
-      <div class="mb-2 flex min-h-10 shrink-0 flex-wrap items-center gap-2 rounded-xl border border-line bg-paper px-2 py-1 shadow-[0_1px_2px_rgb(15_23_42/0.025)] lg:flex-nowrap">
+      {/* Seamless full-width gallery toolbar — zero nested card borders */}
+      <div class="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-paper px-5 py-1.5 max-sm:px-2.5 lg:flex-nowrap">
         <button
           type="button"
           class={ghostBtn}
@@ -266,11 +266,8 @@ export function AttentionLab(p: { c: Controller }) {
         </div>
       </div>
 
-      {/* Unified Full-Canvas SVG Architecture Flow Stage (All 10 Mechanisms) */}
-      <section
-        class={cn(panel, "flex min-h-0 flex-1 flex-col overflow-hidden")}
-        aria-label={sceneMeta().title}
-      >
+      {/* Unified Full-Canvas SVG Architecture Flow Stage (edge-to-edge gallery surface) */}
+      <section class="flex min-h-0 flex-1 flex-col overflow-hidden bg-paper" aria-label={sceneMeta().title}>
         <ArchitectureFlowView
           arch={arch()}
           model={model()}

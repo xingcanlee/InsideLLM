@@ -142,7 +142,7 @@ export function LayerTile(
       data-role={action || l.attention}
       data-highlight={selected() ? "yes" : undefined}
       transform={`translate(${x - w / 2} ${y - h / 2})`}
-      opacity={trace() ? 1 : !match() ? 0.2 : p.relations.size ? (p.selectable ? 0.79 : 0.48) : 1}
+      opacity={trace() ? 1 : !match() ? 0.2 : p.relations.size ? (p.selectable ? 0.72 : 0.38) : 1}
     >
       <Target
         name={t.name}
@@ -166,7 +166,7 @@ export function LayerTile(
           height={h}
           rx="6"
           fill={
-            (p.selectable && p.current === l) || p.pinned === l
+            (p.selectable && p.current === l) || p.pinned === l || trace() === "focus" || selected()
               ? "var(--color-tile-focus)"
               : s.localIndex
                 ? s.reselect
@@ -183,22 +183,30 @@ export function LayerTile(
               ? "var(--color-primary)"
               : trace() === "index"
                 ? "var(--color-mech-draft-mark)"
-                : trace() === "consumer"
-                  ? "var(--color-mech-attn-pale)"
-                  : trace()
-                    ? "var(--color-mech-attn-mark)"
-                    : s.localIndex || memory
-                      ? tint
-                      : "var(--color-tile-border)"
+                : trace() === "candidate"
+                  ? "var(--color-mech-pool)"
+                  : trace() === "consumer"
+                    ? "var(--color-mech-attn-pale)"
+                    : trace()
+                      ? "var(--color-mech-attn-mark)"
+                      : s.localIndex || memory
+                        ? tint
+                        : "var(--color-tile-border)"
           }
-          stroke-opacity={trace() || selected() ? 1 : s.localIndex || memory ? 0.45 : 1}
-          stroke-width={selected() || trace() ? 2 : 1.15}
+          stroke-opacity={trace() || selected() ? 1 : s.localIndex || memory ? 0.42 : 1}
+          stroke-width={selected() || trace() ? 1.9 : 1.1}
         />
         <text
           class="layerNumber"
           x={dual && !narrow ? textX - 25 : textX}
           y={dual && narrow ? 16 : h / 2 + (title ? -4 : 5)}
-          fill={s.localIndex || memory ? tint : "var(--color-ink)"}
+          fill={
+            trace() === "focus" || trace() === "pinned" || selected()
+              ? "var(--color-primary)"
+              : s.localIndex || memory
+                ? tint
+                : "var(--color-ink)"
+          }
         >
           {t.name}
         </text>

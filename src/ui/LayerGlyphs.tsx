@@ -28,7 +28,6 @@ export function CacheGlyph(p: { ratio: number; reuse: boolean }) {
           y="12.75"
           width={4 * p.ratio - 1.45}
           height="3.5"
-          rx=".5"
           fill={p.reuse ? "var(--color-mech-reuse)" : "var(--color-mech-attn)"}
         />
       ))}
@@ -63,7 +62,7 @@ export function FeedForwardGlyph(p: { l: Layer; m: Model }) {
       <g data-glyph="latent">
         <path d="M0 1L7 4V9L0 12Z M21 4L28 1V12L21 9Z" fill="var(--color-mech-moe-mark)" />
         <path d="M9 3H19V10H9Z" fill="var(--color-mech-moe-pale)" />
-        <path d="M2 12V15H26V12" fill="none" stroke="var(--color-mech-moe)" stroke-width="1.6" />
+        <path d="M2 12V15H26V12" fill="none" stroke="var(--color-mech-moe)" stroke-width="1.5" />
       </g>
     )
   const n = p.l.top + p.l.shared
@@ -75,7 +74,6 @@ export function FeedForwardGlyph(p: { l: Layer; m: Model }) {
           y="2"
           width={28 / n - Math.min(0.85, 7 / n)}
           height="11"
-          rx=".65"
           fill={
             i >= p.l.top
               ? "var(--color-mech-moe)"
@@ -99,14 +97,14 @@ export function ResidualGlyph(p: { m: Model; width: number }) {
   const streams = p.m.streams
   if (residualName(p.m) === "AttnRes")
     return (
-      <g data-glyph="attnres" stroke="var(--color-mech-mhc)" stroke-width="1.6" fill="none">
+      <g data-glyph="attnres" stroke="var(--color-mech-mhc)" stroke-width="1.5" fill="none">
         <path d={`M0 2H${p.width}M${p.width * 0.2} -3q1 5 6 5M${p.width * 0.48} -3q1 5 6 5`} />
       </g>
     )
   return (
     <g
       stroke={streams > 1 ? "var(--color-mech-mhc-mark)" : "var(--color-wire)"}
-      stroke-width={streams > 1 ? 1.1 : 1.4}
+      stroke-width={streams > 1 ? 1.1 : 1.35}
     >
       {range(streams).map((i) => (
         <path d={`M0 ${(i - (streams - 1) / 2) * 2.65}h${p.width}`} />

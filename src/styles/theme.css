@@ -36,115 +36,134 @@
   --font-sans: Inter, var(--cjk);
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Consolas, "Noto Sans SC", monospace;
 
-  /* Type scale: 6 semantic levels (no collisions with --color-*) */
-  --text-caption: 0.75rem;
+  /* Disciplined type scale (>= 13px everywhere above the fold; consistent 14px body) */
+  --text-caption: 0.8125rem;
   --text-caption--line-height: 1.4;
-  --text-ui: 0.8125rem;
+  --text-ui: 0.875rem;
   --text-ui--line-height: 1.45;
   --text-prose: 0.875rem;
   --text-prose--line-height: 1.65;
   --text-subhead: 0.9375rem;
-  --text-subhead--line-height: 1.4;
+  --text-subhead--line-height: 1.45;
   --text-heading: 1.0625rem;
   --text-heading--line-height: 1.35;
-  --text-display: 1.25rem;
-  --text-display--line-height: 1.25;
+  --text-display: 1.375rem;
+  --text-display--line-height: 1.2;
 
-  /* Neutrals & Surfaces (light-dark responsive) */
-  --color-canvas: light-dark(#f3f5f9, #0b1019);
-  --color-paper: light-dark(#ffffff, #121926);
-  --color-surface-subtle: light-dark(#f8fafc, #172030);
-  --color-surface-muted: light-dark(#eef2f7, #1d293d);
-  --color-surface-hover: light-dark(#f1f5f9, #223047);
-  --color-surface-selected: light-dark(#eaf0f8, #1c2c46);
-  --color-graph-bg: light-dark(#fafcff, #0f1623);
+  /* Pure Crisp Gallery White & Obsidian Surfaces */
+  --color-canvas: light-dark(#ffffff, #0e1013);
+  --color-paper: light-dark(#ffffff, #13161b);
+  --color-surface-subtle: light-dark(#f8f9fa, #191d24);
+  --color-surface-muted: light-dark(#f1f3f5, #20252e);
+  --color-surface-hover: light-dark(#f3f4f6, #252b36);
+  --color-surface-selected: light-dark(#f0f6fa, #132535);
+  --color-graph-bg: light-dark(#ffffff, #101318);
 
-  --color-ink: light-dark(#0f172a, #eef2f8);
-  --color-body: light-dark(#334155, #cbd5e1);
-  --color-soft: light-dark(#64748b, #94a3b8);
-  --color-faint: light-dark(#94a3b8, #64748b);
+  --color-ink: light-dark(#18191b, #f2f4f7);
+  --color-body: light-dark(#45494f, #c8cdd5);
+  --color-soft: light-dark(#6b7280, #969ea9);
+  --color-faint: light-dark(#9aa0a6, #69707a);
 
-  --color-line: light-dark(#e2e8f0, #25334a);
-  --color-line-subtle: light-dark(#edf1f7, #1c283b);
-  --color-line-strong: light-dark(#cbd5e1, #354764);
+  --color-line: light-dark(#e6e8ec, #252a33);
+  --color-line-subtle: light-dark(#f0f2f5, #1d2129);
+  --color-line-strong: light-dark(#cfd4dc, #363d49);
 
-  --color-scroll-thumb: light-dark(#cbd5e1, #33445e);
-  --color-scroll-thumb-hover: light-dark(#94a3b8, #4d6282);
+  --color-scroll-thumb: light-dark(#d5d9e0, #343b47);
+  --color-scroll-thumb-hover: light-dark(#aeb4be, #4c5566);
 
-  /* Brand & Interactive */
-  --color-primary: light-dark(#1d58c8, #60a5fa);
-  --color-primary-hover: light-dark(#1747a6, #93c5fd);
-  --color-primary-soft: light-dark(#eff5ff, #162747);
-  --color-primary-border: light-dark(#bfd7fa, #2a477c);
-  --color-primary-fg: light-dark(#ffffff, #0b1019);
+  /* Spot Color 1 · Prussian Marine Blue (Primary brand, Attention, KV data flow) */
+  --color-primary: light-dark(#1b4f72, #68a8d8);
+  --color-primary-hover: light-dark(#143d59, #8cc0e6);
+  --color-primary-soft: light-dark(#f2f7fb, #122333);
+  --color-primary-border: light-dark(#bdd7ea, #234766);
+  --color-primary-fg: light-dark(#ffffff, #0e1013);
 
-  /* Highlight / Hit (routed experts & active sample) */
-  --color-hit: light-dark(#c2590a, #fb923c);
-  --color-hit-edge: light-dark(#9a4308, #fdba74);
+  /* Primary CTA (Prussian Marine Blue — crisp & authoritative, neither neon nor black) */
+  --color-cta-bg: var(--color-primary);
+  --color-cta-hover: var(--color-primary-hover);
+  --color-cta-fg: var(--color-primary-fg);
 
-  /* Diff / Status (distinct from mHC teal) */
-  --color-diff-bg: light-dark(#fffbeb, #2a2112);
-  --color-diff-fg: light-dark(#92400e, #fcd34d);
-  --color-diff-border: light-dark(#d97706, #f59e0b);
+  /* Airy Gallery Structural Ink Ramp (light linework — never heavy black bricks) */
+  --color-ink-empty: light-dark(#f3f5f7, #1b2028);
+  --color-ink-wash: light-dark(#e4e8ee, #282f3b);
+  --color-ink-wire: light-dark(#9aa3ae, #5b6472);
+  --color-ink-mark: light-dark(#6b7480, #969fa9);
+  --color-ink-strong: light-dark(#3f4650, #c9d0d8);
 
-  --color-status-ok-bg: light-dark(#ecfdf5, #0f2922);
-  --color-status-ok-fg: light-dark(#047857, #34d399);
-  --color-status-ok-border: light-dark(#a7f3d0, #165946);
+  /* Spot Color 2 · Signal Vermilion (MoE routing, Top-K re-select, RoPE tail, DSpark) */
+  --color-hit: light-dark(#c84b1d, #f08a5d);
+  --color-hit-edge: light-dark(#9e3913, #f6a782);
+  --color-hit-soft: light-dark(#fdf5f2, #291913);
+  --color-hit-border: light-dark(#f3c9b8, #593323);
 
-  --color-status-warn-bg: light-dark(#fff7ed, #2e1d10);
-  --color-status-warn-fg: light-dark(#b45309, #fb923c);
-  --color-status-warn-border: light-dark(#fed7aa, #6b3b18);
+  /* Spot Color 3 · Botanical Pine (Residual streams, Linear Attn, Attention Lab V / Latent KV) */
+  --color-latent: light-dark(#246b50, #5ec29a);
+  --color-latent-soft: light-dark(#f2f9f6, #10261e);
+  --color-latent-border: light-dark(#b9dfcf, #1e4b3a);
 
-  /* Unified Mechanism Palette (shared across HTML & SVG) */
-  --color-mech-attn: light-dark(#1d58c8, #60a5fa);
-  --color-mech-attn-mark: light-dark(#3b76e0, #3b82f6);
-  --color-mech-attn-pale: light-dark(#bfd7fa, #213e75);
-  --color-mech-attn-wash: light-dark(#eff5ff, #13223d);
+  /* Diff / Status (Scholarly Ochre for Diff; Pine for OK; Vermilion for Warn) */
+  --color-diff-bg: light-dark(#fcf8ec, #261f10);
+  --color-diff-fg: light-dark(#8a5d0e, #ebc26c);
+  --color-diff-border: light-dark(#c28b22, #d6a94d);
 
-  --color-mech-linear: light-dark(#0d7d74, #2dd4bf);
-  --color-mech-linear-mark: light-dark(#14968b, #14b8a6);
-  --color-mech-linear-pale: light-dark(#a7e0d6, #164e4a);
-  --color-mech-linear-wash: light-dark(#ebf9f6, #0f2928);
+  --color-status-ok-bg: var(--color-latent-soft);
+  --color-status-ok-fg: var(--color-latent);
+  --color-status-ok-border: var(--color-latent-border);
 
-  --color-mech-mhc: light-dark(#0d7d74, #2dd4bf);
-  --color-mech-mhc-mark: light-dark(#14968b, #14b8a6);
-  --color-mech-mhc-pale: light-dark(#a7e0d6, #164e4a);
-  --color-mech-mhc-wash: light-dark(#ebf9f6, #0f2928);
+  --color-status-warn-bg: var(--color-hit-soft);
+  --color-status-warn-fg: var(--color-hit-edge);
+  --color-status-warn-border: var(--color-hit-border);
 
-  --color-mech-engram: light-dark(#6d43c6, #a78bfa);
-  --color-mech-engram-mark: light-dark(#845cd8, #8b5cf6);
-  --color-mech-engram-pale: light-dark(#d7c9f7, #33225e);
-  --color-mech-engram-wash: light-dark(#f5f1ff, #1f1738);
+  /* Scientific Spot Subsystem Palette (Gallery-clean, zero Tailwind blue/purple/cyan/pink) */
+  --color-mech-attn: light-dark(#1b4f72, #68a8d8);
+  --color-mech-attn-mark: light-dark(#2a6b96, #5c9ed0);
+  --color-mech-attn-pale: light-dark(#bdd7ea, #234766);
+  --color-mech-attn-wash: light-dark(#f2f7fb, #122333);
 
-  --color-mech-moe: light-dark(#a6345f, #f472b6);
-  --color-mech-moe-mark: light-dark(#c4507b, #ec4899);
-  --color-mech-moe-pale: light-dark(#f0c6d6, #59203b);
-  --color-mech-moe-wash: light-dark(#fdf1f5, #2e1524);
+  --color-mech-linear: light-dark(#246b50, #5ec29a);
+  --color-mech-linear-mark: light-dark(#348365, #4eb38b);
+  --color-mech-linear-pale: light-dark(#b9dfcf, #1e4b3a);
+  --color-mech-linear-wash: light-dark(#f2f9f6, #10261e);
 
-  --color-mech-draft: light-dark(#a45312, #fb923c);
-  --color-mech-draft-mark: light-dark(#c67628, #f97316);
-  --color-mech-draft-pale: light-dark(#f5d5b0, #5c3416);
-  --color-mech-draft-wash: light-dark(#fff6eb, #2c1d10);
+  --color-mech-mhc: light-dark(#246b50, #5ec29a);
+  --color-mech-mhc-mark: light-dark(#348365, #4eb38b);
+  --color-mech-mhc-pale: light-dark(#b9dfcf, #1e4b3a);
+  --color-mech-mhc-wash: light-dark(#f2f9f6, #10261e);
 
-  --color-mech-pool: light-dark(#4f46e5, #818cf8);
-  --color-mech-pool-wash: light-dark(#eef2ff, #1a1d42);
+  --color-mech-engram: light-dark(#9a6b16, #e5b85b);
+  --color-mech-engram-mark: light-dark(#b58224, #d6a94d);
+  --color-mech-engram-pale: light-dark(#e9d8ad, #4f3e1d);
+  --color-mech-engram-wash: light-dark(#fcf9f0, #241d0f);
 
-  --color-mech-reuse: light-dark(#64748b, #94a3b8);
+  --color-mech-moe: light-dark(#c84b1d, #f08a5d);
+  --color-mech-moe-mark: light-dark(#d86336, #e67c4e);
+  --color-mech-moe-pale: light-dark(#f3c9b8, #593323);
+  --color-mech-moe-wash: light-dark(#fdf5f2, #291913);
+
+  --color-mech-draft: light-dark(#c84b1d, #f08a5d);
+  --color-mech-draft-mark: light-dark(#d86336, #e67c4e);
+  --color-mech-draft-pale: light-dark(#f3c9b8, #593323);
+  --color-mech-draft-wash: light-dark(#fdf5f2, #291913);
+
+  --color-mech-pool: light-dark(#2e5d82, #7fb5de);
+  --color-mech-pool-wash: light-dark(#f2f7fb, #142536);
+
+  --color-mech-reuse: light-dark(#6b7280, #969ea9);
 
   /* Diagram Structural Tokens */
-  --color-wire: light-dark(#7c90a8, #64748b);
-  --color-wire-edge: light-dark(#9fb1c6, #475569);
-  --color-wire-arrow: light-dark(#647990, #94a3b8);
-  --color-dot-grid: light-dark(#e3e8f0, #1e293b);
-  --color-matrix-empty: light-dark(#e2ebf5, #1e2a3c);
-  --color-matrix-window: light-dark(#7aa4de, #3b82f6);
-  --color-tile-bg: light-dark(#ffffff, #151e2e);
-  --color-tile-border: light-dark(#cfdbe9, #2c3c55);
-  --color-tile-focus: light-dark(#e4efff, #1a2f52);
-  --color-norm-fill: light-dark(#f1f5f9, #1b2638);
-  --color-norm-stroke: light-dark(#94a3b8, #475569);
-  --color-expert-idle: light-dark(#f2dfe6, #351d2a);
-  --color-backdrop: light-dark(rgb(15 23 42 / 0.42), rgb(2 6 23 / 0.72));
+  --color-wire: light-dark(#9aa3ae, #5b6472);
+  --color-wire-edge: light-dark(#aeb6c0, #48505d);
+  --color-wire-arrow: light-dark(#6b7480, #969ea9);
+  --color-dot-grid: transparent;
+  --color-matrix-empty: light-dark(#f1f3f5, #1b2028);
+  --color-matrix-window: light-dark(#5289b0, #5c9ed0);
+  --color-tile-bg: light-dark(#ffffff, #151920);
+  --color-tile-border: light-dark(#e2e5ea, #262c36);
+  --color-tile-focus: light-dark(#eef5fa, #15283a);
+  --color-norm-fill: light-dark(#f8f9fa, #191e26);
+  --color-norm-stroke: light-dark(#cfd4dc, #3a4250);
+  --color-expert-idle: light-dark(#faf1ed, #2a1d18);
+  --color-backdrop: light-dark(rgb(24 25 27 / 0.32), rgb(0 0 0 / 0.7));
 }
 
 @theme inline {

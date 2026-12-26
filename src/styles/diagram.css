@@ -12,7 +12,7 @@
     .paper .tap,
     .paper .stream {
       fill: none;
-      stroke-width: 1.5;
+      stroke-width: 1.45;
       stroke: var(--color-wire);
       stroke-linejoin: round;
     }
@@ -35,11 +35,11 @@
     }
     & .paper .target:is(:hover, :focus-visible) .tileOutline {
       stroke: var(--mark, var(--color-primary));
-      stroke-width: 2.2;
+      stroke-width: 2;
       fill: var(--wash, var(--color-primary-soft));
     }
     & .paper .target.draft:is(:hover, :focus-visible, .inspected) .tileOutline {
-      fill: var(--color-mech-draft-pale);
+      fill: var(--color-mech-draft-wash);
       stroke: var(--color-mech-draft);
       stroke-width: 2;
     }
@@ -50,36 +50,36 @@
     & .paper .target[aria-pressed="true"] > .hotspot {
       fill: var(--wash);
       stroke: var(--mark);
-      stroke-width: 2;
+      stroke-width: 1.85;
       vector-effect: non-scaling-stroke;
-      rx: 8px;
+      rx: 7px;
     }
     & .paper .writeback:hover .hotspot,
     & .paper .target:is(:hover, :focus-visible) .hotspot {
       fill: var(--wash, var(--color-primary-soft));
       stroke: var(--mark, var(--color-primary));
-      stroke-width: 1.7;
-      rx: 8px;
+      stroke-width: 1.55;
+      rx: 7px;
     }
     & .paper .writeback:is(:hover, :focus-within) .returnHit {
       fill: var(--pale);
-      fill-opacity: 0.42;
+      fill-opacity: 0.36;
     }
     & .paper .shape {
       fill: var(--wash);
       stroke: var(--mark);
-      stroke-width: 1.6;
+      stroke-width: 1.45;
     }
     & .paper .boundary {
       fill: var(--color-paper);
       stroke: var(--mark);
       stroke-dasharray: 5 3;
-      stroke-width: 1.5;
+      stroke-width: 1.4;
     }
     & .paper .normShape {
       fill: var(--color-norm-fill);
       stroke: var(--color-norm-stroke);
-      stroke-width: 1.4;
+      stroke-width: 1.3;
     }
     & .paper .layerNumber,
     & .paper .attName,
@@ -92,7 +92,7 @@
     }
     & .paper .attName {
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 600;
     }
     & .paper .sectionTitle {
       font-size: 16px;
@@ -108,14 +108,14 @@
       font-weight: 600;
     }
     & .paper .heading {
-      font-size: 19px;
-      font-weight: 700;
+      font-size: 18px;
+      font-weight: 600;
       fill: var(--accent, var(--color-ink));
     }
     & .paper .symbol {
-      font-size: 16px;
-      font-weight: 700;
-      fill: var(--accent);
+      font-size: 15.5px;
+      font-weight: 600;
+      fill: var(--accent, var(--color-ink));
     }
     & .mathLabel {
       height: 100%;
@@ -123,13 +123,16 @@
       place-items: center;
       font-size: 18px;
       line-height: 1;
-      color: inherit;
+      color: var(--color-ink);
     }
 
     & .formula math {
-      font-family: "Cambria Math", "STIX Two Math", math;
+      font-family: "Cambria Math", "STIX Two Math", math, var(--cjk);
       font-size: 1.1em;
       letter-spacing: normal;
+    }
+    & .formula math mtext {
+      font-family: var(--font-sans);
     }
     & .formula math[display="block"] {
       display: block math;
@@ -148,13 +151,13 @@
     }
     & .graphSurface .edge {
       stroke: var(--color-wire-edge);
-      stroke-width: 1.65;
+      stroke-width: 1.55;
       fill: none;
       stroke-linejoin: round;
     }
     & .graphSurface .edge.related {
       stroke: var(--accent);
-      stroke-width: 2.2;
+      stroke-width: 2.1;
     }
     & .paper .opDrawing {
       cursor: pointer;
@@ -162,15 +165,15 @@
       outline: none;
       & .opHotspot {
         fill: transparent;
-        rx: 8px;
-        transition: fill 120ms;
+        rx: 6px;
+        transition: fill 140ms ease-out;
       }
       & .selectionLine {
         stroke-width: 3;
         stroke: transparent;
       }
       &.mapped .opHotspot {
-        stroke: var(--accent);
+        stroke: var(--color-hit);
         stroke-width: 1.5;
         stroke-dasharray: 5 4;
       }
@@ -192,7 +195,7 @@
         }
       }
       &:focus-visible .selectionLine {
-        stroke-width: 5;
+        stroke-width: 4;
       }
       & .rowTitle {
         font: 600 15.5px var(--font-sans);
@@ -202,18 +205,18 @@
 
   .explorer .paper .field {
     fill: var(--wash);
-    fill-opacity: 0.55;
+    fill-opacity: 0.35;
     stroke: var(--pale);
-    stroke-width: 1.2;
+    stroke-width: 1.1;
     rx: 6px;
   }
   .explorer .paper .skip {
     stroke: var(--color-mech-mhc-mark);
-    stroke-width: 1.7;
+    stroke-width: 1.55;
     fill: none;
   }
   .explorer .paper .field + .heading {
-    font-size: 17px;
+    font-size: 16.5px;
   }
 
   .explorer .paper .pickRegion {
@@ -226,7 +229,7 @@
     stroke: var(--mark);
     stroke-width: 1.5;
     fill: var(--pale);
-    fill-opacity: 0.22;
+    fill-opacity: 0.28;
   }
 
   .explorer .pathPreview .pickRegion {
@@ -268,14 +271,16 @@
     }
     &[aria-pressed="true"] .opHotspot {
       fill: var(--pale);
-      fill-opacity: 0.3;
+      fill-opacity: 0.32;
+      stroke: var(--mark);
+      stroke-width: 1.25;
     }
     & .mathLabel math {
       white-space: nowrap;
     }
 
     &:is(:focus-visible, [aria-pressed="true"]) .rowTitle {
-      font-weight: 700;
+      font-weight: 600;
     }
     &:focus-visible:not([aria-pressed="true"]) .opHotspot {
       stroke: var(--accent);
@@ -284,7 +289,7 @@
   }
 
   .dot-grid {
-    background: radial-gradient(circle, var(--color-dot-grid) 0.9px, transparent 1px) center / 18px 18px;
+    background: transparent;
   }
   .weights i {
     background:

@@ -11,7 +11,7 @@ function has(c: Context, id: StepId) {
 }
 export const hasInput = (ctx: Context) => has(ctx, "memory") || has(ctx, "taps")
 const prefill = (ctx: Context) => ctx.l.draft && ctx.phase === "prefill"
-// Leave the input slot in place even on backbone layers without Engram or PLE.
+// Leave the input slot in place so Attention/MoE stay spatially pinned when stepping L0 -> L1.
 const memorySlot = (m: Model) => m.layers.some((l) => l.memory || l.ple)
 export const reserveInput = (ctx: Context) => (ctx.l.draft ? hasInput(ctx) : memorySlot(ctx.m))
 // DSpark reads the backbone at the first stage and emits logits at the last.
@@ -165,6 +165,25 @@ export function MultiStream(p: View) {
             </>
           )}
         </>
+      )}
+      {!hasInput(p.ctx) && reserveInput(p.ctx) && !prefill(p.ctx) && (
+        <g transform="translate(0 47)" aria-hidden="true">
+          <rect
+            x="286"
+            y="42"
+            width="647"
+            height="64"
+            rx="6"
+            fill="none"
+            stroke="var(--color-line)"
+            stroke-dasharray="4 4"
+            stroke-width="1"
+          />
+          <text class="note" x="609" y="79" text-anchor="middle">
+            本层未配置 {p.ctx.m.layers.some((x) => x.ple) ? "PLE" : "Engram"} 条件记忆 · {p.ctx.m.streams}{" "}
+            路残差直通下方注意力
+          </text>
+        </g>
       )}
       {hasInput(p.ctx) && (
         <g transform="translate(0 47)">

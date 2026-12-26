@@ -12,9 +12,6 @@ import {
   VectorBar,
   WeightBox,
   svgTextStyle,
-  tonePale,
-  toneStroke,
-  toneWash,
 } from "./FlowPrimitives"
 import { fmtComma, type ArchSpec, type DrillId, type NodeInspectInfo } from "./spec"
 import { ExtendedFlowContent } from "./ExtendedFlows"
@@ -25,7 +22,9 @@ function RightAttentionColumn(p: {
   spec: ArchSpec
   phase: Phase
   showScores: boolean
+  dimScores?: boolean
   showOutput: boolean
+  dimOutput?: boolean
   scoreDimTex: string
   scoreFormulaTex: string
   qWireY: number
@@ -49,7 +48,7 @@ function RightAttentionColumn(p: {
 
   return (
     <>
-      <Reveal show={p.showScores}>
+      <Reveal show={p.showScores} dim={p.dimScores}>
         {/* Q path sweeping cleanly across top into QK^T */}
         <FlowWire
           d={`M ${p.qWireStartX} ${p.qWireY} L ${p.qWireStartX + 16} ${p.qWireY} L ${p.qWireStartX + 16} 70 L ${mulScoreCx} 70 L ${mulScoreCx} ${mulScoreCy - 17}`}
@@ -144,7 +143,7 @@ function RightAttentionColumn(p: {
         />
       </Reveal>
 
-      <Reveal show={p.showOutput}>
+      <Reveal show={p.showOutput} dim={p.dimOutput}>
         <FlowWire d={`M ${mulValCx} 274 L ${mulValCx} ${mulValCy - 17}`} tone="blue" />
         <FlowWire d={`M ${p.vWireX} ${p.vWireY} L ${mulValCx - 17} ${mulValCy}`} tone="teal" />
 
@@ -247,39 +246,21 @@ function RightAttentionColumn(p: {
           when={!isPrefill()}
           fallback={
             <g>
-              <rect
-                x={370}
-                y={558}
-                width={480}
-                height={26}
-                rx={13}
-                fill={toneWash("blue")}
-                stroke={tonePale("blue")}
-                stroke-width="1.2"
-              />
+              <line x1={320} y1={556} x2={900} y2={556} stroke="var(--color-line)" stroke-width="1" />
               <text
                 x={610}
-                y={575}
+                y={576}
                 text-anchor="middle"
-                fill={toneStroke("blue")}
-                style={svgTextStyle(11.5, 600)}
+                fill="var(--color-soft)"
+                style={svgTextStyle(12, 500)}
               >
                 Prefill 并行阶段：整段序列一次前向计算并批量写入 KV 缓存，随后切入 Decode 逐词生成
               </text>
             </g>
           }
         >
-          <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.9} />
-          <rect
-            x={444}
-            y={558}
-            width={332}
-            height={30}
-            rx={15}
-            fill="var(--color-paper)"
-            stroke="var(--color-mech-draft-pale)"
-            stroke-width="1.2"
-          />
+          <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.8} />
+          <rect x={448} y={560} width={324} height={26} fill="var(--color-paper)" />
           <SvgMath
             x={610}
             y={573}
@@ -348,6 +329,9 @@ export function MainFlowDiagram(p: {
 }) {
   const s = () => p.spec
   const st = () => p.stage
+  const maxStage = () => Math.max(0, s().steps.length - 1)
+  // Step-focused spotlighting: when walking step-by-step (stage < maxStage), dim completed earlier steps.
+  const isDim = (stepIdx: number) => st() < maxStage() && st() !== stepIdx
   const isPrefill = () => p.phase === "prefill"
 
   return (
@@ -362,44 +346,21 @@ export function MainFlowDiagram(p: {
     >
       <FlowDefs />
 
-      {/* Header Row — left title + inline badges cleanly clear of top-right floating zoom HUD */}
+      {/* Header Row — clean typographic title + subtle inline spec metadata (zero decorative capsules) */}
       <g>
-        <text x={28} y={32} fill="var(--color-ink)" style={svgTextStyle(18, 700)}>
+        <text x={28} y={32} fill="var(--color-ink)" style={svgTextStyle(18, 600)}>
           {s().title}
         </text>
-        <text x={28} y={50} fill="var(--color-soft)" style={svgTextStyle(12, 500)}>
+        <text x={28} y={50} fill="var(--color-soft)" style={svgTextStyle(12.5, 500)}>
           {s().subtitle}
         </text>
-
-        {s().badges.map((b, idx) => {
-          const widths = s().badges.map((item) => Math.max(112, item.text.length * 9 + 24))
-          const offset = widths.slice(0, idx).reduce((a, w) => a + w + 10, 0)
-          const bw = widths[idx]
-          const x = 970 - bw - offset
-          return (
-            <g>
-              <rect
-                x={x}
-                y={16}
-                width={bw}
-                height={26}
-                rx={8}
-                fill={toneWash(b.tone)}
-                stroke={tonePale(b.tone)}
-                stroke-width="1.3"
-              />
-              <text
-                x={x + bw / 2}
-                y={33}
-                text-anchor="middle"
-                fill={toneStroke(b.tone)}
-                style={svgTextStyle(11.5, 700)}
-              >
-                {b.text}
-              </text>
-            </g>
-          )
-        })}
+        <Show when={s().badges.length > 0}>
+          <text x={968} y={32} text-anchor="end" fill="var(--color-soft)" style={svgTextStyle(12, 500, true)}>
+            {s()
+              .badges.map((b) => b.text)
+              .join("  ·  ")}
+          </text>
+        </Show>
       </g>
 
       <Switch>
@@ -407,7 +368,7 @@ export function MainFlowDiagram(p: {
         <Match when={s().arch === "mha"}>
           <InputTokenNode spec={s()} phase={p.phase} labelTex="h_{t+1}" onInspect={p.onInspect} />
 
-          <Reveal show={st() >= 0}>
+          <Reveal show={st() >= 0} dim={isDim(0)}>
             <FlowWire d="M 130 298 L 154 298 L 154 148 L 182 148" tone="blue" />
             <FlowWire d="M 130 298 L 182 298" tone="orange" />
             <FlowWire d="M 130 298 L 154 298 L 154 452 L 182 452" tone="teal" />
@@ -521,7 +482,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 1}>
+          <Reveal show={st() >= 1} dim={isDim(1)}>
             <FlowWire
               d="M 410 298 L 456 298 L 456 260 L 494 260"
               tone="orange"
@@ -588,7 +549,9 @@ export function MainFlowDiagram(p: {
             spec={s()}
             phase={p.phase}
             showScores={st() >= 2}
+            dimScores={isDim(2)}
             showOutput={st() >= 3}
+            dimOutput={isDim(3)}
             scoreDimTex={isPrefill() ? "N \\times N" : "1 \\times (t + 1)"}
             scoreFormulaTex={
               isPrefill() ? "\\frac{QK^\\top}{\\sqrt{d_k}}" : "\\frac{q_{t+1} K^\\top}{\\sqrt{d_k}}"
@@ -607,7 +570,7 @@ export function MainFlowDiagram(p: {
         <Match when={s().arch === "gqa"}>
           <InputTokenNode spec={s()} phase={p.phase} labelTex="h_{t+1}" onInspect={p.onInspect} />
 
-          <Reveal show={st() >= 0}>
+          <Reveal show={st() >= 0} dim={isDim(0)}>
             <FlowWire d="M 130 298 L 154 298 L 154 148 L 182 148" tone="blue" />
             <FlowWire d="M 130 298 L 182 298" tone="orange" />
             <FlowWire d="M 130 298 L 154 298 L 154 452 L 182 452" tone="teal" />
@@ -671,7 +634,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 1}>
+          <Reveal show={st() >= 1} dim={isDim(1)}>
             {/* Clean unbroken orthogonal wires directly into GROUPED KEY/VALUE CACHE (x=554)! */}
             <FlowWire d="M 406 298 L 518 298 L 518 254 L 552 254" tone="orange" />
             <FlowWire d="M 406 452 L 552 452" tone="teal" />
@@ -744,7 +707,9 @@ export function MainFlowDiagram(p: {
             spec={s()}
             phase={p.phase}
             showScores={st() >= 2}
+            dimScores={isDim(2)}
             showOutput={st() >= 3}
+            dimOutput={isDim(3)}
             scoreDimTex={isPrefill() ? `H_q \\times N \\times N` : `H_q (${s().qHeads}) \\times (t + 1)`}
             scoreFormulaTex="\frac{q^{(h)} (K^{(g)})^\top}{\sqrt{d_k}}"
             qWireStartX={406}
@@ -761,7 +726,7 @@ export function MainFlowDiagram(p: {
         <Match when={s().arch === "mla"}>
           <InputTokenNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
-          <Reveal show={st() >= 0}>
+          <Reveal show={st() >= 0} dim={isDim(0)}>
             <FlowWire d="M 130 298 L 146 298 L 146 150 L 166 150" tone="blue" />
             <FlowWire d="M 130 298 L 146 298 L 146 364 L 166 364" tone="teal" />
 
@@ -817,7 +782,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 1}>
+          <Reveal show={st() >= 1} dim={isDim(1)}>
             <FlowWire d="M 386 364 L 444 364 L 444 322 L 474 322" tone="teal" />
 
             <CacheStack
@@ -847,7 +812,7 @@ export function MainFlowDiagram(p: {
           </Reveal>
 
           {/* Clean non-overlapping lane for Weight Absorption / Expand (wire enters LEFT side, zero cross over label!) */}
-          <Reveal show={st() >= 2}>
+          <Reveal show={st() >= 2} dim={isDim(2)}>
             <FlowWire d="M 710 264 L 718 264 L 718 150 L 728 150" tone="orange" />
             <ModuleBox
               x={728}
@@ -875,7 +840,7 @@ export function MainFlowDiagram(p: {
               y={338}
               w={150}
               tex="\text{潜空间直读 }C\text{，后乘 }U^V"
-              color="var(--color-mech-linear)"
+              color="var(--color-soft)"
               size={10.5}
             />
           </Reveal>
@@ -884,7 +849,9 @@ export function MainFlowDiagram(p: {
             spec={s()}
             phase={p.phase}
             showScores={st() >= 3}
+            dimScores={isDim(3)}
             showOutput={st() >= 4}
+            dimOutput={isDim(4)}
             scoreDimTex={isPrefill() ? `H_q \\times N \\times N` : `H_q (${s().qHeads}) \\times T`}
             scoreFormulaTex={
               isPrefill()
@@ -905,7 +872,7 @@ export function MainFlowDiagram(p: {
         <Match when={s().arch === "csa"}>
           <InputTokenNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
-          <Reveal show={st() >= 0}>
+          <Reveal show={st() >= 0} dim={isDim(0)}>
             <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
             <FlowWire d="M 130 298 L 146 298 L 146 382 L 164 382" tone="teal" />
 
@@ -973,7 +940,7 @@ export function MainFlowDiagram(p: {
             />
           </Show>
 
-          <Reveal show={st() >= 1}>
+          <Reveal show={st() >= 1} dim={isDim(1)}>
             <FlowWire d="M 342 382 L 364 382 L 364 242 L 380 242" tone="teal" />
 
             {/* Generous width w=128 so Chinese title fits with wide padding! */}
@@ -1023,7 +990,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 2}>
+          <Reveal show={st() >= 2} dim={isDim(2)}>
             <FlowWire d="M 744 238 L 762 238" tone="orange" />
             <ModuleBox
               x={764}
@@ -1045,7 +1012,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 3}>
+          <Reveal show={st() >= 3} dim={isDim(3)}>
             <FlowWire d="M 342 382 L 376 382 L 376 426 L 398 426" tone="blue" />
             <ModuleBox
               x={402}
@@ -1102,7 +1069,9 @@ export function MainFlowDiagram(p: {
             spec={s()}
             phase={p.phase}
             showScores={st() >= 4}
+            dimScores={isDim(4)}
             showOutput={st() >= 5}
+            dimOutput={isDim(5)}
             scoreDimTex={`H_q \\times ${s().topK + s().window}`}
             scoreFormulaTex="\frac{Q_t (K^{\mathrm{CSA}})^\top}{\sqrt{d_k}}"
             qWireStartX={502}
@@ -1131,7 +1100,7 @@ export function MainFlowDiagram(p: {
         <Match when={s().arch === "csa2"}>
           <InputTokenNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
-          <Reveal show={st() >= 0}>
+          <Reveal show={st() >= 0} dim={isDim(0)}>
             <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
             <FlowWire d="M 130 298 L 146 298 L 146 382 L 164 382" tone="teal" />
 
@@ -1219,7 +1188,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 1}>
+          <Reveal show={st() >= 1} dim={isDim(1) && isDim(2)}>
             <FlowWire d="M 730 238 L 752 238" tone="orange" />
             <ModuleBox
               x={756}
@@ -1245,7 +1214,7 @@ export function MainFlowDiagram(p: {
             />
           </Reveal>
 
-          <Reveal show={st() >= 3}>
+          <Reveal show={st() >= 3} dim={isDim(3)}>
             <FlowWire d="M 342 382 L 378 382 L 378 426 L 398 426" tone="blue" />
             <ModuleBox
               x={402}
@@ -1301,7 +1270,9 @@ export function MainFlowDiagram(p: {
             spec={s()}
             phase={p.phase}
             showScores={st() >= 4}
+            dimScores={isDim(4)}
             showOutput={st() >= 5}
+            dimOutput={isDim(5)}
             scoreDimTex={`H_q \\times ${s().topK + s().window}`}
             scoreFormulaTex="\frac{Q_t^{(l)} (K^{\mathrm{CSA2}})^\top}{\sqrt{d_k}}"
             qWireStartX={502}

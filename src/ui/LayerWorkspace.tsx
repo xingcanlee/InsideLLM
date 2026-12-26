@@ -48,7 +48,7 @@ function ModuleContent(p: View) {
         <Cards {...p} />
         <div
           class={cn(
-            "equationPanel scroll-surface overflow-x-auto rounded-xl border border-line bg-paper px-4 py-4 text-[clamp(13px,3.4cqw,21px)] shadow-2xs",
+            "equationPanel scroll-surface overflow-x-auto rounded-lg border border-line bg-paper px-4 py-4 text-[clamp(13px,3.4cqw,21px)]",
             c.step().part === "mhc" &&
               p.ctx.m.streams > 1 &&
               "grid min-h-[120px] grid-cols-1 items-center py-3",
@@ -158,7 +158,7 @@ export function LayerWorkspace(p: View) {
           )}
           style={{ "--pane": size() + "%" }}
         >
-          <div class="flex items-center gap-1 rounded-xl border border-line bg-paper px-1.5 py-1 shadow-2xs max-sm:sticky max-sm:top-0 max-sm:z-10">
+          <div class="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 max-sm:sticky max-sm:top-0 max-sm:z-10">
             <button
               class={iconButton}
               disabled={index() === 0}

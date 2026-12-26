@@ -263,7 +263,7 @@ function Panel(p: {
         <text class="note" text-anchor="end" x={p.w - 38} y="25">
           {p.meta}
         </text>
-        <path d={`M${p.w - 24} 15l6 5 -6 5`} fill="none" stroke={blue} stroke-width="1.8" />
+        <path d={`M${p.w - 24} 15l6 5 -6 5`} fill="none" stroke={blue} stroke-width="1.7" />
         <g transform={`translate(${(p.w - 620 * scale) / 2} 40) scale(${scale})`}>{p.children}</g>
       </Target>
     </g>

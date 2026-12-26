@@ -1,9 +1,13 @@
-// Single source of truth for semantic mechanism colors shared by HTML badges,
-// Compare LayerStrips, Overview tiles, Region panels, Legend, and LayerPicker.
+// Single source of truth for Bright Scientific Semantic Tokens
+// shared by HTML chips, Compare LayerStrips, Overview tiles, Region panels, Legend, and LayerPicker.
 
 export const linearAttentions = new Set(["SWA", "GDN", "KDA", "HCA"])
 
 export function attentionColor(kind: string): string {
+  return linearAttentions.has(kind) ? "var(--color-mech-linear)" : "var(--color-mech-attn)"
+}
+
+export function layerStripColor(kind: string): string {
   return linearAttentions.has(kind) ? "var(--color-mech-linear)" : "var(--color-mech-attn)"
 }
 
@@ -41,6 +45,7 @@ export function accentColor(label: string): string {
   return "var(--color-primary)"
 }
 
+/** Airy, refined tinted semantic chips; neutral for ordinary/reuse states */
 export function badgeStyle(label: string): { color: string; bg: string; border: string } {
   if (label === "生成候选池")
     return {
@@ -75,8 +80,8 @@ export function badgeStyle(label: string): { color: string; bg: string; border: 
   if (["复用 KV", "复用 Top-K", "全复用", "Residual"].includes(label))
     return {
       color: "var(--color-soft)",
-      bg: "var(--color-surface-muted)",
-      border: "var(--color-line)",
+      bg: "var(--color-paper)",
+      border: "var(--color-line-subtle)",
     }
   return {
     color: "var(--color-mech-attn)",

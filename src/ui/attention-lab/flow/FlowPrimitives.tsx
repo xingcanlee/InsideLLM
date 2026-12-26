@@ -6,27 +6,27 @@ import type { NodeInspectInfo } from "./spec"
 export type FlowTone = "blue" | "teal" | "orange" | "slate" | "rose"
 
 const STROKE: Record<FlowTone, string> = {
-  blue: "var(--color-mech-attn)",
-  teal: "light-dark(#2b6b67, #64aba5)",
-  orange: "var(--color-mech-draft)",
-  slate: "var(--color-wire)",
-  rose: "var(--color-mech-moe)",
+  blue: "var(--color-primary)",
+  teal: "var(--color-latent)",
+  orange: "var(--color-hit)",
+  slate: "var(--color-ink-mark)",
+  rose: "var(--color-ink-strong)",
 }
 
 const WASH: Record<FlowTone, string> = {
-  blue: "var(--color-mech-attn-wash)",
-  teal: "light-dark(#eef6f5, #142628)",
-  orange: "var(--color-mech-draft-wash)",
+  blue: "var(--color-primary-soft)",
+  teal: "var(--color-latent-soft)",
+  orange: "var(--color-hit-soft)",
   slate: "var(--color-surface-subtle)",
-  rose: "var(--color-mech-moe-wash)",
+  rose: "var(--color-surface-subtle)",
 }
 
 const PALE: Record<FlowTone, string> = {
-  blue: "var(--color-mech-attn-pale)",
-  teal: "light-dark(#bedad7, #234747)",
-  orange: "var(--color-mech-draft-pale)",
+  blue: "var(--color-primary-border)",
+  teal: "var(--color-latent-border)",
+  orange: "var(--color-hit-border)",
   slate: "var(--color-line-strong)",
-  rose: "var(--color-mech-moe-pale)",
+  rose: "var(--color-line-strong)",
 }
 
 function hashFloat(seed: number): number {
@@ -54,8 +54,8 @@ function seededActivations(seed: number, count: number): number[] {
 
 function segmentFill(val: number, tone: FlowTone): string {
   const clamped = Math.max(0, Math.min(1, val))
-  const pct = Math.round(10 + clamped * 76)
-  const baseColor = tone === "slate" ? "var(--color-soft)" : STROKE[tone]
+  const pct = Math.round(12 + clamped * 76)
+  const baseColor = tone === "slate" ? "var(--color-ink-mark)" : STROKE[tone]
   return `color-mix(in srgb, ${baseColor} ${pct}%, var(--color-paper))`
 }
 
@@ -145,8 +145,8 @@ export function Reveal(p: { show: boolean; dim?: boolean; children: JSX.Element 
   return (
     <g
       style={{
-        opacity: p.show ? (p.dim ? 0.32 : 1) : 0,
-        transition: "opacity 280ms ease-out",
+        opacity: p.show ? (p.dim ? 0.38 : 1) : 0,
+        transition: "opacity 220ms ease-out",
         "pointer-events": p.show ? "auto" : "none",
       }}
     >
@@ -211,17 +211,17 @@ export function VectorBar(p: {
               y={p.y - layer * 3.5}
               width={p.w}
               height={h()}
-              rx="5"
+              rx="2"
               fill={WASH[p.tone]}
               stroke={PALE[p.tone]}
-              stroke-width="1.2"
+              stroke-width="1.1"
             />
           )}
         </For>
       </Show>
 
       <clipPath id={clipId()}>
-        <rect x={p.x} y={p.y} width={p.w} height={h()} rx="5" />
+        <rect x={p.x} y={p.y} width={p.w} height={h()} rx="2" />
       </clipPath>
       <g clip-path={`url(#${clipId()})`}>
         <For each={Array.from({ length: totalSegs() }, (_, i) => i)}>
@@ -253,10 +253,10 @@ export function VectorBar(p: {
         y={p.y}
         width={p.w}
         height={h()}
-        rx="5"
+        rx="2"
         fill="none"
-        stroke={p.highlight ? "var(--color-mech-draft)" : STROKE[p.tone]}
-        stroke-width={p.highlight ? "2.3" : "1.4"}
+        stroke={p.highlight ? "var(--color-hit)" : STROKE[p.tone]}
+        stroke-width={p.highlight ? "2.1" : "1.3"}
       />
 
       <Show when={p.topTex}>
@@ -365,10 +365,10 @@ export function WeightBox(p: {
               y={p.y - layer * 4}
               width={w()}
               height={h()}
-              rx="8"
+              rx="5"
               fill={WASH[p.tone]}
               stroke={PALE[p.tone]}
-              stroke-width="1.2"
+              stroke-width="1.1"
             />
           )}
         </For>
@@ -378,20 +378,20 @@ export function WeightBox(p: {
         y={p.y}
         width={w()}
         height={h()}
-        rx="8"
+        rx="5"
         fill="var(--color-paper)"
         stroke={STROKE[p.tone]}
-        stroke-width="1.6"
-        class="transition-all group-hover:stroke-[2.2]"
+        stroke-width="1.5"
+        class="transition-[stroke-width] duration-150 ease-out group-hover:stroke-[2]"
       />
       <rect
         x={p.x + 1.5}
         y={p.y + 1.5}
         width={w() - 3}
         height={h() - 3}
-        rx="6.5"
+        rx="3.5"
         fill={WASH[p.tone]}
-        fill-opacity="0.55"
+        fill-opacity="0.45"
       />
       <SvgMath
         x={p.x + w() / 2}
@@ -480,10 +480,10 @@ export function CacheStack(p: {
               y={p.y - layer * 5}
               width={p.w}
               height={p.h}
-              rx="12"
+              rx="8"
               fill={WASH[p.tone]}
               stroke={PALE[p.tone]}
-              stroke-width="1.2"
+              stroke-width="1.1"
             />
           )}
         </For>
@@ -494,20 +494,20 @@ export function CacheStack(p: {
         y={p.y}
         width={p.w}
         height={p.h}
-        rx="12"
+        rx="8"
         fill="var(--color-paper)"
         stroke={STROKE[p.tone]}
-        stroke-width="1.7"
-        class="transition-all group-hover:stroke-[2.3]"
+        stroke-width="1.5"
+        class="transition-[stroke-width] duration-150 ease-out group-hover:stroke-[2]"
       />
       <rect
         x={p.x + 1.5}
         y={p.y + 1.5}
         width={p.w - 3}
         height={p.h - 3}
-        rx="10.5"
+        rx="6.5"
         fill={WASH[p.tone]}
-        fill-opacity="0.26"
+        fill-opacity="0.22"
       />
 
       <text
@@ -711,7 +711,7 @@ export function ModuleBox(p: {
       }}
     >
       <clipPath id={clipId()}>
-        <rect x={p.x + 1} y={p.y + 1} width={p.w - 2} height={p.h - 2} rx="8" />
+        <rect x={p.x + 1} y={p.y + 1} width={p.w - 2} height={p.h - 2} rx="5" />
       </clipPath>
 
       <rect
@@ -719,12 +719,14 @@ export function ModuleBox(p: {
         y={p.y}
         width={p.w}
         height={p.h}
-        rx="9"
+        rx="6"
         fill="var(--color-paper)"
         stroke={STROKE[tone()]}
-        stroke-width={p.active ? "2.4" : isClickable() ? "1.8" : "1.5"}
+        stroke-width={p.active ? "2.1" : isClickable() ? "1.6" : "1.35"}
         class={
-          isClickable() ? "transition-all group-hover:stroke-[2.4]" : "transition-all group-hover:stroke-[2]"
+          isClickable()
+            ? "transition-[stroke-width] duration-150 ease-out group-hover:stroke-[2.1]"
+            : "transition-[stroke-width] duration-150 ease-out group-hover:stroke-[1.8]"
         }
       />
       <g clip-path={`url(#${clipId()})`}>

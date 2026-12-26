@@ -209,7 +209,7 @@ export function Architecture(p: View & { overview: boolean }) {
         "board relative flex flex-col overflow-hidden bg-paper",
         fullscreen()
           ? "fixed inset-0 z-40 h-dvh w-dvw rounded-none border-0 shadow-none"
-          : "h-[max(530px,100dvh-135px)] rounded-xl border border-line shadow-xs max-sm:h-[max(495px,100dvh-125px)]",
+          : "h-[max(530px,100dvh-135px)] rounded-lg border border-line max-sm:h-[max(495px,100dvh-125px)]",
       )}
     >
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">

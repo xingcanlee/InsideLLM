@@ -158,7 +158,7 @@ export function Operators(p: View) {
       <div
         class={cn(
           dialogHeader,
-          "graphBar text-ui [&>span]:rounded-md [&>span]:bg-surface-muted [&>span]:px-2 [&>span]:py-0.5 [&>span]:text-caption [&>span]:font-medium [&>span]:text-soft",
+          "graphBar text-ui [&>span]:font-mono [&>span]:text-caption [&>span]:text-soft",
         )}
       >
         <b>
@@ -288,7 +288,7 @@ export function Operators(p: View) {
               <Value text={active().outputs.out} />
             </span>
           </div>
-          <div class="opEquation my-3 scroll-surface grid min-h-[124px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto rounded-xl border border-line bg-surface-subtle/60 px-3 py-3 [&>.formula]:my-1.5 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
+          <div class="opEquation my-3 scroll-surface grid min-h-[124px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto rounded-lg border border-line bg-surface-subtle px-3 py-3 [&>.formula]:my-1.5 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
             <div class="flex h-5 items-center justify-between">
               <h4 class="text-caption font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
               {active().sourceLayer !== undefined && (
@@ -310,7 +310,7 @@ export function Operators(p: View) {
             />
           </div>
           {status() && (
-            <div class="implementation mt-3 rounded-xl border border-primary-border bg-primary-soft p-3 text-caption text-body">
+            <div class="implementation mt-3 rounded-lg border border-hit-border bg-hit-soft p-3 text-caption text-body">
               <b class="font-semibold text-ink">{status()!.label}</b>
               <p class={cn(paragraph, "mt-2 mb-1.5 text-caption")}>{status()!.text}</p>
               <small class="text-soft">虚线标出融合涉及的逻辑算子。</small>

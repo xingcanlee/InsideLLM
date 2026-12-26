@@ -358,7 +358,7 @@ export function EvolutionMapDialog(p: {
                           type="button"
                           onClick={() => pickScene(scene.id)}
                           class={cn(
-                            "group flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all",
+                            "group flex items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-[border-color,background-color] duration-150 ease-out",
                             active()
                               ? "border-primary bg-primary-soft/60 ring-2 ring-primary/15"
                               : "border-line bg-surface-subtle/35 hover:border-line-strong hover:bg-surface-hover/60",

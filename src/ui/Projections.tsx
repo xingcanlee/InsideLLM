@@ -141,13 +141,7 @@ function GroupedAttention(p: View) {
                   y={y - 10}
                   height={20}
                   width={w - Math.min(w * 0.24, 1.1)}
-                  fill={
-                    group === 0
-                      ? "var(--color-mech-attn)"
-                      : group % 2
-                        ? "var(--color-mech-attn-pale)"
-                        : "var(--color-mech-attn-mark)"
-                  }
+                  fill={group === 0 ? "var(--accent)" : group % 2 ? "var(--pale)" : "var(--mark)"}
                 />
               )
             })}
@@ -270,7 +264,7 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
           ) : (
             <path d="M51 144V34H1034V127" class="skip" marker-end="url(#arr)" />
           )}
-          <circle cx="51" cy="144" r="4" fill="var(--color-mech-mhc)" />
+          <circle cx="51" cy="144" r="3.5" fill="var(--color-mech-mhc)" />
           <Wire d="M51 144H90" />
           <Normalize {...p} ffn={ffn} />
           <Wire d="M258 144H288" />

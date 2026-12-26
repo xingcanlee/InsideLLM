@@ -47,7 +47,7 @@ export function AttentionDetails(p: View) {
             return (
               <button
                 class={cn(
-                  "relative flex flex-col items-center justify-center gap-1 rounded-lg border border-line-subtle bg-surface-subtle px-1.5 py-2.5 text-caption font-medium text-accent hover:border-pale hover:bg-wash @max-[530px]:text-[10px]",
+                  "relative flex flex-col items-center justify-center gap-1 rounded-md border border-line bg-surface-subtle px-1.5 py-2.5 text-caption font-medium text-ink transition-colors hover:border-primary-border hover:bg-primary-soft hover:text-primary @max-[530px]:text-[10px]",
                   prefill &&
                     "@max-[530px]:flex-row @max-[530px]:justify-between @max-[530px]:px-3 @max-[530px]:text-caption",
                 )}

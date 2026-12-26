@@ -159,14 +159,13 @@ export function DepthResidual(p: Props & { ffn?: boolean; write?: boolean }) {
               y={y - 5}
               width="70"
               height="10"
-              rx="1"
               fill={i === nodes.length - 1 ? "var(--color-mech-attn-mark)" : "var(--color-mech-mhc-pale)"}
             />
             <path
               d={`M223 ${y}C296 ${y} 287 74 ${nodes.length === 1 ? 432 : 348} 74`}
               fill="none"
               stroke={i === nodes.length - 1 ? "var(--color-mech-attn)" : "var(--color-mech-mhc-mark)"}
-              stroke-width="1.7"
+              stroke-width="1.65"
             />
           </g>
         )
@@ -249,9 +248,7 @@ export function SparseBanks(p: Props & { second: boolean }) {
             rows={6}
             cols={10}
             size={9}
-            fill={(i, j) =>
-              j <= i + 4 && (i + j) % 3 ? "var(--color-mech-attn-mark)" : "var(--color-matrix-empty)"
-            }
+            fill={(i, j) => (j <= i + 4 && (i + j) % 3 ? "var(--mark)" : "var(--color-matrix-empty)")}
           />
           <Wire d="M356 74H416" />
           <text x="499" y="79" class="mid">
@@ -265,7 +262,7 @@ export function SparseBanks(p: Props & { second: boolean }) {
                 fill="none"
                 stroke="var(--color-mech-mhc-mark)"
                 stroke-dasharray="4 3"
-                stroke-width="1.7"
+                stroke-width="1.6"
                 marker-end="url(#arr)"
               />
               <text class="mid" fill="var(--color-mech-mhc)" x="494" y="134">

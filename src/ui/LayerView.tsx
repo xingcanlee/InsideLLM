@@ -16,7 +16,7 @@ import { Icon, MiniFlow, AttentionGrid, ExpertGrid, Projections } from "../visua
 
 const draftButton = cn(
   toggle,
-  "m-px bg-wash px-1.5 py-2 font-mono aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-primary-fg @max-[410px]:px-1 @max-[410px]:py-1.5 @max-[410px]:text-[10px]",
+  "m-px px-1.5 py-2 font-mono aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-fg @max-[410px]:px-1 @max-[410px]:py-1.5 @max-[410px]:text-[10px]",
 )
 export function Facts(p: { rows: Rows }) {
   return (
@@ -41,10 +41,10 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
       class={cn(panel, "moduleCard group/card @container/card flex flex-col p-5 @max-[420px]:p-3", p.part)}
     >
       <div class="blockHead flex flex-wrap items-center gap-2.5 max-sm:gap-1.5">
-        <span class="size-2.5 shrink-0 rounded-full bg-mark ring-4 ring-wash" />
+        <span class="size-2 shrink-0 rounded-full bg-mark" />
         <b class="text-heading font-semibold tracking-tight text-ink max-sm:text-subhead">{p.name}</b>
         {p.meta && (
-          <span class="meta ml-auto rounded-md border border-line-subtle bg-surface-subtle px-2 py-0.5 font-mono text-caption font-medium text-soft max-sm:px-1.5 max-sm:text-[11px]">
+          <span class="meta ml-auto font-mono text-caption font-medium text-soft max-sm:text-[12px]">
             <Value text={p.meta} />
           </span>
         )}
@@ -339,7 +339,7 @@ function FFN(p: View) {
             <span class="absolute top-0.5 -left-2">+</span>
             {range(l.shared).map((i) => (
               <button
-                class="size-5 rounded-sm bg-hit outline outline-offset-2 outline-accent hover:opacity-90 aria-pressed:bg-accent aria-pressed:text-primary-fg aria-pressed:outline-3"
+                class="size-5 bg-hit outline outline-offset-2 outline-hit-border hover:opacity-90 aria-pressed:bg-primary aria-pressed:text-primary-fg aria-pressed:outline-2 aria-pressed:outline-primary"
                 title={`共享专家 ${i}`}
                 aria-label={l.shared === 1 ? "共享专家" : `共享专家 ${i}`}
                 aria-pressed={pressed(r.expert === l.experts + i)}

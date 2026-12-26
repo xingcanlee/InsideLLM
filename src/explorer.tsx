@@ -29,19 +29,19 @@ function Switcher(p: { c: Controller }) {
   const theme = createTheme()
   onCleanup(theme.cleanup)
   return (
-    <header class="border-b border-line bg-paper/90 shadow-[0_1px_2px_rgb(15_23_42/0.03)] backdrop-blur-md">
+    <header class="border-b border-line bg-paper/95 backdrop-blur-md">
       <div class={cn(wrap, "bar flex h-[54px] items-center max-sm:h-13 max-sm:gap-2")}>
         <button
           aria-label="回到首页"
           onClick={() => c.home()}
-          class="logo flex shrink-0 items-center gap-2 text-[19px] font-bold tracking-[-0.02em] text-ink max-sm:gap-1 max-sm:text-subhead max-sm:[&>svg]:w-[22px]"
+          class="logo flex shrink-0 items-center gap-2 text-[20px] font-semibold tracking-[-0.03em] text-ink max-sm:gap-1.5 max-sm:text-heading max-sm:[&>svg]:w-[22px]"
         >
-          <svg width="28" height="30" viewBox="0 0 32 32" aria-hidden="true">
+          <svg width="26" height="28" viewBox="0 0 32 32" aria-hidden="true">
             {tracks.map((i) => (
               <path
                 d={`M1 ${14 + i * 5}C15 ${14 + i * 5} 14 ${3 + i * 5} 31 ${3 + i * 5}`}
                 stroke="var(--color-primary)"
-                stroke-width="3"
+                stroke-width="2.75"
                 fill="none"
               />
             ))}

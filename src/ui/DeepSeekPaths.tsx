@@ -342,7 +342,9 @@ export function ExpertPath(p: View) {
                 y={y - lane * 0.34}
                 height={lane * 0.68}
                 width={30}
-                fill={active() ? "var(--accent)" : i === 1 ? "var(--mark)" : "var(--pale)"}
+                fill={active() ? "var(--accent)" : i === 1 ? "var(--pale)" : "var(--wash)"}
+                stroke={active() ? "var(--accent)" : "var(--mark)"}
+                stroke-width={active() ? 1 : 0.75}
               />
             ))}
           </g>
@@ -360,9 +362,17 @@ export function ExpertPath(p: View) {
             y="119"
             height="25"
             width="104"
-            fill={p.c.route.expert >= l.experts ? "var(--accent)" : "var(--mark)"}
+            rx="3"
+            fill={p.c.route.expert >= l.experts ? "var(--accent)" : "var(--wash)"}
+            stroke="var(--mark)"
+            stroke-width="1.3"
           />
-          <text x="401" y="137" class="mid" fill="var(--color-primary-fg)">
+          <text
+            x="401"
+            y="137"
+            class="mid"
+            fill={p.c.route.expert >= l.experts ? "var(--color-primary-fg)" : "var(--accent)"}
+          >
             {l.shared > 1 ? `Shared · ${l.shared}` : "Shared"}
           </text>
           <Wire d="M453 132H586V91" />

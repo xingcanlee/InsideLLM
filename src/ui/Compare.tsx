@@ -9,7 +9,7 @@ import { parameters } from "../domain/parameters"
 import { Icon } from "../visuals"
 import { ChoiceMenu } from "./ChoiceMenu"
 import { cn, badge, button, inputStyle, panel, primaryButton, segmented, segmentedItem, wrap } from "./styles"
-import { attentionColor, badgeStyle, isSpecialResidual } from "./tokens"
+import { accentColor, isSpecialResidual, layerStripColor } from "./tokens"
 import "./compare.css"
 
 import { Rows, SourcePath } from "./CompareRows"
@@ -97,7 +97,7 @@ export function Compare(p: { c: Controller }) {
               .filter((v) => v.ids.every((id) => all.has(id)))
               .map((v) => (
                 <button
-                  class="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-2.5 py-1 text-caption font-medium text-body hover:border-line-strong hover:bg-surface-hover hover:text-ink"
+                  class="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2.5 py-1 text-caption font-medium text-body hover:border-line-strong hover:bg-surface-hover hover:text-ink"
                   onClick={() =>
                     edit({ ...initial, items: v.ids.map((id) => ({ id, layer: 0 })), mode: "specs" })
                   }
@@ -472,34 +472,30 @@ function Matrix(p: {
                     {contextLabel(m.context)}
                   </td>
                   <td>
-                    <div class="flex flex-wrap gap-1">
-                      {e.kinds.map((k) => {
-                        const st = badgeStyle(k)
-                        return (
+                    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      {e.kinds.map((k) => (
+                        <span class="inline-flex items-center gap-1.5 text-caption font-medium text-ink">
                           <span
-                            class="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-semibold"
-                            style={{ color: st.color, background: st.bg, "border-color": st.border }}
-                          >
-                            {k}
-                          </span>
-                        )
-                      })}
+                            class="size-1.5 shrink-0 rounded-full"
+                            style={{ background: accentColor(k) }}
+                            aria-hidden="true"
+                          />
+                          {k}
+                        </span>
+                      ))}
                     </div>
                   </td>
                   <td>{e.feed}</td>
                   <td class="whitespace-nowrap">
                     {isSpecialResidual(e.residual) ? (
-                      (() => {
-                        const st = badgeStyle(e.residual)
-                        return (
-                          <span
-                            class="inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-semibold"
-                            style={{ color: st.color, background: st.bg, "border-color": st.border }}
-                          >
-                            {e.residual}
-                          </span>
-                        )
-                      })()
+                      <span class="inline-flex items-center gap-1.5 text-caption font-medium text-ink">
+                        <span
+                          class="size-1.5 shrink-0 rounded-full"
+                          style={{ background: accentColor(e.residual) }}
+                          aria-hidden="true"
+                        />
+                        {e.residual}
+                      </span>
                     ) : (
                       <span class="text-soft">{e.residual}</span>
                     )}
@@ -730,9 +726,9 @@ function LayerStrip(p: { e: Entry }) {
   const { m, kinds } = p.e
   return (
     <div class="py-1">
-      <div class="flex h-2.5 gap-px overflow-hidden rounded-sm bg-surface-muted" aria-hidden="true">
+      <div class="flex h-2.5 gap-px overflow-hidden bg-surface-subtle" aria-hidden="true">
         {m.layers.map((l) => (
-          <span class="flex-1" style={{ background: attentionColor(l.attention) }} />
+          <span class="flex-1" style={{ background: layerStripColor(l.attention) }} />
         ))}
       </div>
       <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-caption">
@@ -741,7 +737,7 @@ function LayerStrip(p: { e: Entry }) {
             href={"#/" + m.id + "/layer/" + m.layers.find((l) => l.attention === k)!.index + "/attn"}
             class="inline-flex items-center gap-1.5 font-medium text-body hover:text-primary"
           >
-            <span class="size-2 rounded-xs" style={{ background: attentionColor(k) }} />
+            <span class="size-2 border border-line" style={{ background: layerStripColor(k) }} />
             {k}
           </a>
         ))}

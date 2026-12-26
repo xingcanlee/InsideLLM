@@ -551,7 +551,11 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                           x={sx + w / 2}
                           y={137}
                           text-anchor="middle"
-                          fill={seg.tone === "orange" || pct >= 55 ? "#ffffff" : "var(--color-ink)"}
+                          fill={
+                            seg.tone === "orange" || pct >= 55
+                              ? "var(--color-primary-fg)"
+                              : "var(--color-ink)"
+                          }
                           style={svgTextStyle(11, 700)}
                         >
                           {Math.round(seg.p * 100)}%
@@ -789,7 +793,7 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                   x={156}
                   y={132 + r() * 38}
                   text-anchor="middle"
-                  fill={a > 0.6 ? "#ffffff" : "var(--color-ink)"}
+                  fill={a > 0.6 ? "var(--color-primary-fg)" : "var(--color-ink)"}
                   style={svgTextStyle(11.5, 700, true)}
                 >
                   {a.toFixed(2)}

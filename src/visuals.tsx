@@ -166,14 +166,13 @@ export function AttentionGrid(p: {
                     y={r * 8.75 + 1}
                     width="7.4"
                     height="7.4"
-                    rx="1.2"
                     fill={
                       !visible()
                         ? "var(--blank)"
                         : chosen()
                           ? "var(--color-hit)"
                           : i
-                            ? "var(--mark)"
+                            ? "var(--color-primary)"
                             : "var(--window)"
                     }
                   />
@@ -216,10 +215,12 @@ export function ExpertGrid(p: Choice & { count: number; ids: number[] }) {
             title={`Expert ${i}`}
             aria-label={`专家 ${i}`}
             class={clsx(
-              "rounded-[1px] hover:z-10 hover:ring-1 hover:ring-accent focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+              "hover:z-10 hover:ring-1 hover:ring-primary focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
               cols === 16 ? "h-[5px]" : "h-[clamp(5px,0.49vw,6.8px)]",
-              p.ids.includes(i) ? "routed bg-hit" : "bg-expert-idle shadow-[inset_0_0_0_0.55px_var(--pale)]",
-              p.value === i && "chosen z-10 ring-2 ring-accent ring-offset-1 ring-offset-paper",
+              p.ids.includes(i)
+                ? "routed bg-hit"
+                : "bg-expert-idle shadow-[inset_0_0_0_0.5px_var(--color-line)]",
+              p.value === i && "chosen z-10 ring-2 ring-primary ring-offset-1 ring-offset-paper",
             )}
             onClick={() => p.pick(i)}
             onKeyDown={(e) => {
@@ -260,9 +261,9 @@ export function Projections() {
 
 export function Positions(p: { sample: number; history: boolean; start: number; end: number }) {
   return (
-    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-caption text-soft [&>i]:h-[22px] [&>i]:rounded-xs [&>span]:col-span-8 [&>span:last-child]:text-right">
+    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-caption text-soft [&>i]:h-[22px] [&>span]:col-span-8 [&>span:last-child]:text-right">
       {range(16).map((i) => (
-        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-mark" : "bg-matrix-empty"} />
+        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-primary" : "bg-matrix-empty"} />
       ))}
       <span>{p.start}</span>
       <span>{p.end}</span>

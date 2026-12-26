@@ -355,9 +355,9 @@ export function MemoryPanel(p: {
                 >
                   {row.label}
                 </span>
-                <div class="h-3 overflow-hidden rounded-full bg-surface-muted">
+                <div class="h-3 overflow-hidden bg-surface-muted">
                   <div
-                    class="h-full rounded-full transition-all"
+                    class="h-full transition-[width] duration-200 ease-out"
                     style={{
                       width: `${row.ratio}%`,
                       "background-color": row.active
