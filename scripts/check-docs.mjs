@@ -26,7 +26,10 @@ let count = 0
 for (const file of files) {
   const md = await readFile(file, "utf8")
   for (const [, href] of md.matchAll(/\]\(([^)]+)\)/g)) {
-    if (href.startsWith("http://127.0.0.1:5173/")) {
+    if (
+      href.startsWith("http://127.0.0.1:5173/") ||
+      href.startsWith("https://xingcanlee.github.io/InsideLLM/")
+    ) {
       const { hash } = new URL(href)
       if (hash) {
         const [path, query] = hash.split("?")
