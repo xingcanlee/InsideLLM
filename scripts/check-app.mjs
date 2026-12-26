@@ -91,7 +91,7 @@ try {
   await el(".paper").first().waitFor()
   assert.deepEqual(
     await el(".controls button").evaluateAll((buttons) => buttons.map((b) => b.getAttribute("aria-label"))),
-    ["架构对比", "切换主题", "复制链接"],
+    ["Attention 原理", "架构对比", "切换主题", "复制链接"],
   )
   await el(".modelName").press("Enter")
   await el(".choicePopup [role=listbox]").waitFor()
@@ -867,12 +867,49 @@ try {
   assert.ok(busClear)
   await el("[data-layer=L85] .target").dblclick()
   await page.waitForURL(/layer\/85$/)
+  // Verify Attention Lab across all 10 scenes, model binding, zero native <select>, and Temml math.
+  await page.setViewportSize({ width: 1280, height: 860 })
+  for (const scene of [
+    "dense",
+    "rope",
+    "heads",
+    "mla",
+    "delta",
+    "dsa",
+    "blocks",
+    "compression",
+    "swa",
+    "csa2",
+  ]) {
+    await page.goto(base + "#/lab/" + scene)
+    await el("[data-attention-lab]").waitFor()
+    await settle()
+    const stats = await page.evaluate(() => ({
+      selects: document.querySelectorAll("select").length,
+      math: document.querySelectorAll("math").length,
+      hasHeader: !!document.querySelector("header .logo"),
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }))
+    assert.equal(stats.selects, 0, "native <select> found in " + scene)
+    assert.ok(stats.math > 0, "missing Temml <math> in " + scene)
+    assert.equal(stats.hasHeader, true, "missing global Switcher in " + scene)
+    assert.ok(stats.overflow <= 2, "horizontal overflow in " + scene + ": " + stats.overflow)
+  }
+  await page.goto(base + "#/dsv41/layer/24/attn")
+  await el(".modulePanel").waitFor()
+  await page.getByRole("button", { name: "原理推演" }).first().click()
+  await page.waitForURL(/#\/lab\/dsv41\/layer\/24/)
+  await el("[data-attention-lab]").waitFor()
+  assert.equal(await el("select").count(), 0)
+  await page.getByRole("button", { name: "返回" }).click()
+  await page.waitForURL(/#\/dsv41\/layer\/24\/attn/)
+
   await checkLayout(page, base, settle)
   await checkCompare(page, base, settle)
   assert.deepEqual(problems, [])
   console.log(
     engine,
-    "OK / 47-model catalog, comparison, canvas, source links, graphs, history, fusion, DSpark, mobile",
+    "OK / 47-model catalog, attention lab (10 scenes), comparison, canvas, source links, graphs, history, fusion, DSpark, mobile",
   )
 } finally {
   await server?.close()

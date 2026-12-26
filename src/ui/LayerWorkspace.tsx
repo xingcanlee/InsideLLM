@@ -182,13 +182,17 @@ export function LayerWorkspace(p: View) {
             >
               <Icon name="next" />
             </button>
-            <button
-              class={cn(button, "openGraph ml-auto text-primary")}
-              onClick={() => c.update({ op: "root" })}
-            >
-              <Icon name="graph" />
-              算子图
-            </button>
+            <div class="ml-auto flex items-center gap-1">
+              {c.step().id === "attn" && !p.ctx.l.draft && (
+                <button class={cn(button, "text-primary")} onClick={() => c.openLab()}>
+                  原理推演
+                </button>
+              )}
+              <button class={cn(button, "openGraph text-primary")} onClick={() => c.update({ op: "root" })}>
+                <Icon name="graph" />
+                算子图
+              </button>
+            </div>
             <button
               class={cn(iconButton, "max-sm:hidden")}
               aria-label={expanded() ? "恢复分栏" : "展开详情"}

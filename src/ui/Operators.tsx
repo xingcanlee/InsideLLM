@@ -1,3 +1,4 @@
+import { buildLesson, sceneForLayer, stageIndexForOp } from "../domain/attention-lab/scenes"
 import { cn, dialogStyle, dialogHeader, iconButton, button, paragraph } from "./styles"
 import { Formula, Value } from "./Formula"
 import { createEffect, createSignal, untrack } from "solid-js"
@@ -164,7 +165,22 @@ export function Operators(p: View) {
           {label(l)} / {step.name}
         </b>
         <span>{ops.length} 个节点</span>
-        <button class={cn(iconButton, "ml-auto")} aria-label="关闭算子图" onClick={close}>
+        {step.id === "attn" && !l.draft && (
+          <button
+            class={cn(button, "ml-auto h-[32px] px-2.5 text-caption text-primary")}
+            onClick={() => {
+              const lesson = buildLesson(m, l, sceneForLayer(l))
+              c.openLab(undefined, stageIndexForOp(lesson, active().id))
+            }}
+          >
+            原理推演
+          </button>
+        )}
+        <button
+          class={cn(iconButton, !(step.id === "attn" && !l.draft) && "ml-auto")}
+          aria-label="关闭算子图"
+          onClick={close}
+        >
           <Icon name="close" />
         </button>
       </div>

@@ -190,6 +190,10 @@
 }
 
 @layer base {
+  html:has([data-attention-lab]) {
+    scrollbar-gutter: stable;
+  }
+
   :root {
     color-scheme: light dark;
     font-family: var(--font-sans);

@@ -10,6 +10,7 @@ import { Icon } from "./visuals"
 import { Home } from "./ui/Home"
 import { LayerPicker } from "./ui/LayerPicker"
 import { Architecture } from "./ui/Architecture"
+const AttentionLab = lazy(() => import("./ui/attention-lab/AttentionLab"), { export: "AttentionLab" })
 const Compare = lazy(() => import("./ui/Compare"), { export: "Compare" })
 const LayerWorkspace = lazy(() => import("./ui/LayerWorkspace"), { export: "LayerWorkspace" })
 const Operators = lazy(() => import("./ui/Operators"), { export: "Operators" })
@@ -62,7 +63,9 @@ function Switcher(p: { c: Controller }) {
             </button>
           }
         >
-          <ModelPicker c={c} />
+          <Show when={c.route.view !== "lab"}>
+            <ModelPicker c={c} />
+          </Show>
         </Show>
         <div class="controls ml-auto flex items-center gap-0.5">
           {c.status() && (
@@ -71,6 +74,35 @@ function Switcher(p: { c: Controller }) {
             </output>
           )}
           <Show when={!c.route.comparison}>
+            <button
+              class={cn(
+                button,
+                "h-[34px] shrink-0 px-2.5 text-caption max-sm:px-2",
+                c.route.view === "lab" && "border-primary-border bg-primary-soft text-primary",
+              )}
+              aria-label="Attention 原理"
+              aria-current={c.route.view === "lab" ? "page" : undefined}
+              onClick={() => {
+                if (c.route.view !== "lab") c.openLab()
+              }}
+            >
+              <svg
+                aria-hidden="true"
+                width="15"
+                height="15"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.65"
+                class={c.route.view === "lab" ? "text-primary" : "text-soft"}
+              >
+                <circle cx="5.5" cy="5.5" r="2.2" />
+                <circle cx="14.5" cy="5.5" r="2.2" />
+                <circle cx="10" cy="14.5" r="2.2" />
+                <path d="M7.4 6.7l1.8 5.6M12.6 6.7l-1.8 5.6M7.7 5.5h4.6" />
+              </svg>
+              <span class="max-sm:hidden">Attention 原理</span>
+            </button>
             <button
               class={cn(button, "h-[34px] shrink-0 px-2.5 text-caption max-sm:px-2")}
               aria-label="架构对比"
@@ -241,19 +273,40 @@ function Navigator(p: View) {
           </span>
           <ParameterSummary {...p} />
         </div>
+      ) : l.draft ? (
+        <div class={cn(segmented, "phase ml-auto")}>
+          {(["prefill", "decode"] as const).map((mode) => (
+            <button
+              class={segmentedItem}
+              aria-pressed={pressed(phase === mode)}
+              onClick={() => c.jump(l, r.view === "module" ? r.step : undefined, m, mode)}
+            >
+              {mode === "decode" ? "Decode" : "Prefill"}
+            </button>
+          ))}
+        </div>
       ) : (
-        l.draft && (
-          <div class={cn(segmented, "phase ml-auto")}>
-            {(["prefill", "decode"] as const).map((mode) => (
-              <button
-                class={segmentedItem}
-                aria-pressed={pressed(phase === mode)}
-                onClick={() => c.jump(l, r.view === "module" ? r.step : undefined, m, mode)}
-              >
-                {mode === "decode" ? "Decode" : "Prefill"}
-              </button>
-            ))}
-          </div>
+        r.view === "layer" && (
+          <button
+            class={cn(button, "ml-auto h-[34px] shrink-0 px-2.5 text-caption text-primary max-sm:px-2")}
+            onClick={() => c.openLab()}
+          >
+            <svg
+              aria-hidden="true"
+              width="14"
+              height="14"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            >
+              <circle cx="5.5" cy="5.5" r="2.2" />
+              <circle cx="14.5" cy="5.5" r="2.2" />
+              <circle cx="10" cy="14.5" r="2.2" />
+              <path d="M7.4 6.7l1.8 5.6M12.6 6.7l-1.8 5.6M7.7 5.5h4.6" />
+            </svg>
+            原理推演
+          </button>
         )
       )}
     </div>
@@ -308,8 +361,20 @@ export function Explorer() {
         >
           <Show when={c.route.view !== "home"} fallback={<Home c={c} />}>
             <Show when={!c.route.comparison} fallback={<Compare c={c} />}>
-              <Show when={c.model()} keyed>
-                {(_model) => <MainView c={c} ctx={c.context()} />}
+              <Show
+                when={c.route.view !== "lab"}
+                fallback={
+                  <>
+                    <AttentionLab c={c} />
+                    <Show keyed when={c.route.op ? c.step() : null}>
+                      {(_step) => <Operators c={c} ctx={c.context()} />}
+                    </Show>
+                  </>
+                }
+              >
+                <Show when={c.model()} keyed>
+                  {(_model) => <MainView c={c} ctx={c.context()} />}
+                </Show>
               </Show>
             </Show>
           </Show>

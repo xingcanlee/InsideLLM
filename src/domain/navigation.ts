@@ -1,3 +1,4 @@
+import { buildLabHref, parseLabRoute, type LabState } from "./attention-lab/scenes.ts"
 import { parseComparison, compareHref, type Comparison } from "./compareRoute.ts"
 import { parseFocus, type Focus } from "./regions.ts"
 import { defaults, type Scenario } from "./fusion.ts"
@@ -8,8 +9,9 @@ import { stepsFor, type StepId } from "./steps.ts"
 export const tabs = ["机制", "张量", "实现"]
 export type Route = {
   focus: Focus
-  view: "home" | "model" | "layer" | "module" | "compare"
+  view: "home" | "model" | "layer" | "module" | "compare" | "lab"
   comparison: Comparison | null
+  lab: LabState | null
   model: string
   supportsFusion: boolean
   layer: number
@@ -33,6 +35,7 @@ export function initial(m: Model, l: Layer, phase: Phase = "decode", step?: Step
   return {
     focus: null,
     comparison: null,
+    lab: null,
     view: step ? "module" : "layer",
     model: m.id,
     supportsFusion: !!m.flash,
@@ -73,6 +76,7 @@ function accepts(r: Route, key: keyof Route) {
 }
 export function href(r: Route, scenario: Scenario = defaults) {
   if (r.view === "home") return "#/"
+  if (r.view === "lab" && r.lab) return buildLabHref(r.lab, r.model, r.layer, r.phase, r.token, r.op)
   if (r.comparison) return compareHref(r.comparison)
   const root = `#/${r.model}`
   const layer = `${root}/${r.draft ? "dspark" : "layer"}/${r.layer}`
@@ -131,6 +135,16 @@ export function parseRoute(models: Model[], hash: string): Route {
   if (!id) {
     const m = models[0]
     return { ...initial(m, m.layers[0]), view: "home" }
+  }
+  if (id === "lab") {
+    const parsed = parseLabRoute(models, hash)
+    if (parsed) {
+      const route = initial(parsed.model, parsed.layer, "decode", "attn")
+      route.view = "lab"
+      route.lab = parsed.lab
+      route.op = parsed.op
+      return route
+    }
   }
   const model = models.find((m) => m.id === id) ?? models[0]
   const params = new URLSearchParams(query)

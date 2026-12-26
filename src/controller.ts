@@ -1,7 +1,17 @@
+import {
+  buildLesson,
+  defaultLabState,
+  defaultModelForScene,
+  SCENE_MAP,
+  sceneForLayer,
+  stageIndexForOp,
+  type LabState,
+  type SceneId,
+} from "./domain/attention-lab/scenes"
 import { compareHref, type Comparison } from "./domain/compareRoute"
 import { createEffect, createMemo, createSignal, createStore, onCleanup } from "solid-js"
 import { models } from "./domain/catalog"
-import { exampleExperts, label, nameOf, type Layer, type Phase } from "./domain/model"
+import { exampleExperts, label, nameOf, type Layer, type Model, type Phase } from "./domain/model"
 import { regions } from "./domain/regions"
 import { href, initial, parseRoute, parseScenario, type Route } from "./domain/navigation"
 import { stepsFor, type StepId } from "./domain/steps"
@@ -13,6 +23,7 @@ export function createExplorer() {
   const [expanded, setExpanded] = createSignal(false)
   const [highlight, setHighlight] = createSignal("全部")
   const [status, message] = createSignal("")
+  let returnRoute: Route | null = null
   let timeout: ReturnType<typeof setTimeout>
   function notify(text: string) {
     clearTimeout(timeout)
@@ -56,13 +67,15 @@ export function createExplorer() {
     apply(parseRoute(models, compareHref(comparison)), push)
   }
   function apply(next: Route, push = false) {
+    if (next.view !== "lab") returnRoute = null
     if (
       route.view !== next.view ||
       route.layer !== next.layer ||
       route.step !== next.step ||
       route.model !== next.model ||
       route.phase !== next.phase ||
-      route.draft !== next.draft
+      route.draft !== next.draft ||
+      route.lab?.scene !== next.lab?.scene
     )
       message("")
     if (next.view !== "module" || route.model !== next.model) setExpanded(false)
@@ -70,6 +83,58 @@ export function createExplorer() {
     if (push && href(route, scenario) !== href(next, scenario))
       history.pushState(null, "", href(next, scenario))
     change(() => next)
+  }
+  function openLab(target?: string, stage?: number) {
+    if (route.view !== "lab") returnRoute = { ...route, op: "" }
+    if (target && Object.hasOwn(SCENE_MAP, target)) {
+      const scene = target as SceneId
+      const { m, l } = defaultModelForScene(models, scene)
+      const lab = defaultLabState(scene, m, l, true)
+      if (stage !== undefined) lab.stage = stage
+      apply({ ...initial(m, l, "decode", "attn"), view: "lab", lab, op: "" }, true)
+      return
+    }
+    if ((route.view === "layer" || route.view === "module") && !layer().draft) {
+      const m = model(),
+        l = layer(),
+        scene = sceneForLayer(l)
+      const lab = defaultLabState(scene, m, l, false)
+      if (target) lab.stage = stageIndexForOp(buildLesson(m, l, scene), target)
+      else if (stage !== undefined) lab.stage = stage
+      apply({ ...initial(m, l, "decode", "attn"), view: "lab", lab, op: "" }, true)
+      return
+    }
+    const scene: SceneId = "dense"
+    const { m, l } = defaultModelForScene(models, scene)
+    const lab = defaultLabState(scene, m, l, true)
+    if (stage !== undefined) lab.stage = stage
+    apply({ ...initial(m, l, "decode", "attn"), view: "lab", lab, op: "" }, true)
+  }
+  function patchLab(patch: Partial<LabState>) {
+    if (!route.lab) return
+    update({ lab: { ...route.lab, ...patch } })
+  }
+  function bindLab(m: Model, layerIdx: number) {
+    const idx = Math.max(0, Math.min(m.layers.length - 1, Math.floor(layerIdx)))
+    const l = m.layers[idx]
+    const scene = sceneForLayer(l)
+    const lab = defaultLabState(scene, m, l, false)
+    apply({ ...initial(m, l, "decode", "attn"), view: "lab", lab, op: "" }, true)
+  }
+  function unbindLab(scene?: SceneId) {
+    const targetScene = scene ?? route.lab?.scene ?? "dense"
+    const { m, l } = defaultModelForScene(models, targetScene)
+    const lab = defaultLabState(targetScene, m, l, true)
+    apply({ ...initial(m, l, "decode", "attn"), view: "lab", lab, op: "" }, true)
+  }
+  function leaveLab() {
+    if (returnRoute && returnRoute.view !== "lab") {
+      const prev = returnRoute
+      returnRoute = null
+      apply(prev, true)
+      return
+    }
+    overview()
   }
   function jump(l: Layer, id?: StepId, m = model(), phase: Phase = route.phase) {
     const target = initial(m, l, phase, id)
@@ -107,9 +172,16 @@ export function createExplorer() {
     () =>
       route.view === "home"
         ? "LLMInside · 交互式大模型架构与算子浏览器"
-        : route.comparison
-          ? "架构对比 / LLMInside"
-          : (route.view === "model" ? "模型全景" : label(layer())) + " / " + nameOf(model()) + " / LLMInside",
+        : route.view === "lab" && route.lab
+          ? SCENE_MAP[route.lab.scene].title +
+            (route.lab.free ? " / Attention 原理" : " / " + label(layer()) + " · " + nameOf(model())) +
+            " / LLMInside"
+          : route.comparison
+            ? "架构对比 / LLMInside"
+            : (route.view === "model" ? "模型全景" : label(layer())) +
+              " / " +
+              nameOf(model()) +
+              " / LLMInside",
     (title) => {
       document.title = title
     },
@@ -143,6 +215,11 @@ export function createExplorer() {
     overview,
     jump,
     compare,
+    openLab,
+    patchLab,
+    bindLab,
+    unbindLab,
+    leaveLab,
     token,
     copy,
   }

@@ -22,6 +22,13 @@ export function Icon(p: {
     | "sun"
     | "moon"
     | "search"
+    | "play"
+    | "pause"
+    | "chevronDown"
+    | "layers"
+    | "sliders"
+    | "formula"
+    | "unlock"
 }) {
   const paths = {
     map: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
@@ -40,6 +47,13 @@ export function Icon(p: {
     sun: "M12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8ZM12 2V4M12 20V22M4.93 4.93L6.34 6.34M17.66 17.66L19.07 19.07M2 12H4M20 12H22M6.34 17.66L4.93 19.07M19.07 4.93L17.66 6.34",
     moon: "M21 12.79A9 9 0 1 1 11.21 3A7 7 0 0 0 21 12.79Z",
     search: "M11 4A7 7 0 1 0 11 18A7 7 0 1 0 11 4ZM20 20L16.2 16.2",
+    play: "M7 4L19 12L7 20Z",
+    pause: "M7 5H10V19H7ZM14 5H17V19H14Z",
+    chevronDown: "M6 9L12 15L18 9",
+    layers: "M12 3L3 8L12 13L21 8ZM3 12.5L12 17.5L21 12.5M3 17L12 22L21 17",
+    sliders: "M4 6H20M4 12H20M4 18H20M9 4V8M15 10V14M10 16V20",
+    formula: "M18 5H7L13 12L7 19H18",
+    unlock: "M8 11V7A4 4 0 0 1 15.6 5.4M5 11H19V20H5ZM12 14.5V16.5",
   }
   return (
     <svg
