@@ -88,12 +88,13 @@ function RoPEGeomDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1060}
           height={400}
           label="RoPE 二维旋转几何与相对位移不变性"
           viewKey="drill-rope-geom"
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -427,12 +428,13 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1060}
           height={380}
           label="SWA 定长环形缓存覆写与 Attention Sink"
           viewKey="drill-swa-ring"
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -647,12 +649,13 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1060}
           height={380}
           label="MSA 与 QSA 块级稀疏粗筛对比"
           viewKey={`drill-blk-${mode()}`}
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -768,12 +771,13 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1060}
           height={380}
           label="GDN 标量衰减与 KDA 逐通道衰减对比"
           viewKey={`drill-delta-${mode()}`}
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />

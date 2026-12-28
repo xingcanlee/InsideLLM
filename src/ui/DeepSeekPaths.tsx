@@ -438,7 +438,7 @@ export function TapPath(p: View) {
 export function CachePath(p: View) {
   return (
     <>
-      <MathLabel x={54} y={74} tex={"x_{\\mathrm{main}}"} />
+      <MathLabel x={54} y={74} width={88} tex={"x_{\\mathrm{main}}"} />
       <Wire d="M102 74H143" />
       <Weight x={175} y={74} rows={6} cols={7} label="W_{kv}" />
       <Wire d="M206 74H220" />

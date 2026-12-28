@@ -12,20 +12,13 @@ function has(c: Context, id: StepId) {
 export const hasInput = (ctx: Context) => has(ctx, "memory") || has(ctx, "taps")
 const prefill = (ctx: Context) => ctx.l.draft && ctx.phase === "prefill"
 const memorySlot = (m: Model) => m.layers.some((l) => l.memory || l.ple)
-export function inputLayout(ctx: Context, slotHeight: number) {
-  const reserved = ctx.l.draft ? hasInput(ctx) : memorySlot(ctx.m)
-  const height = reserved ? slotHeight : 0
-  // Keep Attention and MoE pinned. Only X and the stream origins move into an unused Engram slot.
-  const offset = height && ctx.m.memory && !hasInput(ctx) ? height - 24 : 0
-  return { height, offset }
-}
 // DSpark reads the backbone at the first stage and emits logits at the last.
 export function extraHeight(m: Model, input: number, output: number) {
   const draft = m.draft.length === 1 ? input + output : m.draft.length ? Math.max(input, output) : 0
   return Math.max(memorySlot(m) ? input : 0, draft)
 }
-const inputHeight = 174
-export const streamHeight = (m: Model) => 54 + 436 + 45 + extraHeight(m, inputHeight, 185)
+export const streamInputHeight = 174
+export const streamHeight = (m: Model) => 54 + 436 + 45 + extraHeight(m, streamInputHeight, 185)
 
 function Stage(p: View & { id: StepId; title: string; children: JSX.Element }) {
   return (
@@ -98,7 +91,7 @@ function Writeback(p: View & { ffn: boolean }) {
             <g transform="translate(63 119)">
               <MixingMatrix stream={p.c.route.stream} />
             </g>
-            <MathLabel x={23} y={119} tex="C" />
+            <MathLabel x={23} y={119} width={32} tex="C" />
           </>
         )}
         <Add x={63} y={187} />
@@ -151,18 +144,16 @@ function ResidualStage(p: View & { ffn: boolean }) {
 export function MultiStream(p: View) {
   const { l, m } = p.ctx,
     s = m.spark
-  const input = inputLayout(p.ctx, inputHeight)
-  const start = 54 + input.height,
+  const start = 54 + (hasInput(p.ctx) ? streamInputHeight : 0),
     end = start + 436
 
-  const top = 31 + input.offset
   return (
     <>
       {!prefill(p.ctx) && (
         <>
-          <MathLabel x={117} y={15 + input.offset} tex={`X\\in\\mathbb R^{${m.streams}\\times ${m.dim}}`} />
+          <MathLabel x={117} y={15} tex={`X\\in\\mathbb R^{${m.streams}\\times ${m.dim}}`} />
           {range(m.streams).map((i) => (
-            <path class="stream" d={`M${54 + 6 * i} ${top}V${end}`} />
+            <path class="stream" d={`M${54 + 6 * i} 31V${end}`} />
           ))}
           {!has(p.ctx, "head") && (
             <>
@@ -221,7 +212,7 @@ export function MultiStream(p: View) {
           <Stage {...p} id="attn" title="SWA">
             <CachePath {...p} />
           </Stage>
-          <Wire d={hasInput(p.ctx) ? "M65 -9V77H292" : "M65 77H292"} />
+          <Wire d="M65 -15V77H292" />
           <text class="note" x="84" y="66">
             Stage {l.index}
           </text>

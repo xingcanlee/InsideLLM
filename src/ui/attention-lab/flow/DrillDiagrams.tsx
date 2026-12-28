@@ -1,3 +1,4 @@
+import type { Dimensions } from "./dimensions"
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js"
 import { pressed, type Phase } from "../../../domain/model"
 import { topKIndices } from "../../../domain/attention-lab/math"
@@ -35,7 +36,7 @@ const TWELVE_TOKENS = [
 ]
 
 /** 1. Token-Level Compressor Interactive Drill-Down */
-function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
+function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolean }) {
   const [mode, setMode] = createSignal<"gating" | "overlap">("overlap")
   const [focusSlot, setFocusSlot] = createSignal<0 | 1 | 2>(1)
 
@@ -92,12 +93,13 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1160}
           height={520}
           label="序列重叠压缩器内部结构图"
           viewKey={`drill-comp-${mode()}`}
           padding={14}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -149,21 +151,13 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                 x={100}
                 y={258}
                 w={160}
-                tex={`H_1 \\in \\mathbb{R}^{4 \\times ${fmtComma(p.spec.dim)}}`}
+                tex={p.dims.groupInput.tex}
                 color="var(--color-soft)"
                 size={12}
               />
 
               <FlowWire d="M 170 116 L 242 116" tone="teal" />
-              <WeightBox
-                x={246}
-                y={88}
-                w={92}
-                h={56}
-                tex="W^{KV}"
-                dimTex={`\\mathbb{R}^{${fmtComma(p.spec.dim)} \\times ${p.spec.kvRank}}`}
-                tone="teal"
-              />
+              <WeightBox x={246} y={88} w={92} h={56} tex="W^{KV}" dimTex={p.dims.wLatent.tex} tone="teal" />
               <FlowWire d="M 342 116 L 430 116" tone="teal" />
               <SvgMath
                 x={386}
@@ -209,15 +203,7 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               </For>
 
               <FlowWire d="M 170 196 L 210 196 L 210 348 L 242 348" tone="orange" />
-              <WeightBox
-                x={246}
-                y={320}
-                w={92}
-                h={56}
-                tex="W^Z"
-                dimTex={`\\mathbb{R}^{${fmtComma(p.spec.dim)} \\times ${p.spec.kvRank}}`}
-                tone="orange"
-              />
+              <WeightBox x={246} y={320} w={92} h={56} tex="W^Z" dimTex={p.dims.wLatent.tex} tone="orange" />
               <FlowWire d="M 342 348 L 424 348" tone="orange" />
               <SvgMath
                 x={384}
@@ -280,7 +266,7 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                 segments={6}
                 tone="blue"
                 topTex="c_1^{\mathrm{Comp}}\;(1 \to 4)"
-                bottomTex={`1 \\times ${p.spec.kvRank}`}
+                bottomTex={p.dims.groupOutput.tex}
               />
 
               <SvgMath
@@ -591,6 +577,7 @@ function CompressorDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
 /** 2. MLA Weight Absorption Drill-Down (synced bidirectionally with top Prefill/Decode toolbar) */
 function AbsorbDrill(p: {
+  dims: Dimensions
   spec: ArchSpec
   phase: Phase
   onPhaseChange: (ph: Phase) => void
@@ -626,12 +613,13 @@ function AbsorbDrill(p: {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1120}
           height={420}
           label="MLA 矩阵吸收等价性结构图"
           viewKey={`drill-absorb-${absorbed()}`}
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -642,7 +630,7 @@ function AbsorbDrill(p: {
             tex={
               absorbed()
                 ? "\\text{Decode 吸收：}\\; q_t^C (U^K)^\\top C^\\top = \\big(q_t^C (U^K)^\\top\\big) C^\\top\\quad\\text{（全程不展开 }K^C\\text{）}"
-                : "\\text{Prefill 展开：}\\; q_t^C \\big(C U^K\\big)^\\top\\quad\\text{（批量还原多头 }K^C\\text{，计算密度高）}"
+                : "\\text{Prefill 展开：}\\; Q^C \\big(C U^K\\big)^\\top\\quad\\text{（批量还原多头 }K^C\\text{，计算密度高）}"
             }
             color="var(--color-ink)"
             size={14}
@@ -658,8 +646,8 @@ function AbsorbDrill(p: {
                   w={132}
                   h={26}
                   tone="blue"
-                  topTex="q_t^C"
-                  bottomTex={`H_q \\times ${p.spec.vHeadDim}`}
+                  topTex="Q^C"
+                  bottomTex={p.dims.contentQuery.tex}
                 />
                 <FlowWire d="M 200 147 L 548 147" tone="blue" />
 
@@ -670,18 +658,10 @@ function AbsorbDrill(p: {
                   h={26}
                   tone="teal"
                   topTex="C\;\text{(紧凑缓存)}"
-                  bottomTex={`T \\times ${p.spec.kvRank}`}
+                  bottomTex={p.dims.latentRows.tex}
                 />
                 <FlowWire d="M 200 261 L 260 261" tone="teal" />
-                <WeightBox
-                  x={264}
-                  y={236}
-                  w={74}
-                  h={50}
-                  tex="U^K"
-                  dimTex={`${p.spec.kvRank} \\times H_q d_k`}
-                  tone="slate"
-                />
+                <WeightBox x={264} y={236} w={74} h={50} tex="U^K" dimTex={p.dims.upKey.tex} tone="slate" />
                 <FlowWire d="M 342 261 L 392 261" tone="orange" />
                 <VectorBar
                   x={396}
@@ -691,21 +671,29 @@ function AbsorbDrill(p: {
                   tone="orange"
                   stacked={2}
                   topTex="K^C\;\text{(显式展开)}"
-                  bottomTex="T \times H_q d_k"
+                  bottomTex={p.dims.expandedKey.tex}
                 />
                 <FlowWire d="M 556 261 L 568 261 L 568 166" tone="orange" />
 
                 <OpCircle cx={568} cy={147} r={17} tex="\otimes" tone="orange" />
                 <FlowWire d="M 588 147 L 664 147" tone="slate" />
-                <VectorBar x={668} y={134} w={140} h={26} tone="blue" topTex="S^C" bottomTex="H_q \times T" />
+                <VectorBar
+                  x={668}
+                  y={134}
+                  w={140}
+                  h={26}
+                  tone="blue"
+                  topTex="S^C"
+                  bottomTex={p.dims.contentScores.tex}
+                />
                 <FlowWire d="M 812 147 L 876 147" tone="blue" />
                 <ModuleBox
                   x={880}
                   y={120}
                   w={184}
                   h={54}
-                  titleTex="+\;S^R\;(\text{解耦 RoPE})"
-                  subtitle="独立 64 维旋转，不阻塞吸收"
+                  titleTex={p.spec.noPE ? "+S^S" : "+S^R"}
+                  subtitle={p.spec.noPE ? "共享键单独打分" : "解耦位置键单独打分"}
                   tone="orange"
                 />
               </g>
@@ -732,7 +720,15 @@ function AbsorbDrill(p: {
                 color={toneStroke("blue")}
                 size={11.5}
               />
-              <VectorBar x={64} y={142} w={116} h={24} tone="blue" topTex="q_t^C" bottomTex="1 \times d_k" />
+              <VectorBar
+                x={64}
+                y={142}
+                w={116}
+                h={24}
+                tone="blue"
+                topTex="q_t^C"
+                bottomTex={p.dims.contentQuery.tex}
+              />
               <FlowWire d="M 184 154 L 214 154" tone="blue" />
               <WeightBox x={218} y={132} w={74} h={44} tex="(U^K)^\top" tone="blue" />
               <FlowWire d="M 296 154 L 330 154" tone="blue" />
@@ -743,7 +739,7 @@ function AbsorbDrill(p: {
                 h={24}
                 tone="blue"
                 topTex="q_{\mathrm{abs}}"
-                bottomTex={`1 \\times ${p.spec.kvRank}`}
+                bottomTex={p.dims.absorbed.tex}
               />
 
               <FlowWire d="M 478 154 L 550 154" tone="blue" />
@@ -755,7 +751,7 @@ function AbsorbDrill(p: {
                 h={26}
                 tone="teal"
                 topTex="C^\top\;\text{(直读压缩缓存)}"
-                bottomTex={`${p.spec.kvRank} \\times T`}
+                bottomTex={p.dims.transposedRows.tex}
               />
               <FlowWire d="M 478 279 L 570 279 L 570 174" tone="teal" />
 
@@ -768,7 +764,7 @@ function AbsorbDrill(p: {
                 h={26}
                 tone="blue"
                 topTex="S^C\;\text{(严格等价)}"
-                bottomTex="H_q \times T"
+                bottomTex={p.dims.contentScores.tex}
               />
               <FlowWire d="M 812 154 L 876 154" tone="blue" />
               <ModuleBox
@@ -776,8 +772,8 @@ function AbsorbDrill(p: {
                 y={127}
                 w={184}
                 h={54}
-                titleTex="+\;S^R\;(\text{解耦 RoPE})"
-                subtitle="位置旋转随 j 变化，故必须拆开"
+                titleTex={p.spec.noPE ? "+S^S" : "+S^R"}
+                subtitle={p.spec.noPE ? "共享键单独打分" : "位置旋转随 j 变化，单独计算"}
                 tone="orange"
               />
             </g>
@@ -807,7 +803,7 @@ function AbsorbDrill(p: {
 }
 
 /** 3. Lightning Indexer Drill-Down */
-function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
+function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolean }) {
   const initialScores = [0.24, 0.89, 0.31, 0.18, 0.78, 0.42]
   const [scores, setScores] = createSignal(initialScores)
   const [focus, setFocus] = createSignal(0)
@@ -867,12 +863,13 @@ function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1120}
           height={460}
           label="Lightning Indexer 稀疏打分与 Top-K 收集"
           viewKey="drill-indexer"
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -887,7 +884,7 @@ function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             h={24}
             tone="orange"
             topTex="q_t^I"
-            bottomTex={`${p.spec.indexHeads} \\times ${p.spec.indexWidth}`}
+            bottomTex={p.dims.indexQuery.tex}
           />
           <FlowWire d="M 188 108 L 238 108" tone="orange" />
           <OpCircle
@@ -905,7 +902,7 @@ function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             h={24}
             tone="teal"
             topTex="K^I\;\text{(索引键)}"
-            bottomTex={`${p.spec.arch === "csa" ? "N_c" : "N"} \\times ${p.spec.indexWidth}`}
+            bottomTex={p.dims.indexKeys.tex}
           />
           <FlowWire d="M 188 188 L 256 188 L 256 126" tone="teal" />
 
@@ -1073,12 +1070,13 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1160}
           height={reindex() ? 490 : 338}
           label="CSA2 跨层共享 KV 与索引"
           viewKey="drill-crosslayer"
           padding={14}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -1340,12 +1338,13 @@ function GroupingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
+          fitContent
           width={1060}
           height={360}
           label="MHA / GQA / MQA 头分组对比图"
           viewKey="drill-grouping"
           padding={16}
-          maxFit={1.35}
+          maxFit={p.fullscreen ? 2.4 : 1.65}
           fullscreen={p.fullscreen}
         >
           <FlowDefs />
@@ -1461,6 +1460,7 @@ const DRILL_TITLES: Record<DrillId, { title: string; subtitle: string }> = {
 }
 
 export function DrillDiagramView(p: {
+  dims: Dimensions
   drill: DrillId
   spec: ArchSpec
   phase: Phase
@@ -1490,10 +1490,11 @@ export function DrillDiagramView(p: {
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <Switch>
           <Match when={p.drill === "compressor"}>
-            <CompressorDrill spec={p.spec} fullscreen={p.fullscreen} />
+            <CompressorDrill dims={p.dims} spec={p.spec} fullscreen={p.fullscreen} />
           </Match>
           <Match when={p.drill === "absorb"}>
             <AbsorbDrill
+              dims={p.dims}
               spec={p.spec}
               phase={p.phase}
               onPhaseChange={p.onPhaseChange}
@@ -1501,7 +1502,7 @@ export function DrillDiagramView(p: {
             />
           </Match>
           <Match when={p.drill === "indexer"}>
-            <IndexerDrill spec={p.spec} fullscreen={p.fullscreen} />
+            <IndexerDrill dims={p.dims} spec={p.spec} fullscreen={p.fullscreen} />
           </Match>
           <Match when={p.drill === "crosslayer"}>
             <CrossLayerDrill spec={p.spec} fullscreen={p.fullscreen} />

@@ -123,10 +123,10 @@ export const DRILLS_FOR_ARCH: Record<SpineArch, { id: DrillId; label: string }[]
 export function estimateSpecKvBytes(spec: ArchSpec, contextLen: number): number {
   const bytesPerScalar = 2 // BF16
   if (spec.arch === "mha" || spec.arch === "rope") {
-    return 2 * spec.qHeads * spec.headDim * contextLen * bytesPerScalar
+    return spec.qHeads * (spec.headDim + spec.vHeadDim) * contextLen * bytesPerScalar
   }
   if (spec.arch === "gqa" || spec.arch === "blocks") {
-    return 2 * spec.kvHeads * spec.headDim * contextLen * bytesPerScalar
+    return spec.kvHeads * (spec.headDim + spec.vHeadDim) * contextLen * bytesPerScalar
   }
   if (spec.arch === "swa") {
     return spec.archKvPerToken * Math.min(contextLen, spec.window) * bytesPerScalar
@@ -239,7 +239,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       ? Math.max(0, Math.round((1 - woFactorizedParams / woDenseParams) * 100))
       : 0
 
-  const mhaKvPerToken = 2 * qHeads * headDim
+  const mhaKvPerToken = qHeads * (headDim + vHeadDim)
   const archKvPerToken =
     arch === "mha" || arch === "rope"
       ? mhaKvPerToken
@@ -248,7 +248,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
           ? kvRank + keyWidth
           : headDim
         : arch === "gqa" || arch === "swa" || arch === "blocks"
-          ? 2 * kvHeads * headDim
+          ? kvHeads * (headDim + vHeadDim)
           : arch === "mla" || arch === "dsa"
             ? kvRank + keyWidth
             : arch === "csa"
@@ -312,18 +312,20 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["Qproj", "Kproj", "v", "norm"],
         label: "1. 输入与 QKV 投影",
         caption: isPrefill
-          ? "并行输入整段序列 N 个词元，经三组独立投影矩阵生成全序列 Q、K、V"
-          : "当前生成步输入单个词元，经三组独立投影矩阵生成本步 q、k、v",
-        formulaTex: isPrefill ? "Q=HW^Q,\\; K=HW^K,\\; V=HW^V" : "q_t=h_tW^Q,\\; k_t=h_tW^K,\\; v_t=h_tW^V",
+          ? "每条序列并行输入 N 个词元。投影后分头，按批量、头数、位置数、头宽排列"
+          : "每条序列输入 1 个词元。投影后分头，按批量、头数、位置数、头宽排列",
+        formulaTex: isPrefill
+          ? "X=\\operatorname{split}(HW^X),\\quad X\\in\\{Q,K,V\\}"
+          : "X=\\operatorname{split}(h_t W^X),\\quad X\\in\\{Q,K,V\\}",
       },
       {
         id: "cache",
         opIds: ["kv"],
         label: "2. 独立 Key / Value 缓存",
         caption: isPrefill
-          ? "整段 K、V 批量写入各自缓存块，显存占用随序列长度线性增长"
-          : "本步 k、v 追加到各自 KV Cache 尾部，解码读取带宽随上下文线性增长",
-        formulaTex: `\\text{KV}_{\\text{tok}} = 2 \\cdot ${qHeads} \\cdot ${headDim}`,
+          ? "整段 K、V 写入缓存。每个样本、每个头各有 N 个位置"
+          : "在已有 N−1 个位置后追加本步 k、v，缓存长度达到 N",
+        formulaTex: "\\#\\mathrm{KV} = B N H_q (d_k + d_v)",
       },
       {
         id: "score",
@@ -354,22 +356,23 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["Qproj", "Kproj", "v", "norm"],
         label: "1. 多 Q 与少 KV 投影",
         caption: `保留 ${qHeads} 个独立查询头，将 K、V 投影头数压缩至 ${kvHeads} 组`,
-        formulaTex: `H_q=${qHeads},\\; H_{kv}=${kvHeads},\\; g=\\lfloor h / ${Math.max(1, Math.round(qHeads / kvHeads))}\\rfloor`,
+        formulaTex: "g(i)=\\lfloor i / (H_q/H_{kv})\\rfloor",
       },
       {
         id: "cache",
         opIds: ["kv"],
         label: "2. 分组共享 KV 缓存",
-        caption: `每 ${Math.max(1, Math.round(qHeads / kvHeads))} 个查询头共用 1 份 KV 缓存，直接砍掉 ${Math.round((1 - kvHeads / qHeads) * 100)}% 显存与读宽`,
-        formulaTex: `\\text{KV}_{\\text{tok}} = 2 \\cdot ${kvHeads} \\cdot ${headDim}`,
+        caption: `每 ${Math.max(1, Math.round(qHeads / kvHeads))} 个查询头共用 1 份 KV 缓存，较相同头宽的 MHA 节省 ${Math.round((1 - kvHeads / qHeads) * 100)}% KV 缓存`,
+        formulaTex: "\\#\\mathrm{KV} = B N H_{kv} (d_k + d_v)",
       },
       {
         id: "score",
         opIds: ["attn-score", "softmax", "Qnorm", "Knorm", "q"],
         label: "3. 分组打分与 Softmax",
         caption: "同组查询头虽读同一份 Key，但各自独立打分，仍可关注不同历史词元",
-        formulaTex:
-          "a^{(h)} = \\operatorname{softmax}\\!\\left(\\tfrac{q^{(h)} (K^{(g)})^\\top}{\\sqrt{d_k}}\\right)",
+        formulaTex: isPrefill
+          ? "A_i = \\operatorname{softmax}\\!\\left(\\tfrac{Q_i K_{g(i)}^\\top}{\\sqrt{d_k}}+M\\right)"
+          : "a_{t,i} = \\operatorname{softmax}\\!\\left(\\tfrac{q_{t,i} K_{g(i)}^\\top}{\\sqrt{d_k}}\\right)",
       },
       {
         id: "out",
@@ -378,7 +381,9 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         caption: isPrefill
           ? "按各头权重聚合共享 Value，多头拼接经输出矩阵写回主干"
           : "按各头权重读出共享 Value，拼接投影后进入下一词自回归生成",
-        formulaTex: "u_t = \\operatorname{Concat}_h\\!\\left(a^{(h)} V^{(g)}\\right) W^O",
+        formulaTex: isPrefill
+          ? "U=\\operatorname{Concat}_i(A_i V_{g(i)})W^O"
+          : "u_t=\\operatorname{Concat}_i(a_{t,i}V_{g(i)})W^O",
       },
     ],
     mla: [
@@ -418,16 +423,22 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         caption: noPE
           ? "内容分数与共享键分数相加，再做 Softmax 归一化。"
           : "内容潜空间分数与解耦 RoPE 位置分数相加，经 Softmax 归一化",
-        formulaTex: noPE
-          ? "s_t = \\tfrac{\\tilde{q}_t^C (C^{KV})^\\top + q_t^S (K^S)^\\top}{\\sqrt{d_h}}"
-          : "s_t = \\tfrac{\\tilde{q}_t^C (C^{KV})^\\top + q_t^R (K^R)^\\top}{\\sqrt{d_h^C + d_h^R}}",
+        formulaTex: isPrefill
+          ? `S=\\tfrac{Q^C(K^C)^\\top + S^{${noPE ? "S" : "R"}}}{\\sqrt{d_k}}+M`
+          : noPE
+            ? "s_t = \\tfrac{\\tilde{q}_t^C (C^{KV})^\\top + q_t^S (K^S)^\\top}{\\sqrt{d_k}}"
+            : "s_t = \\tfrac{\\tilde{q}_t^C (C^{KV})^\\top + q_t^R (K^R)^\\top}{\\sqrt{d_k}}",
       },
       {
         id: "out",
         opIds: ["out", "reduce", "output-gate", "gate", "post-norm"],
-        label: "5. 潜空间聚合与输出",
-        caption: "先在低秩潜空间完成加权聚合，最后一次性恢复值空间并投影回残差流",
-        formulaTex: "u_t = \\operatorname{Concat}_h\\!\\left((a_{t,h} C^{KV}) W^{UV}_h\\right) W^O",
+        label: isPrefill ? "5. 加权聚合与输出" : "5. 潜空间聚合与输出",
+        caption: isPrefill
+          ? "按各头权重汇总展开后的 Value，拼接并投影回残差流"
+          : "先在低秩潜空间完成加权聚合，最后一次性恢复值空间并投影回残差流",
+        formulaTex: isPrefill
+          ? "U = \\operatorname{Concat}_h(A_h V_h)W^O"
+          : "u_t = \\operatorname{Concat}_h\\!\\left((a_{t,h} C^{KV}) W^{UV}_h\\right) W^O",
       },
     ],
     csa: [

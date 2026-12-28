@@ -4,12 +4,16 @@ import { Icon } from "../../../visuals"
 import { CanvasFullscreenButton, type CanvasControls } from "../../DiagramCanvas"
 import { Formula } from "../../Formula"
 import { cn, iconButton, segmented, segmentedItem } from "../../styles"
+import type { Dimensions, DimensionMode } from "./dimensions"
 import { DrillDiagramView } from "./DrillDiagrams"
 import { MainFlowDiagram, flowOriginY } from "./MainFlowDiagram"
 import { DRILLS_FOR_ARCH, type ArchSpec, type DrillId, type NodeInspectInfo } from "./spec"
 
 export function ArchitectureFlowView(p: {
   spec: ArchSpec
+  dims: Dimensions
+  dimensionMode: DimensionMode
+  onDimensionModeChange: (mode: DimensionMode) => void
   resetKey: string
   stage: number
   queryNote?: string
@@ -21,6 +25,7 @@ export function ArchitectureFlowView(p: {
   onFullscreen: () => void
 }) {
   const spec = () => p.spec
+  const contextLen = createMemo(() => p.dims.n)
   const drills = createMemo(() => (p.spec.hca ? [] : DRILLS_FOR_ARCH[p.spec.arch]))
   const maxStage = createMemo(() => Math.max(0, spec().steps.length - 1))
 
@@ -70,7 +75,7 @@ export function ArchitectureFlowView(p: {
   )
 
   createEffect(
-    () => p.phase,
+    () => `${p.phase}:${contextLen()}`,
     () => {
       setPlaying(false)
       setHoverInspect(null)
@@ -83,7 +88,7 @@ export function ArchitectureFlowView(p: {
   const [availableWidth, setAvailableWidth] = createSignal(0)
   let following = false
   function followStep(complete: boolean) {
-    if (complete || surface.clientWidth >= 640) {
+    if (complete || stage() === 0 || surface.clientWidth >= 640) {
       if (following) controls?.fit()
       following = false
       return
@@ -239,6 +244,31 @@ export function ArchitectureFlowView(p: {
           </For>
         </div>
       </Show>
+      <Show when={!drill() || drill() === "absorb" || drill() === "compressor" || drill() === "indexer"}>
+        <div class={cn(segmented, "max-sm:order-2")} role="group" aria-label="张量维度">
+          <For each={["symbol", "value"] as const}>
+            {(mode) => (
+              <button
+                type="button"
+                class={cn(segmentedItem, "max-sm:px-1.5")}
+                aria-pressed={pressed(p.dimensionMode === mode)}
+                onClick={() => p.onDimensionModeChange(mode)}
+              >
+                {mode === "symbol" ? "符号" : "数值"}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={!drill() && spec().arch === "rope"}>
+        <span class="text-caption text-soft">单头 · 每个位置</span>
+      </Show>
+      <Show when={drill() === "absorb"}>
+        <span class="text-caption text-soft">单样本 · 单头</span>
+      </Show>
+      <Show when={drill() === "compressor" || drill() === "indexer"}>
+        <span class="text-caption text-soft">单样本示意</span>
+      </Show>
       <Show when={drills().length > 0}>
         <div
           class={cn(segmented, "max-w-full flex-wrap", !drill() && "max-sm:order-last")}
@@ -302,6 +332,7 @@ export function ArchitectureFlowView(p: {
           fallback={
             <MainFlowDiagram
               toolbar={views()}
+              dims={p.dims}
               controls={(value) => (controls = value)}
               onViewport={(width) => setAvailableWidth(width)}
               onFullscreen={p.onFullscreen}
@@ -322,6 +353,7 @@ export function ArchitectureFlowView(p: {
           {(activeDrill) => (
             <DrillDiagramView
               drill={activeDrill()}
+              dims={p.dims}
               spec={spec()}
               phase={p.phase}
               onPhaseChange={p.onPhaseChange}
@@ -384,7 +416,7 @@ export function ArchitectureFlowView(p: {
                     }
                   >
                     {(tex) => (
-                      <span class="shrink-0 text-caption font-medium text-ink">
+                      <span class="scroll-surface max-w-full overflow-x-auto py-0.5 text-caption font-medium text-ink">
                         <Formula tex={tex()} />
                       </span>
                     )}

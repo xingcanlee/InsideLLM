@@ -19,6 +19,7 @@ import {
 } from "../styles"
 import { DetailDrawer } from "./DetailDrawer"
 import { EvolutionMapDialog } from "./EvolutionMapDialog"
+import { flowDimensions, type DimensionMode } from "./flow/dimensions"
 import { ArchitectureFlowView } from "./flow/ArchitectureFlowView"
 import { SPINE_SCENES, buildArchSpec, isMainSpineScene, spineArchForScene } from "./flow/spec"
 import { MemoryPanel } from "./MemoryPanel"
@@ -58,6 +59,16 @@ export function AttentionLab(p: { c: Controller }) {
     return Math.min(lab().stage ?? last, last)
   })
   const bounds = createMemo(() => (bound() ? queryBounds(lesson(), lab().contextLen) : undefined))
+  const [dimensionMode, setDimensionMode] = createSignal<DimensionMode>("symbol")
+  const dims = createMemo(() =>
+    flowDimensions(
+      spec(),
+      phase(),
+      lab().contextLen,
+      dimensionMode(),
+      spec().steps[activeFlowStage()].id === "loop" ? bounds()?.second : bounds()?.first,
+    ),
+  )
   const queryNote = createMemo(() => {
     const result = bounds()
     if (!result || result.budget.isRecurrent) return
@@ -235,6 +246,9 @@ export function AttentionLab(p: { c: Controller }) {
       >
         <ArchitectureFlowView
           spec={spec()}
+          dims={dims()}
+          dimensionMode={dimensionMode()}
+          onDimensionModeChange={setDimensionMode}
           resetKey={`${arch()}:${model().id}:${layer().index}:${lab().free}`}
           stage={activeFlowStage()}
           queryNote={queryNote()}
@@ -309,6 +323,7 @@ export function AttentionLab(p: { c: Controller }) {
           lesson={lesson()}
           contextLen={lab().contextLen}
           group={c.route.group}
+          dims={dims()}
           flowSteps={spec().steps}
           activeFlowStage={activeFlowStage()}
           queryNote={queryNote()}

@@ -52,7 +52,7 @@ function seededActivations(seed: number, count: number): number[] {
   return raw
 }
 
-function segmentFill(val: number, tone: FlowTone): string {
+export function segmentFill(val: number, tone: FlowTone): string {
   const clamped = Math.max(0, Math.min(1, val))
   const pct = Math.round(12 + clamped * 76)
   const baseColor = tone === "slate" ? "var(--color-ink-mark)" : STROKE[tone]
@@ -148,7 +148,7 @@ export function Reveal(p: { show: boolean; dim?: boolean; children: JSX.Element 
       class="motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out"
       style={{
         opacity: p.show ? (p.dim ? 0.38 : 1) : 0,
-        visibility: p.show ? "visible" : "hidden",
+        display: p.show ? undefined : "none",
         "pointer-events": p.show ? "auto" : "none",
       }}
     >
@@ -203,8 +203,8 @@ export function Inspectable(p: {
 
 // Illustrative scores are normalized exactly, including an optional zero-logit sink.
 export const sampleScores = [0.32, 0.9, 0.46, 0.14, 0.68]
-export function sampleWeights(sink: boolean) {
-  const terms = sampleScores.map(Math.exp)
+export function sampleWeights(sink: boolean, scores = sampleScores) {
+  const terms = scores.map(Math.exp)
   const denominator = terms.reduce((a, b) => a + b, sink ? 1 : 0)
   return terms.map((v) => v / denominator)
 }
@@ -569,6 +569,17 @@ export function CacheStack(p: {
         )}
       </Show>
 
+      <Show when={p.rows.length === 0}>
+        <text
+          x={p.x + p.w / 2}
+          y={p.y + p.h / 2 + 4}
+          text-anchor="middle"
+          fill="var(--color-soft)"
+          style={svgTextStyle(12, 500)}
+        >
+          暂无有效位置
+        </text>
+      </Show>
       <For each={Array.from({ length: p.rows.length }, (_, i) => i)}>
         {(i) => {
           const row = () => p.rows[i]
@@ -710,6 +721,8 @@ export function ModuleBox(p: {
   const footerH = () => (showDrillFooter() ? 19 : 0)
   const bodyH = () => p.h - footerH()
   const hasSub = () => Boolean(p.subtitle || p.subtitleTex)
+  // Leave room for superscripts above a formula in taller modules.
+  const titleGap = () => (p.subtitleTex && bodyH() >= 60 ? 8 : 4)
   const clipId = () => `mod-clip-${Math.round(p.x)}-${Math.round(p.y)}-${Math.round(p.w)}-${Math.round(p.h)}`
   return (
     <Inspectable
@@ -770,7 +783,7 @@ export function ModuleBox(p: {
         fallback={
           <text
             x={p.x + p.w / 2}
-            y={p.y + (hasSub() ? bodyH() / 2 - 4 : bodyH() / 2 + 4.5)}
+            y={p.y + (hasSub() ? bodyH() / 2 - titleGap() : bodyH() / 2 + 4.5)}
             text-anchor="middle"
             fill="var(--color-ink)"
             style={svgTextStyle(11.5, 700)}

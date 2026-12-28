@@ -943,6 +943,31 @@ try {
       hasHeader: !!document.querySelector("header .logo"),
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     }))
+    assert.doesNotMatch(await el("[data-attention-lab] .boardBar").innerText(), /批量 B|上下文 N|色块示意/)
+    if (scene === "delta") {
+      const tops = await el('[data-inspect-id="delta-rule"] math mi[mathvariant="normal"]').evaluateAll(
+        (ids) => ids.filter((id) => id.textContent === "T").map((id) => id.getBoundingClientRect().top),
+      )
+      assert.equal(tops.length, 2)
+      assert.ok(Math.abs(tops[0] - tops[1]) < 1, "nested transposes must align")
+    }
+    const mode = page.getByRole("group", { name: "张量维度" })
+    const shape = () =>
+      el("[data-attention-lab] .paper math").evaluateAll((nodes) =>
+        nodes.map((node) => node.textContent).filter((text) => text.includes("×")),
+      )
+    await mode.getByRole("button", { name: "符号" }).click()
+    assert.ok(
+      (await shape()).some((text) => text.startsWith("B×")),
+      "missing batch axis in " + scene,
+    )
+    await mode.getByRole("button", { name: "数值" }).click()
+    assert.ok(
+      (await shape()).some((text) => text.startsWith("1×")),
+      "missing numeric shape in " + scene,
+    )
+    assert.ok(!(await shape()).some((text) => text.startsWith("B×")), "mixed shape modes in " + scene)
+    await mode.getByRole("button", { name: "符号" }).click()
     assert.equal(stats.selects, 0, "native <select> found in " + scene)
     assert.ok(stats.math > 0, "missing Temml <math> in " + scene)
     assert.equal(stats.hasHeader, true, "missing global Switcher in " + scene)
@@ -955,6 +980,31 @@ try {
   await page.getByRole("button", { name: "公式与源码" }).click()
   await verify('dialog[open] [aria-current="step"]', "Softmax")
   await el('dialog[open] [aria-current="step"] math').first().waitFor()
+  // The diagram and the current derivation use different base sizes, but the
+  // fraction must not shrink the radical or reduce its index a second time.
+  const scoreMath = await el(
+    'svg.paper math:has(mfrac), dialog[open] [aria-current="step"] math:has(mfrac)',
+  ).evaluateAll((nodes) =>
+    nodes.map((math) => {
+      const size = (node) => parseFloat(getComputedStyle(node).fontSize)
+      const box = math.closest("foreignObject, .scroll-surface").getBoundingClientRect()
+      const rect = math.getBoundingClientRect()
+      return {
+        font: getComputedStyle(math).fontFamily,
+        base: size(math),
+        variable: size(math.querySelector("msqrt mi")),
+        index: size(math.querySelector("msqrt msub > :last-child")),
+        fits: rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1,
+      }
+    }),
+  )
+  assert.equal(scoreMath.length, 2)
+  assert.equal(scoreMath[0].font, scoreMath[1].font)
+  for (const { base, variable, index, fits } of scoreMath) {
+    assert.equal(variable, base)
+    assert.ok(index > 0.6 * base && index < base, "unexpected radical subscript size")
+    assert.ok(fits, "attention score fraction clipped")
+  }
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: "显存估算" }).click()
   await verify("dialog[open]", "示例单层")
@@ -968,6 +1018,19 @@ try {
   await el("dialog[open] summary:focus").waitFor()
   await page.keyboard.press("Space")
   assert.equal(await customLength.isVisible(), false)
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Decode", exact: true }).click()
+  await page.getByRole("group", { name: "张量维度" }).getByRole("button", { name: "数值" }).click()
+  await verify('[data-inspect-id="mha-k"]', "1×32×1×128")
+  await verify('[data-inspect-id="mha-kcache"]', "1×32×4095×128")
+  await el('[data-inspect-id="mha-kcache"]').press("Enter")
+  await el('[aria-label="聚焦固定图元"]').waitFor()
+  await page.getByRole("button", { name: "符号", exact: true }).click()
+  await el('[aria-label="聚焦固定图元"]').waitFor()
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "公式与源码" }).click()
+  await el("dialog[open] summary").filter({ hasText: "张量维度对照" }).click()
+  await verify("dialog[open] dl", "N=4095")
   await page.keyboard.press("Escape")
   await page.goto(base + "#/dsv41/layer/24/attn")
   await el(".modulePanel").waitFor()

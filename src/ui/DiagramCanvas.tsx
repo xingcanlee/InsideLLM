@@ -33,6 +33,10 @@ export function DiagramCanvas(p: {
   width: number
   height: number
   originY?: number
+  // Measure visible SVG content on a layout change. Manual layer views follow their anchor.
+  fitContent?: boolean
+  contentKey?: object
+  anchorY?: number
   label: string
   children: JSX.Element
   grid?: boolean
@@ -69,8 +73,9 @@ export function DiagramCanvas(p: {
       setScale(e.transform.k)
     })
   // Each layout has its own coordinates. Reuse a camera only while those bounds match.
-  const views = new Map<string, { cx: number; cy: number; zoom: number; w: number; h: number }>()
-  let last: { x: number; y: number; k: number; w: number; h: number; key?: string } | undefined
+  type Frame = { cx: number; cy: number; w: number; h: number; anchorY?: number }
+  const views = new Map<string, Frame & { zoom: number; scale: number; x: number; y: number }>()
+  let last: (Frame & { x: number; y: number; k: number; key?: string }) | undefined
   const padSize = () => p.padding ?? (p.contentHeight === undefined && !p.controls ? 16 : 6)
   function fit(keep = false) {
     const { clientWidth: x, clientHeight: y } = surface,
@@ -78,23 +83,59 @@ export function DiagramCanvas(p: {
     if (x <= 2 * pad || y <= 2 * pad) return
     // Keep the previous frame inside the viewport while the rows reflow.
     surface.setAttribute("viewBox", "0 0 " + x + " " + y)
-    const k = Math.min((x - 2 * pad) / p.width, (y - 2 * pad) / p.height, p.maxFit ?? 1.55)
+    const box = p.fitContent ? drawing.getBBox() : undefined
+    const bounds = box?.width && box.height ? box : undefined
+    const width = bounds?.width ?? p.width
+    const height = bounds?.height ?? p.height
+    const k = Math.min((x - 2 * pad) / width, (y - 2 * pad) / height, p.maxFit ?? 1.55)
     const prev = last
-    last = { x, y, k, w: p.width, h: p.height, key: p.viewKey }
+    const centerX = bounds ? bounds.x + bounds.width / 2 : p.width / 2
+    const centerY = bounds ? bounds.y + bounds.height / 2 : p.height / 2
+    last = {
+      x,
+      y,
+      k,
+      w: p.width,
+      h: p.height,
+      cx: centerX,
+      cy: centerY,
+      key: p.viewKey,
+      anchorY: p.anchorY,
+    }
     setFitScale(k)
+    const halfWidth = width / 2 + (x * 0.36) / k
+    const halfHeight = height / 2 + (y * 0.36) / k
     behavior.translateExtent([
-      [(-x * 0.36) / k, (-y * 0.36) / k],
-      [p.width + (x * 0.36) / k, p.height + (y * 0.36) / k],
+      [centerX - halfWidth, centerY - halfHeight],
+      [centerX + halfWidth, centerY + halfHeight],
     ])
     if (prev?.key) {
       const t = zoomTransform(surface)
       const [cx, cy] = t.invert([prev.x / 2, prev.y / 2])
-      views.set(prev.key, { cx, cy, zoom: t.k / prev.k, w: prev.w, h: prev.h })
+      // Only a manual camera follows the same stage across layers. Fit stays centered.
+      const moved =
+        Math.abs(t.k - prev.k) > 1e-6 || Math.abs(cx - prev.cx) > 0.5 || Math.abs(cy - prev.cy) > 0.5
+      if (!moved) views.delete(prev.key)
+      else
+        views.set(prev.key, {
+          cx,
+          cy,
+          zoom: t.k / prev.k,
+          scale: t.k,
+          x: prev.x,
+          y: prev.y,
+          w: prev.w,
+          h: prev.h,
+          anchorY: prev.anchorY,
+        })
     }
     const view = keep && p.viewKey && views.get(p.viewKey)
     if (view && view.w === p.width && view.h === p.height) {
-      const { cx, cy } = view
-      const z = Math.min(max, Math.max(min, k * view.zoom))
+      const { cx } = view
+      const cy =
+        view.cy + (view.anchorY !== undefined && p.anchorY !== undefined ? p.anchorY - view.anchorY : 0)
+      const sameViewport = view.x === x && view.y === y
+      const z = sameViewport ? view.scale : Math.min(max, Math.max(min, k * view.zoom))
       select(surface).call(
         behavior.transform,
         zoomIdentity.translate(x / 2 - z * cx, y / 2 - z * cy).scale(z),
@@ -103,7 +144,7 @@ export function DiagramCanvas(p: {
     }
     select(surface).call(
       behavior.transform,
-      zoomIdentity.translate((x - p.width * k) / 2, (y - p.height * k) / 2).scale(k),
+      zoomIdentity.translate(x / 2 - centerX * k, y / 2 - centerY * k).scale(k),
     )
   }
   function reveal(x: number, y: number, w: number, h: number) {
@@ -161,7 +202,7 @@ export function DiagramCanvas(p: {
     },
   )
   createEffect(
-    () => [p.width, p.height, p.viewKey],
+    () => [p.width, p.height, p.viewKey, p.contentKey, p.anchorY, p.fitContent],
     () => untrack(() => fit(true)),
   )
   let previousFullscreen: boolean | undefined
@@ -260,7 +301,8 @@ export function DiagramCanvas(p: {
           aria-label={p.label}
         >
           <ArrowTip />
-          <g ref={drawing}>
+          {/* Keep text bounds independent of the previous zoom when fitting a new step. */}
+          <g ref={drawing} text-rendering={p.fitContent ? "geometricPrecision" : undefined}>
             {p.originY ? <g transform={`translate(0 ${-p.originY})`}>{p.children}</g> : p.children}
           </g>
         </svg>

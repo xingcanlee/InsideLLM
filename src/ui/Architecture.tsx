@@ -16,7 +16,7 @@ import { LayerPreview, type Preview } from "./BackbonePreview"
 import { createEffect, createMemo, createSignal, lazy, Show, untrack } from "solid-js"
 const Formula = lazy(() => import("./Formula"), { export: "Formula" })
 import { DiagramCanvas } from "./DiagramCanvas"
-import { LayerFigure, layerHeight, NarrowLayer, narrowHeight } from "./LayerFigure"
+import { LayerFigure, layerAnchorY, layerHeight, NarrowLayer, narrowHeight } from "./LayerFigure"
 import { ModelFigure } from "./Overview"
 import { Legend } from "./Legend"
 import { overviewLayout } from "../domain/panorama"
@@ -198,6 +198,12 @@ export function Architecture(p: View & { overview: boolean }) {
     const g = region()
     return g ? `${g.width}/${g.active?.start ?? "closed"}` : undefined
   }
+  const viewKey = () => {
+    if (p.overview) return region() ? "regions" : "all"
+    // A close-up of Decode's output may have no counterpart in the cache-only view.
+    const layout = small() ? "narrow" : "wide"
+    return layout + "/" + (p.ctx.phase === "prefill" ? "prefill-" + p.ctx.l.index : "decode")
+  }
   const height = () =>
     region() ? regionHeight() : (map()?.height ?? (small() ? narrowHeight(m) : layerHeight(m)))
   const tall = () => {
@@ -228,16 +234,19 @@ export function Architecture(p: View & { overview: boolean }) {
         <DiagramCanvas
           grid={!p.overview}
           toolbar={toolbar()}
-          maxFit={fullscreen() ? 2.4 : region() ? 1.14 : undefined}
+          maxFit={fullscreen() ? 2.4 : !p.overview ? 2.1 : region() ? 1.14 : undefined}
           fullscreen={fullscreen()}
           onFullscreen={() => setFullscreen((v) => !v)}
           onViewport={measure}
           width={region()?.width ?? map()?.width ?? (small() ? 412 : 1100)}
           height={height()}
+          fitContent={!p.overview}
+          contentKey={p.overview ? undefined : p.ctx}
+          anchorY={p.overview ? undefined : layerAnchorY(p.ctx, small())}
           label={p.overview ? "模型架构图" : "层结构图"}
           contentHeight={p.overview ? tall() : undefined}
           minContentHeight={p.overview && width() >= 880 ? Math.ceil(height() * 0.8) + 12 : undefined}
-          viewKey={p.overview ? (region() ? "regions" : "all") : small() ? "narrow" : "wide"}
+          viewKey={viewKey()}
         >
           {p.overview ? (
             <>

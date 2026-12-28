@@ -141,13 +141,40 @@
     }
 
     & .formula math {
-      font-family: "Cambria Math", "STIX Two Math", math, var(--cjk);
+      font-family: var(--font-math);
       font-size: 1.1em;
+      font-style: normal;
+      font-weight: 400;
+      line-height: normal;
       letter-spacing: normal;
     }
-    /* Some Linux math fallbacks omit the radical even when the radicand renders. */
-    & .formula msqrt {
+    /* Keep the first fraction at text size even in inline labels. Native
+       MathML still shrinks scripts and nested fractions. */
+    & .formula mfrac:not(:is(mfrac, msqrt, msub, msup, msubsup) mfrac) {
+      math-style: normal;
+    }
+    & .formula mfrac > :last-child,
+    & .formula msqrt,
+    & .formula mover > :first-child {
+      math-shift: compact;
+    }
+    /* Some Linux math fallbacks omit radicals and combining accents. */
+    & .formula msqrt,
+    & .formula mover > mo[stretchy="false"] {
       font-family: "Cambria Math", "STIX Two Math", "DejaVu Math TeX Gyre", "DejaVu Serif", math, var(--cjk);
+    }
+    & .formula msqrt > :only-child {
+      padding: 0.08em 0.08em 0;
+    }
+    & .formula mover > mo[stretchy="false"] {
+      translate: 0.04em 0.035em;
+    }
+    /* Temml marks scripts whose italic base needs extra clearance. */
+    & .formula :is(.tml-sml-pad, .tml-med-pad, .tml-lrg-pad) {
+      padding-inline-start: 0.08em;
+    }
+    & .formula msubsup:has(> mover) > :last-child {
+      padding-inline-start: 0.1em;
     }
     & .formula math .greek-id {
       text-transform: none;
@@ -163,14 +190,10 @@
     }
 
     & :is(dl dd, .opShape, .ports button, .meta) .formula math {
-      font: 500 14px var(--font-sans);
+      font-size: 14px;
     }
     & .ports .opEquation math {
-      font:
-        normal 17px "Cambria Math",
-        "STIX Two Math",
-        math,
-        var(--cjk);
+      font-size: 17px;
     }
     & .graphSurface .edge {
       stroke: var(--color-wire-edge);
@@ -279,7 +302,7 @@
 
   .explorer .graphSurface {
     & .rowShape .formula math {
-      font: 500 14px var(--font-sans);
+      font-size: 14px;
       color: var(--color-soft);
     }
 

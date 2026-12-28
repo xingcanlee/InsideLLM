@@ -1,3 +1,5 @@
+import { flowDimensions } from "../src/ui/attention-lab/flow/dimensions"
+import type { SpineArch } from "../src/ui/attention-lab/flow/spec"
 import { describe, expect, it } from "vitest"
 import temml from "temml"
 import { graphFor } from "../src/domain/graph"
@@ -147,6 +149,8 @@ describe("bound attention diagrams", () => {
             expect(m.layers[spec.reuseLayer].selection).toBe(spec.reindexLayer ?? l.kv)
         }
         for (const step of spec.steps) formulas.add(step.formulaTex)
+        for (const step of buildArchSpec(spec.arch, m, l, true, "prefill").steps)
+          formulas.add(step.formulaTex)
       }
     for (const tex of formulas) {
       expect(tex).not.toMatch(/null|undefined|NaN/)
@@ -199,5 +203,60 @@ describe("Attention memory and read budgets", () => {
         expect(b.mainReadUpperBound).toBe(budget + (n === 0 && attention === "MSA" ? size : n))
       }
     }
+  })
+})
+
+describe("logical attention shapes", () => {
+  const example = (arch: SpineArch) => buildArchSpec(arch, models[0], models[0].layers[0], false, "prefill")
+  it("shows extra hidden-state sheets only for multi-token inputs in both MHA and CSA", () => {
+    for (const arch of ["mha", "csa"] as const) {
+      const spec = example(arch)
+      expect(flowDimensions(spec, "prefill", 8, "symbol").sequenceStack).toBe(2)
+      expect(flowDimensions(spec, "prefill", 1, "value").sequenceStack).toBe(0)
+      expect(flowDimensions(spec, "decode", 8, "value").sequenceStack).toBe(0)
+    }
+  })
+  it("keeps fused weights unbatched and separates new tokens from cached positions", () => {
+    const s = example("mha")
+    const pre = flowDimensions(s, "prefill", 8, "symbol")
+    const step = flowDimensions(s, "decode", 8, "value")
+    expect(pre.input.tex).toBe(String.raw`B \times N \times d`)
+    expect(pre.q.tex).toBe(String.raw`B \times H_q \times N \times d_k`)
+    expect(pre.wv.tex).toBe(String.raw`d \times (H_q \cdot d_v)`)
+    expect(pre.wo.tex).toBe(String.raw`(H_q \cdot d_v) \times d`)
+    expect(pre.kCache.tex).toBe(pre.k.tex)
+    expect(pre.scores.tex).toBe(String.raw`B \times H_q \times N \times N`)
+    expect(step.k.tex).toBe(String.raw`1 \times 32 \times 1 \times 128`)
+    expect(step.kCache.tex).toBe(String.raw`1 \times 32 \times 8 \times 128`)
+    expect(step.scores.tex).toBe(String.raw`1 \times 32 \times 1 \times 8`)
+    expect(step.wq.tex).toBe(String.raw`4096 \times 4096`)
+    expect(step.wq.shapeTex).toBe(pre.wq.shapeTex)
+  })
+  it("distinguishes grouped keys, shared latents and the recurrent state", () => {
+    const gqa = flowDimensions(example("gqa"), "prefill", 12, "value")
+    expect(gqa.kCache.tex).toBe(String.raw`1 \times 8 \times 12 \times 128`)
+    expect(gqa.readout.tex).toBe(String.raw`1 \times 32 \times 12 \times 128`)
+    const mla = flowDimensions(example("mla"), "decode", 12, "value")
+    expect(mla.latentCache.tex).toBe(String.raw`1 \times 12 \times 576`)
+    expect(mla.readout.tex).toBe(String.raw`1 \times 128 \times 1 \times 128`)
+    expect(mla.q.tex).toBe(String.raw`1 \times 128 \times 1 \times 192`)
+    const delta = bound("qwen35-27b", 0)
+    expect(flowDimensions(delta, "prefill", 128, "value").state.tex).toBe(
+      String.raw`1 \times 48 \times 128 \times 128`,
+    )
+    expect(flowDimensions(delta, "decode", 1, "symbol").state.tex).toBe(
+      String.raw`B \times H_v \times d_k \times d_v`,
+    )
+  })
+  it("limits reads by available history, including zero completed slots and bound overrides", () => {
+    const csa = flowDimensions(example("csa"), "decode", 3, "value")
+    expect(csa.longCache.tex).toBe(String.raw`1 \times 0 \times 512`)
+    expect(csa.scores.tex).toBe(String.raw`1 \times 128 \times 1 \times 3`)
+    for (const arch of ["swa", "dsa", "blocks"] as const) {
+      expect(flowDimensions(example(arch), "decode", 1, "value").read).toBe(1)
+    }
+    // CSA2 can read a shared long-range slot and a private window entry for the same position.
+    expect(flowDimensions(example("csa2"), "decode", 1, "value").read).toBe(2)
+    expect(flowDimensions(bound("glm54", 26), "decode", 129, "value", 257).scores.tex).toMatch(/times 257$/)
   })
 })

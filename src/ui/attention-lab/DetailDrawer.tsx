@@ -14,6 +14,7 @@ import { Facts } from "../Facts"
 import { Disclosure } from "../Disclosure"
 import { Formula } from "../Formula"
 import { button, cn, dialogHeader, dialogStyle, iconButton, paragraph, primaryButton } from "../styles"
+import type { Dimensions } from "./flow/dimensions"
 import { modulePath, type BuildStep } from "./flow/spec"
 
 const SCENE_PAPERS: Record<SceneId, { label: string; url: string }> = {
@@ -34,6 +35,7 @@ const SCENE_PAPERS: Record<SceneId, { label: string; url: string }> = {
 
 export function DetailDrawer(p: {
   lesson: LabLesson
+  dims: Dimensions
   flowSteps: BuildStep[]
   activeFlowStage: number
   queryNote?: string
@@ -196,6 +198,26 @@ export function DetailDrawer(p: {
               ），维度与执行路径可能不同。
             </p>
           </Show>
+          <Disclosure class="mb-2" label="张量维度对照" meta={p.bound ? "当前模型" : "教学示例"}>
+            <p class="mb-2 text-caption leading-relaxed text-body">
+              {p.lesson.scene === "rope"
+                ? "图中按单头、单个位置标注。"
+                : "分头后的轴依次为批量、头数、位置数、头宽。Prefill 输入 N 个位置，Decode 每条序列输入 1 个位置。"}
+              权重由整个批次共用。图中标注逻辑形状，色块仅作示意。实际实现可以合并词元或分页存储。
+            </p>
+            <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1 text-caption">
+              <For each={p.dims.legend}>
+                {(entry) => (
+                  <>
+                    <dt class="text-ink">
+                      <Formula tex={`${entry[0][0]} = ${entry[0][1]}`} />
+                    </dt>
+                    <dd class="text-body">{entry[1]}</dd>
+                  </>
+                )}
+              </For>
+            </dl>
+          </Disclosure>
           <ol class="space-y-2.5">
             <For each={p.flowSteps}>
               {(fs, idx) => {

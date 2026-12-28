@@ -11,248 +11,21 @@ import {
   VectorBar,
   WeightBox,
   svgTextStyle,
-  sampleScores,
-  sampleWeights,
   tonePale,
   toneStroke,
   toneWash,
 } from "./FlowPrimitives"
-import { fmtComma, type ArchSpec, type DrillId, type NodeInspectInfo } from "./spec"
+import { LatentProjections } from "./LatentProjections"
+import { HeadProjections } from "./DenseFlow"
+import type { Dimensions } from "./dimensions"
+import { InputTokenNode, RightAttentionColumn } from "./AttentionColumn"
+import type { ArchSpec, DrillId, NodeInspectInfo } from "./spec"
 
 const SWA_SLOTS = ["槽 0 · 覆写", "槽 1 · 历史", "槽 2 · 历史", "槽 3 · 最新"]
 const DSA_TOKENS = ["<BOS>", "深度", "求索", "模型", "百万", "推理"]
 
-/** Compact Right Attention Column shared by SWA, DSA, MSA/QSA */
-function CompactRightAttention(p: {
-  spec: ArchSpec
-  phase: Phase
-  showScores: boolean
-  showOutput: boolean
-  scoreDimTex: string
-  scoreFormulaTex: string
-  qWireStartX: number
-  qWireY: number
-  kWireX: number
-  kWireY: number
-  vWireX: number
-  vWireY: number
-  sinkIntoSoftmax?: boolean
-  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
-}) {
-  const isPrefill = () => p.phase === "prefill"
-  const s = () => p.spec
-  const scoreX = 1004
-  const scoreW = 148
-  const mulValCx = 1078
-  const mulValCy = 352
-
-  return (
-    <>
-      <Reveal show={p.showScores}>
-        <FlowWire
-          d={`M ${p.qWireStartX} ${p.qWireY} L ${p.qWireStartX + 18} ${p.qWireY} L ${p.qWireStartX + 18} 82 L 914 82 L 914 132`}
-          tone="blue"
-        />
-        <FlowWire d={`M ${p.kWireX} ${p.kWireY} L 896 150`} tone="orange" />
-
-        <OpCircle cx={914} cy={150} tex="\otimes" tone="orange" />
-        <SvgMath
-          x={914}
-          y={184}
-          w={104}
-          h={34}
-          tex={p.scoreFormulaTex}
-          color="var(--color-body)"
-          size={10.5}
-        />
-
-        <FlowWire d={`M 932 150 L ${scoreX - 4} 150`} tone="slate" />
-
-        <text
-          x={scoreX + scoreW / 2}
-          y={104}
-          text-anchor="middle"
-          fill="var(--color-ink)"
-          style={svgTextStyle(12.5, 700)}
-        >
-          {isPrefill() ? "因果注意力分数" : "注意力分数"}
-        </text>
-        <SvgMath
-          x={scoreX + scoreW / 2}
-          y={120}
-          w={180}
-          tex={p.scoreDimTex}
-          color="var(--color-soft)"
-          size={11}
-        />
-        <VectorBar
-          x={scoreX}
-          y={139}
-          w={scoreW}
-          h={22}
-          values={sampleScores}
-          tone="orange"
-          stacked={isPrefill() ? 3 : 2}
-          inspect={{
-            id: "ext-scores",
-            title: isPrefill() ? "因果注意力分数" : "单步注意力分数",
-            shapeTex: p.scoreDimTex,
-            detail: "只对当前机制允许读取的词元/槽位集合进行缩放点积打分。",
-          }}
-          onInspect={p.onInspect}
-        />
-
-        <FlowWire d={`M ${mulValCx} 163 L ${mulValCx} 188`} tone="slate" />
-        <ModuleBox x={scoreX + 20} y={190} w={scoreW - 40} h={28} title="SOFTMAX" tone="slate" />
-        <Show when={p.sinkIntoSoftmax}>
-          <FlowWire d="M 914 204 L 1022 204" tone="orange" dashed />
-        </Show>
-        <FlowWire d={`M ${mulValCx} 220 L ${mulValCx} 248`} tone="slate" />
-
-        <text
-          x={scoreX - 10}
-          y={258}
-          text-anchor="end"
-          fill="var(--color-ink)"
-          style={svgTextStyle(12.5, 700)}
-        >
-          权重示意
-        </text>
-        <SvgMath
-          x={scoreX - 10}
-          y={274}
-          w={106}
-          align="right"
-          tex={p.scoreDimTex}
-          color="var(--color-soft)"
-          size={10.5}
-        />
-        <VectorBar
-          x={scoreX}
-          y={250}
-          w={scoreW}
-          h={22}
-          values={sampleWeights(!!p.sinkIntoSoftmax)}
-          tone="blue"
-          stacked={isPrefill() ? 3 : 2}
-          inspect={{
-            id: "ext-weights",
-            title: "归一化注意力权重",
-            shape: p.sinkIntoSoftmax ? "含 Sink 后总和为 1" : "每行和为 1",
-            detail: p.sinkIntoSoftmax
-              ? "窗口词元与可学习 Sink 共享同一分母，Sink 吸收多余概率但不贡献 Value。"
-              : "经 Softmax 转为概率分布，对选中 Value 条目加权聚合。",
-          }}
-          onInspect={p.onInspect}
-        />
-      </Reveal>
-
-      <Reveal show={p.showOutput}>
-        <FlowWire d={`M ${mulValCx} 274 L ${mulValCx} ${mulValCy - 17}`} tone="blue" />
-        <FlowWire d={`M ${p.vWireX} ${p.vWireY} L ${mulValCx - 17} ${mulValCy}`} tone="teal" />
-
-        <OpCircle cx={mulValCx} cy={mulValCy} tex="\otimes" tone="teal" />
-        <FlowWire d={`M ${mulValCx} ${mulValCy + 17} L ${mulValCx} 382`} tone="slate" />
-
-        <VectorBar x={scoreX + 18} y={384} w={scoreW - 36} h={17} segments={5} tone="teal" stacked={2} />
-        <SvgMath
-          x={scoreX + 10}
-          y={393}
-          w={74}
-          align="right"
-          tex="o_{t,i}"
-          color="var(--color-soft)"
-          size={11}
-        />
-
-        <VectorBar x={scoreX + 10} y={408} w={scoreW - 20} h={17} segments={6} tone="blue" />
-        <text
-          x={scoreX + scoreW - 4}
-          y={420}
-          text-anchor="start"
-          fill="var(--color-soft)"
-          style={svgTextStyle(10.5, 600)}
-        >
-          拼接
-        </text>
-        <FlowWire d={`M ${mulValCx} 427 L ${mulValCx} 441`} tone="slate" />
-        <WeightBox x={mulValCx - 42} y={443} w={84} h={34} tex="W^O" tone="blue" />
-        <FlowWire d={`M ${mulValCx} 479 L ${mulValCx} 494`} tone="slate" />
-        <VectorBar
-          x={scoreX + 10}
-          y={496}
-          w={scoreW - 20}
-          h={22}
-          segments={6}
-          tone="slate"
-          stacked={isPrefill() ? 2 : 0}
-          bottomTex={isPrefill() ? `N \\times ${fmtComma(s().dim)}` : `1 \\times ${fmtComma(s().dim)}`}
-        />
-        <SvgMath
-          x={scoreX + 2}
-          y={507}
-          w={110}
-          align="right"
-          tex={isPrefill() ? "U\\text{ (输出)}" : "u_t\\text{ (输出)}"}
-          color="var(--color-ink)"
-          size={11.5}
-        />
-
-        <Show when={!isPrefill()}>
-          <FlowWire d={`M ${mulValCx} 538 L ${mulValCx} 574 L 78 574 L 78 344`} tone="orange" width={1.8} />
-          <rect x={448} y={560} width={324} height={26} fill="var(--color-paper)" />
-          <SvgMath
-            x={610}
-            y={573}
-            w={316}
-            h={26}
-            tex="\text{自回归生成闭环：}\; u_t \longrightarrow h_{t+1}"
-            color="var(--color-mech-draft)"
-            size={12}
-          />
-        </Show>
-      </Reveal>
-    </>
-  )
-}
-
-function InputNode(p: {
-  spec: ArchSpec
-  phase: Phase
-  labelTex?: string
-  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
-}) {
-  const isPrefill = () => p.phase === "prefill"
-  return (
-    <g>
-      <text x={78} y={252} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(12.5, 700)}>
-        {isPrefill() ? "序列隐状态" : "当前词隐状态"}
-      </text>
-      <VectorBar
-        x={28}
-        y={287}
-        w={100}
-        h={22}
-        segments={6}
-        tone="slate"
-        stacked={isPrefill() ? 2 : 0}
-        topTex={isPrefill() ? "H_{1:N}" : (p.labelTex ?? "h_t")}
-        bottomTex={isPrefill() ? `N \\times ${fmtComma(p.spec.dim)}` : `1 \\times ${fmtComma(p.spec.dim)}`}
-        inspect={{
-          id: "ext-input",
-          title: isPrefill() ? "输入序列隐状态" : "当前词元隐状态",
-          shapeTex: isPrefill() ? `N \\times ${fmtComma(p.spec.dim)}` : `1 \\times ${fmtComma(p.spec.dim)}`,
-          detail: isPrefill()
-            ? "Prefill 阶段将整段输入词元并行送入注意力层。"
-            : "Decode 阶段仅输入最新生成词元的单行隐状态。",
-        }}
-        onInspect={p.onInspect}
-      />
-    </g>
-  )
-}
-
 export function ExtendedFlowContent(p: {
+  dims: Dimensions
   spec: ArchSpec
   phase: Phase
   stage: number
@@ -279,11 +52,11 @@ export function ExtendedFlowContent(p: {
             segments={6}
             tone="slate"
             topTex="h_m,\; h_n"
-            bottomTex={`1 \\times ${fmtComma(s().dim)}`}
+            bottomTex={p.dims.position.tex}
             inspect={{
               id: "rope-in",
               title: "位置 m 与 n 的隐状态",
-              shapeTex: `1 \\times ${fmtComma(s().dim)}`,
+              shapeTex: p.dims.position.shapeTex,
               detail: "词元内容本身尚未携带位置信息，将通过 Q / K 的正交旋转注入相对位置。",
             }}
             onInspect={p.onInspect}
@@ -295,9 +68,9 @@ export function ExtendedFlowContent(p: {
           <FlowWire d="M 130 253 L 182 253" tone="orange" />
           <FlowWire d="M 130 253 L 154 253 L 154 364 L 182 364" tone="teal" />
 
-          <WeightBox x={186} y={118} tex="W^Q" dimTex="d \times d_k" tone="blue" />
-          <WeightBox x={186} y={231} tex="W^K" dimTex="d \times d_k" tone="orange" />
-          <WeightBox x={186} y={342} tex="W^V" dimTex="d \times d_k" tone="teal" />
+          <WeightBox x={186} y={118} tex="W^Q" dimTex={p.dims.wHeadKey.tex} tone="blue" />
+          <WeightBox x={186} y={231} tex="W^K" dimTex={p.dims.wHeadKey.tex} tone="orange" />
+          <WeightBox x={186} y={342} tex="W^V" dimTex={p.dims.wHeadValue.tex} tone="teal" />
 
           <FlowWire d="M 244 140 L 270 140" tone="blue" />
           <FlowWire d="M 244 253 L 270 253" tone="orange" />
@@ -309,11 +82,11 @@ export function ExtendedFlowContent(p: {
             w={104}
             tone="blue"
             topTex="q_m = h_m W^Q"
-            bottomTex={`1 \\times ${s().headDim}`}
+            bottomTex={p.dims.headKey.tex}
             inspect={{
               id: "rope-q",
               title: "未旋转查询向量",
-              shapeTex: `1 \\times ${s().headDim}`,
+              shapeTex: p.dims.headKey.shapeTex,
               detail: "纯语义内容向量，将按位置 m 做多频二维平面旋转。",
             }}
             onInspect={p.onInspect}
@@ -324,11 +97,11 @@ export function ExtendedFlowContent(p: {
             w={104}
             tone="orange"
             topTex="k_n = h_n W^K"
-            bottomTex={`1 \\times ${s().headDim}`}
+            bottomTex={p.dims.headKey.tex}
             inspect={{
               id: "rope-k",
               title: "未旋转键向量",
-              shapeTex: `1 \\times ${s().headDim}`,
+              shapeTex: p.dims.headKey.shapeTex,
               detail: "纯语义内容向量，将按位置 n 做多频二维平面旋转。",
             }}
             onInspect={p.onInspect}
@@ -339,11 +112,11 @@ export function ExtendedFlowContent(p: {
             w={104}
             tone="teal"
             topTex="v_n = h_n W^V"
-            bottomTex={`1 \\times ${s().headDim}`}
+            bottomTex={p.dims.headValue.tex}
             inspect={{
               id: "rope-v",
               title: "值向量（不施加 RoPE）",
-              shapeTex: `1 \\times ${s().headDim}`,
+              shapeTex: p.dims.headValue.shapeTex,
               detail: "标准 Attention 中 Value 不参与旋转，直接保持原始语义坐标系参与加权聚合。",
             }}
             onInspect={p.onInspect}
@@ -519,70 +292,10 @@ export function ExtendedFlowContent(p: {
 
       {/* 7. SWA */}
       <Match when={s().arch === "swa"}>
-        <InputNode spec={s()} phase={p.phase} labelTex="h_{t+1}" onInspect={p.onInspect} />
+        <InputTokenNode extended dims={p.dims} phase={p.phase} onInspect={p.onInspect} />
 
         <Reveal show={st() >= 0}>
-          <FlowWire d="M 130 298 L 154 298 L 154 148 L 182 148" tone="blue" />
-          <FlowWire d="M 130 298 L 182 298" tone="orange" />
-          <FlowWire d="M 130 298 L 154 298 L 154 452 L 182 452" tone="teal" />
-
-          <WeightBox
-            x={186}
-            y={126}
-            tex="W^Q"
-            dimTex="d \times d_k"
-            tone="blue"
-            stacked={2}
-            stackLabel={`\\times ${s().qHeads}`}
-          />
-          <WeightBox
-            x={186}
-            y={276}
-            tex="W^K"
-            dimTex="d \times d_k"
-            tone="orange"
-            stacked={1}
-            stackLabel={`\\times ${s().kvHeads}`}
-          />
-          <WeightBox
-            x={186}
-            y={430}
-            tex="W^V"
-            dimTex="d \times d_k"
-            tone="teal"
-            stacked={1}
-            stackLabel={`\\times ${s().kvHeads}`}
-          />
-
-          <FlowWire d="M 244 148 L 274 148" tone="blue" />
-          <FlowWire d="M 244 298 L 274 298" tone="orange" />
-          <FlowWire d="M 244 452 L 274 452" tone="teal" />
-
-          <VectorBar
-            x={278}
-            y={137}
-            w={116}
-            tone="blue"
-            stacked={2}
-            topTex="Q"
-            bottomTex={`${s().qHeads} \\times ${s().headDim}`}
-          />
-          <VectorBar
-            x={278}
-            y={287}
-            w={116}
-            tone="orange"
-            topTex="K"
-            bottomTex={`${s().kvHeads} \\times ${s().headDim}`}
-          />
-          <VectorBar
-            x={278}
-            y={441}
-            w={116}
-            tone="teal"
-            topTex="V"
-            bottomTex={`${s().kvHeads} \\times ${s().headDim}`}
-          />
+          <HeadProjections spec={s()} phase={p.phase} dims={p.dims} onInspect={p.onInspect} />
         </Reveal>
 
         <Reveal show={st() >= 1}>
@@ -620,16 +333,12 @@ export function ExtendedFlowContent(p: {
               label: lbl,
               dim: i === 0,
               highlighted: i === 3,
-            }))}
-            footerTex={
-              s().swaShared
-                ? `\\text{共享缓存 } W \\times ${s().archKvPerToken}`
-                : `W \\times ${s().kvHeads} \\times ${s().headDim}`
-            }
+            })).slice(-p.dims.windowEntries)}
+            footerTex={p.dims.winK.tex}
             inspect={{
               id: "swa-kcache",
               title: "定长滑窗 Key 缓存",
-              shape: `固定 W = ${s().window}`,
+              shapeTex: p.dims.winK.shapeTex,
               detail: "最旧槽位自动淘汰，注意力计算与显存占用均与总上下文长度无关。",
             }}
             onInspect={p.onInspect}
@@ -647,19 +356,22 @@ export function ExtendedFlowContent(p: {
               label: lbl,
               dim: i === 0,
               highlighted: i === 3,
-            }))}
-            footerTex={
-              s().swaShared
-                ? `\\text{共享缓存 } W \\times ${s().archKvPerToken}`
-                : `W \\times ${s().kvHeads} \\times ${s().headDim}`
-            }
+            })).slice(-p.dims.windowEntries)}
+            footerTex={p.dims.winV.tex}
+            inspect={{
+              id: "swa-vcache",
+              title: "滑窗 Value 缓存",
+              shapeTex: p.dims.winV.shapeTex,
+              detail: "仅统计已写入的有效窗口位置。",
+            }}
+            onInspect={p.onInspect}
           />
         </Reveal>
 
         <Reveal show={st() >= 2}>
           <ModuleBox
             x={794}
-            y={192}
+            y={218}
             w={118}
             h={68}
             title="可学习 Sink"
@@ -677,12 +389,12 @@ export function ExtendedFlowContent(p: {
           />
         </Reveal>
 
-        <CompactRightAttention
+        <RightAttentionColumn
           spec={s()}
           phase={p.phase}
           showScores={st() >= 2}
           showOutput={st() >= 3}
-          scoreDimTex={`H_q \\times (W + 1)`}
+          dims={p.dims}
           scoreFormulaTex="\frac{q K_{\mathrm{win}}^\top}{\sqrt{d_k}}"
           qWireStartX={398}
           qWireY={148}
@@ -697,7 +409,7 @@ export function ExtendedFlowContent(p: {
 
       {/* The paired slot recomputes scores with a new query, keeping both KV banks. */}
       <Match when={s().arch === "dsa" && s().steps[st()]?.id === "loop"}>
-        <InputNode spec={s()} phase={p.phase} labelTex="h^{(2)}_t" onInspect={p.onInspect} />
+        <InputTokenNode extended dims={p.dims} phase={p.phase} labelTex="h^{(2)}_t" onInspect={p.onInspect} />
         <FlowWire d="M 130 298 H 164 V 146 H 208" tone="blue" />
         <ModuleBox
           x={212}
@@ -710,13 +422,13 @@ export function ExtendedFlowContent(p: {
           inspect={{
             id: "pass-q",
             title: "第二轮查询",
-            shapeTex: `${s().qHeads}\\times ${s().headDim}`,
+            shapeTex: p.dims.q.shapeTex,
             detail: "用第二轮隐状态重新投影查询，与两组 KV 分别打分。",
           }}
           onInspect={p.onInspect}
         />
         <FlowWire d="M 382 146 H 430" tone="blue" />
-        <VectorBar x={434} y={135} w={88} segments={5} tone="blue" topTex="Q_2" />
+        <VectorBar x={434} y={135} w={88} segments={5} tone="blue" topTex="Q_2" bottomTex={p.dims.q.tex} />
         <FlowWire d="M 130 298 H 164 V 440 H 208" tone="teal" />
         <ModuleBox
           x={212}
@@ -784,18 +496,18 @@ export function ExtendedFlowContent(p: {
           inspect={{
             id: "banks",
             title: "联合读取",
-            shape: `每次查询至多 ${s().topK + s().loopWindow} 个位置`,
+            shape: `每次查询至多 ${p.dims.read} 个位置`,
             detail: "两次访问即使位置相同，KV 也来自不同的隐状态，分别参与联合归一化。",
           }}
           onInspect={p.onInspect}
         />
         <FlowWire d="M 784 310 V 150 H 874" tone="orange" arrow={false} />
-        <CompactRightAttention
+        <RightAttentionColumn
           spec={s()}
           phase={p.phase}
           showScores
           showOutput
-          scoreDimTex="H_q\times(K+W)"
+          dims={p.dims}
           scoreFormulaTex="[S_{2,1};S_{2,2}]"
           qWireStartX={526}
           qWireY={146}
@@ -808,54 +520,11 @@ export function ExtendedFlowContent(p: {
       </Match>
       {/* 8. DSA */}
       <Match when={s().arch === "dsa"}>
-        <InputNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
+        <InputTokenNode extended dims={p.dims} phase={p.phase} onInspect={p.onInspect} />
 
         <Reveal show={st() >= 0}>
-          <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
-          <FlowWire d="M 130 298 L 146 298 L 146 392 L 164 392" tone="teal" />
-
-          <WeightBox x={168} y={124} w={48} h={44} tex="W^{DQ}" dimTex="d \times d_q" tone="blue" />
-          <FlowWire d="M 218 146 L 238 146" tone="blue" />
-          <VectorBar x={242} y={135} w={60} segments={3} tone="blue" topTex="c_t^Q" />
-          <FlowWire d="M 304 146 L 322 146" tone="blue" />
-          <WeightBox
-            x={326}
-            y={124}
-            w={48}
-            h={44}
-            tex="W^{UQ}"
-            tone="blue"
-            stacked={2}
-            stackLabel={`\\times ${s().qHeads}`}
-          />
-          <FlowWire d="M 384 146 L 402 146" tone="blue" />
-          <VectorBar
-            x={406}
-            y={135}
-            w={82}
-            segments={4}
-            tailSegments={1}
-            tailTone="orange"
-            tone="blue"
-            stacked={2}
-            topTex="q_t"
-            bottomTex={`H_q \\times ${s().headDim}`}
-          />
-
-          <WeightBox x={168} y={370} w={54} h={44} tex="W^{DKV}" dimTex="d \times d_c" tone="teal" />
-          <FlowWire d="M 224 392 L 246 392" tone="teal" />
-          <VectorBar
-            x={250}
-            y={381}
-            w={118}
-            segments={5}
-            tailSegments={1}
-            tailTone="orange"
-            tone="teal"
-            topTex={s().noPE ? "c_t^{KV}, k_t^{\\text{NoPE}}" : "c_t^{KV}, k_t^R"}
-            bottomTex={`1 \\times (${s().kvRank}+${s().keyWidth})`}
-          />
-          <FlowWire d="M 372 392 L 484 392" tone="teal" />
+          <LatentProjections spec={s()} dims={p.dims} phase={p.phase} onInspect={p.onInspect} />
+          <FlowWire d="M 386 382 H 484" tone="teal" />
 
           <CacheStack
             x={488}
@@ -867,16 +536,16 @@ export function ExtendedFlowContent(p: {
             tailSegments={1}
             tailTone="orange"
             badgeText="全量保存"
-            rows={DSA_TOKENS.map((tok, i) => ({
+            rows={DSA_TOKENS.slice(0, p.dims.n).map((tok, i) => ({
               label: tok,
               dim: st() >= 2 && i !== 1 && i !== 4 && i !== 5,
               highlighted: st() >= 2 && (i === 1 || i === 4 || i === 5),
             }))}
-            footerTex={`T \\times (${s().kvRank} + ${s().keyWidth})`}
+            footerTex={p.dims.latentCache.tex}
             inspect={{
               id: "dsa-kv",
               title: s().noPE ? "MLA 潜变量与共享键（NoPE）" : "MLA 持久潜变量缓存",
-              shape: `每词 ${s().kvRank}+${s().keyWidth} 维`,
+              shapeTex: p.dims.latentCache.shapeTex,
               detail: "未命中位置仍保存在显存中，但解码主注意力完全跳过读取，直接节省 HBM 带宽。",
             }}
             onInspect={p.onInspect}
@@ -885,9 +554,9 @@ export function ExtendedFlowContent(p: {
 
         <Reveal show={st() >= 1}>
           <Show when={s().indexSource === null}>
-            <FlowWire d="M 272 158 L 272 224 L 484 224" tone="orange" dashed />
+            <FlowWire d="M 269 185 L 269 240 L 484 240" tone="orange" dashed />
           </Show>
-          <g>
+          <g transform="translate(0 16)">
             <rect
               x={488}
               y={170}
@@ -943,7 +612,7 @@ export function ExtendedFlowContent(p: {
             </text>
           </g>
 
-          <FlowWire d="M 716 228 L 748 228" tone="orange" />
+          <FlowWire d="M 716 240 L 748 240" tone="orange" />
           <ModuleBox
             x={752}
             y={188}
@@ -980,25 +649,25 @@ export function ExtendedFlowContent(p: {
             w={118}
             h={56}
             title="稀疏 Gather"
-            subtitle={`至多 ${s().topK} 个位置`}
+            subtitle={`至多 ${p.dims.read} 个位置`}
             tone="teal"
           />
           <FlowWire d="M 872 340 L 884 340 L 884 150 L 896 150" tone="orange" arrow={false} />
         </Reveal>
 
-        <CompactRightAttention
+        <RightAttentionColumn
           spec={s()}
           phase={p.phase}
           showScores={st() >= 2}
           showOutput={st() >= 3}
-          scoreDimTex={`H_q \\times ${s().topK}`}
+          dims={p.dims}
           scoreFormulaTex={
             s().noPE
               ? "\\frac{q_{\\mathrm{abs}} C_{\\mathrm{topK}}^\\top + S^S}{\\sqrt{d_k}}"
               : "\\frac{q_{\\mathrm{abs}} C_{\\mathrm{topK}}^\\top + S^R}{\\sqrt{d_k}}"
           }
-          qWireStartX={492}
-          qWireY={146}
+          qWireStartX={502}
+          qWireY={148}
           kWireX={884}
           kWireY={150}
           vWireX={872}
@@ -1009,71 +678,35 @@ export function ExtendedFlowContent(p: {
 
       {/* 9. MSA / QSA (Block Sparse) */}
       <Match when={s().arch === "blocks"}>
-        <InputNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
+        <InputTokenNode extended dims={p.dims} phase={p.phase} onInspect={p.onInspect} />
 
         <Reveal show={st() >= 0}>
-          <FlowWire d="M 130 298 L 152 298 L 152 146 L 176 146" tone="blue" />
-          <FlowWire d="M 130 298 L 176 298" tone="orange" />
-          <FlowWire d="M 130 298 L 152 298 L 152 446 L 176 446" tone="teal" />
-
-          <WeightBox x={180} y={124} tex="W^Q" tone="blue" stacked={2} stackLabel={`\\times ${s().qHeads}`} />
-          <WeightBox
-            x={180}
-            y={276}
-            tex="W^K"
-            tone="orange"
-            stacked={1}
-            stackLabel={`\\times ${s().kvHeads}`}
-          />
-          <WeightBox
-            x={180}
-            y={424}
-            tex="W^V"
-            tone="teal"
-            stacked={1}
-            stackLabel={`\\times ${s().kvHeads}`}
-          />
-
-          <FlowWire d="M 238 146 L 266 146" tone="blue" />
-          <FlowWire d="M 238 298 L 266 298" tone="orange" />
-          <FlowWire d="M 238 446 L 266 446" tone="teal" />
-
-          <VectorBar
-            x={270}
-            y={135}
-            w={112}
-            tone="blue"
-            stacked={2}
-            topTex="Q"
-            bottomTex={`${s().qHeads} \\times ${s().headDim}`}
-          />
-          <VectorBar x={270} y={287} w={112} tone="orange" topTex="K" />
-          <VectorBar x={270} y={435} w={112} tone="teal" topTex="V" />
+          <HeadProjections spec={s()} phase={p.phase} dims={p.dims} onInspect={p.onInspect} />
         </Reveal>
 
         <Reveal show={st() >= 1}>
-          <FlowWire d="M 386 298 L 430 298 L 430 232 L 444 232" tone="orange" />
-          <FlowWire d="M 386 446 L 444 446" tone="teal" />
+          <FlowWire d="M 398 298 L 430 298 L 430 232 L 444 232" tone="orange" />
+          <FlowWire d="M 398 452 L 444 452" tone="teal" />
 
           <CacheStack
             x={448}
             y={122}
             w={242}
             h={214}
-            title={`定长分块 KV 缓存（每块 ${s().blockSize} 词）`}
+            title={`分块 KV · 每块 ${s().blockSize} 词`}
             tone="teal"
-            badgeText="块级粗筛对象"
+            badgeText="K + V"
             rows={[
               { labelTex: "B_0", dim: st() >= 2 },
               { labelTex: "B_1", highlighted: st() >= 2 },
               { labelTex: "B_2", dim: st() >= 2 },
               { labelTex: "B_3", highlighted: st() >= 2 },
-            ]}
-            footerTex={`N_b \\times ${s().blockSize} \\times d_k`}
+            ].slice(0, Math.ceil(p.dims.n / s().blockSize))}
+            footerTex={p.dims.blockCache.tex}
             inspect={{
               id: "blk-cache",
               title: "块切分长程 KV 缓存",
-              shape: `每块 ${s().blockSize} 词元`,
+              shapeTex: p.dims.blockCache.shapeTex,
               detail: "先按整块粒度做粗粒度打分，跳过整块无关历史，减少离散随机访存。",
             }}
             onInspect={p.onInspect}
@@ -1090,8 +723,8 @@ export function ExtendedFlowContent(p: {
               { labelTex: "c_{t-2}^{\\mathrm{Win}}" },
               { labelTex: "c_{t-1}^{\\mathrm{Win}}" },
               { labelTex: "c_t^{\\mathrm{Win}}" },
-            ]}
-            footerTex={`W \\le ${s().window}`}
+            ].slice(Math.max(0, 3 - p.dims.blockEntries))}
+            footerTex={p.dims.blockLocal.tex}
           />
         </Reveal>
 
@@ -1124,21 +757,21 @@ export function ExtendedFlowContent(p: {
             w={136}
             h={56}
             title="读取所选位置"
-            subtitle={`至多 ${s().topBlocks * s().blockSize + s().window} 词`}
+            subtitle={`至多 ${p.dims.read} 词`}
             tone="slate"
           />
           <FlowWire d="M 864 338 L 884 338 L 884 150 L 896 150" tone="orange" arrow={false} />
         </Reveal>
 
-        <CompactRightAttention
+        <RightAttentionColumn
           spec={s()}
           phase={p.phase}
           showScores={st() >= 2}
           showOutput={st() >= 3}
-          scoreDimTex={`H_q \\times (${s().topBlocks}\\cdot ${s().blockSize}+W)`}
+          dims={p.dims}
           scoreFormulaTex="\frac{Q K_{\mathrm{blk}}^\top}{\sqrt{d_k}}"
-          qWireStartX={386}
-          qWireY={146}
+          qWireStartX={398}
+          qWireY={148}
           kWireX={884}
           kWireY={150}
           vWireX={864}
@@ -1149,7 +782,7 @@ export function ExtendedFlowContent(p: {
 
       {/* 10. GDN / KDA (Linear Recurrent State Matrix — Distinct Non-Softmax Topology!) */}
       <Match when={s().arch === "delta"}>
-        <InputNode spec={s()} phase={p.phase} labelTex="x_t" onInspect={p.onInspect} />
+        <InputTokenNode extended dims={p.dims} phase={p.phase} labelTex="x_t" onInspect={p.onInspect} />
 
         <Reveal show={st() >= 0}>
           <FlowWire d="M 130 298 L 154 298" tone="slate" />
@@ -1180,24 +813,24 @@ export function ExtendedFlowContent(p: {
             y={121}
             w={104}
             tone="blue"
-            topTex="q_t\;\text{(查询)}"
-            bottomTex={`1 \\times ${s().headDim}`}
+            topTex={isPrefill() ? "Q" : "q_t"}
+            bottomTex={p.dims.q.tex}
           />
           <VectorBar
             x={296}
             y={227}
             w={104}
             tone="orange"
-            topTex="k_t\;\text{(键)}"
-            bottomTex={`1 \\times ${s().headDim}`}
+            topTex={isPrefill() ? "K" : "k_t"}
+            bottomTex={p.dims.k.tex}
           />
           <VectorBar
             x={296}
             y={333}
             w={104}
             tone="teal"
-            topTex="v_t\;\text{(新值)}"
-            bottomTex={`1 \\times ${s().vHeadDim}`}
+            topTex={isPrefill() ? "V" : "v_t"}
+            bottomTex={p.dims.v.tex}
           />
           <ModuleBox
             x={296}
@@ -1217,7 +850,7 @@ export function ExtendedFlowContent(p: {
             inspect={{
               id: "delta-state",
               title: "定长递归状态矩阵 S_t",
-              shapeTex: `${s().stateHeads} \\times ${s().headDim} \\times ${s().vHeadDim}`,
+              shapeTex: p.dims.state.shapeTex,
               detail: "递归状态按步更新，存储大小不随上下文长度增长。",
             }}
           >
@@ -1247,16 +880,9 @@ export function ExtendedFlowContent(p: {
               fill={toneStroke("teal")}
               style={svgTextStyle(12, 700)}
             >
-              定长递归状态矩阵（显存恒定）
+              递归状态 · 逐步更新
             </text>
-            <SvgMath
-              x={617}
-              y={205}
-              w={230}
-              tex={`S_t \\in \\mathbb{R}^{${s().stateHeads} \\times ${s().headDim} \\times ${s().vHeadDim}}`}
-              color="var(--color-soft)"
-              size={11}
-            />
+            <SvgMath x={617} y={205} w={230} tex={p.dims.state.tex} color="var(--color-soft)" size={11} />
 
             {/* 5x5 monochrome teal state matrix cells */}
             <For each={[0, 1, 2, 3, 4]}>
@@ -1330,10 +956,18 @@ export function ExtendedFlowContent(p: {
           <FlowWire d="M 746 284 L 824 284" tone="teal" />
 
           <OpCircle cx={844} cy={284} tex="\otimes" tone="teal" />
-          <SvgMath x={844} y={316} w={110} tex="o_t = S_t^\top q_t" color="var(--color-ink)" size={11.5} />
+          <SvgMath x={826} y={324} w={110} tex="o_t = S_t^\top q_t" color="var(--color-ink)" size={11.5} />
           <FlowWire d="M 862 284 L 906 284" tone="teal" />
 
-          <VectorBar x={910} y={273} w={92} segments={5} tone="teal" topTex="o_t\;\text{(读出)}" />
+          <VectorBar
+            x={910}
+            y={273}
+            w={92}
+            segments={5}
+            tone="teal"
+            topTex={isPrefill() ? "O" : "o_t"}
+            bottomTex={p.dims.v.tex}
+          />
           <FlowWire d="M 1006 284 L 1034 284" tone="teal" />
 
           <OpCircle cx={1052} cy={284} tex="\odot" tone="blue" />
@@ -1349,6 +983,15 @@ export function ExtendedFlowContent(p: {
           />
 
           <FlowWire d="M 1052 304 L 1052 346" tone="slate" />
+          <SvgMath
+            x={1000}
+            y={366}
+            w={160}
+            tex={p.dims.wo.tex}
+            align="right"
+            color="var(--color-soft)"
+            size={11.5}
+          />
           <WeightBox x={1012} y={348} w={80} h={36} tex="W^O" tone="blue" />
           <FlowWire d="M 1052 386 L 1052 414" tone="slate" />
           <VectorBar
@@ -1358,14 +1001,22 @@ export function ExtendedFlowContent(p: {
             h={22}
             segments={6}
             tone="slate"
-            bottomTex={`1 \\times ${fmtComma(s().dim)}`}
+            stacked={p.dims.sequenceStack}
+            bottomTex={p.dims.input.tex}
+            inspect={{
+              id: "output",
+              title: "注意力输出",
+              shapeTex: p.dims.input.shapeTex,
+              detail: "输出投影恢复隐藏宽度 d。",
+            }}
+            onInspect={p.onInspect}
           />
           <SvgMath
             x={990}
             y={427}
             w={96}
             align="right"
-            tex="u_t\text{ (输出)}"
+            tex={isPrefill() ? "U\\text{ (输出)}" : "u_t\\text{ (输出)}"}
             color="var(--color-ink)"
             size={11.5}
           />

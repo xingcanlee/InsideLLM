@@ -1,6 +1,6 @@
-import { MemoryPath, TapPath, CachePath, DraftHead, SparsePath, ExpertPath } from "./DeepSeekPaths"
-import { MultiStream, streamHeight, hasInput, inputLayout, extraHeight } from "./MultiStream"
-import { DensePath, SingleStream } from "./Projections"
+import { MemoryPath, TapPath, DraftHead, SparsePath, ExpertPath, TokenTable } from "./DeepSeekPaths"
+import { MultiStream, streamHeight, streamInputHeight, hasInput, extraHeight } from "./MultiStream"
+import { DensePath, SingleStream, Weight, SignalBars } from "./Projections"
 import type { Context, View } from "../controller"
 import { denseName, moeName, attnRes, range, inLoop, type Model } from "../domain/model"
 import { paths } from "../domain/steps"
@@ -112,7 +112,61 @@ function CompactFFN(p: View) {
     </Area>
   )
 }
+// Keep the cache below its projection. A single vertical path fits the narrow layout.
+function CacheWrite(p: View & { narrow?: boolean }) {
+  const width = p.narrow ? 337 : 460
+  const height = p.narrow ? 428 : 290
+  const center = width / 2
+  return (
+    <Area {...p} id="attn" x={0} y={0} w={width} h={height}>
+      <rect class="field" x="6" y="12" width={width - 12} height={height - 18} />
+      <rect x="22" y="1" width="56" height="22" fill="var(--color-paper)" />
+      <text class="heading" x="32" y="18">
+        SWA
+      </text>
+      {p.narrow ? (
+        <>
+          <MathLabel x={center} y={42} width={88} tex={"x_{\\mathrm{main}}"} />
+          <Wire d="M168.5 59V83" />
+          <Weight x={center} y={110} rows={6} cols={7} label="W_{kv}" labelSide />
+          <Wire d="M168.5 138V164" />
+          <SignalBars x={139} y={193} normalized />
+          <text class="caption" x="223" y="198">
+            Norm
+          </text>
+          <Wire d="M168.5 215V236" />
+          <text class="mid" x={center} y="255">
+            RoPE
+          </text>
+          <Wire d="M168.5 264V278" />
+        </>
+      ) : (
+        <>
+          <MathLabel x={62} y={65} width={88} tex={"x_{\\mathrm{main}}"} />
+          <Wire d="M100 65H138" />
+          <Weight x={171} y={65} rows={6} cols={7} label="W_{kv}" />
+          <Wire d="M202 65H249" />
+          <SignalBars x={257} y={65} normalized />
+          <text class="caption" x="286" y="102">
+            Norm
+          </text>
+          <Wire d="M323 65H363" />
+          <text class="mid" x="395" y="70">
+            RoPE
+          </text>
+          <Wire d="M395 81V120H230V139" />
+        </>
+      )}
+      <TokenTable x={center - 123.5} y={height - 145} rows={8} cols={19} size={13} selected={6} />
+      <text class="caption" x={center} y={height - 19}>
+        DS{p.ctx.l.index} · KV cache · {p.ctx.m.window}
+      </text>
+    </Area>
+  )
+}
+
 export function LayerFigure(p: View) {
+  if (cache(p.ctx) && !hasInput(p.ctx)) return <CacheWrite {...p} />
   if (p.ctx.m.streams > 1) return <MultiStream {...p} />
   return (
     <SingleStream
@@ -126,13 +180,15 @@ const narrowStart = 38,
   narrowBody = 2 * 246 + 18,
   inputHeight = 116,
   headHeight = 85
+export function layerAnchorY(ctx: Context, narrow: boolean) {
+  return hasInput(ctx) ? (narrow ? inputHeight : streamInputHeight) : 0
+}
 export const narrowHeight = (m: Model) =>
   narrowStart + narrowBody + 24 + extraHeight(m, inputHeight, headHeight)
 export function NarrowLayer(p: View) {
   const { m, l } = p.ctx,
     multi = m.streams > 1,
-    input = inputLayout(p.ctx, inputHeight),
-    start = narrowStart + input.height,
+    start = narrowStart + layerAnchorY(p.ctx, true),
     end = start + narrowBody + (head(p.ctx) ? headHeight : 0)
   return (
     <>
@@ -140,14 +196,11 @@ export function NarrowLayer(p: View) {
         <>
           <MathLabel
             x={90}
-            y={16 + input.offset}
+            y={16}
             tex={multi ? `X\\in\\mathbb{R}^{4\\times ${m.dim}}` : `x\\in\\mathbb{R}^{${m.dim}}`}
           />
           {range(m.streams).map((i) => (
-            <path
-              class="stream"
-              d={`M${50 + (i - (m.streams - 1) / 2) * 5} ${narrowStart + input.offset}V${end}`}
-            />
+            <path class="stream" d={`M${50 + (i - (m.streams - 1) / 2) * 5} ${narrowStart}V${end}`} />
           ))}
           <Wire d={`M50 ${end}v14`} />
         </>
@@ -163,7 +216,7 @@ export function NarrowLayer(p: View) {
           </g>
           {l.draft ? (
             cache(p.ctx) ? (
-              <Wire dashed d={`M379 94H405V146H90V${start + 69}`} />
+              <Wire dashed d={`M379 94H405V152H237.5V${start + 33}`} />
             ) : (
               <text class="caption" x="267" y="52">
                 KV / DS0, DS1, DS2
@@ -178,12 +231,9 @@ export function NarrowLayer(p: View) {
         </Area>
       )}
       {cache(p.ctx) ? (
-        <Area {...p} id="attn" x={73} y={start + 64} w={329} h={117}>
-          <rect class="field" x="75" y={start + 70} width="325" height="111" />
-          <g transform={`translate(65 ${start + 70}) scale(.53)`}>
-            <CachePath {...p} />
-          </g>
-        </Area>
+        <g transform={`translate(69 ${start + 24})`}>
+          <CacheWrite {...p} narrow />
+        </g>
       ) : (
         [false, true].map((ffn, i) => (
           <g transform={`translate(0 ${start + 246 * i})`}>

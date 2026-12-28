@@ -40,6 +40,23 @@ export async function checkLayout(page, base, settle) {
     })
   }
   const zoom = () => el(".board .zoomBar span").innerText()
+  const checkFit = async (selector = ".board .paper", padding = 16, maxFit = 2.1) => {
+    const [paper, drawing] = await boxes(selector + "," + selector + " > g")
+    const scale = await el(selector + " > g").evaluate((g) => g.getScreenCTM().a)
+    const room = Math.min(paper[2] - drawing[2], paper[3] - drawing[3])
+    assert.ok(
+      Math.abs(room - 2 * padding) < 1 || Math.abs(scale - maxFit) < 0.001,
+      page.url() + " unused space " + room,
+    )
+    for (const axis of [0, 1]) {
+      const start = drawing[axis] - paper[axis]
+      const end = paper[axis + 2] - drawing[axis + 2] - start
+      assert.ok(
+        Math.min(start, end) >= 0 && Math.abs(start - end) < 1,
+        page.url() + " axis " + axis + " margins " + [start, end],
+      )
+    }
+  }
   const checkEdges = async () => {
     const [bar, ...cards] = await boxes(".detail > div:first-child,.moduleCard,.equationPanel,.inspector")
     assert.ok(cards.length >= 3)
@@ -109,8 +126,20 @@ export async function checkLayout(page, base, settle) {
     if (width === 1280) assert.equal(primary.y, secondary.y)
 
     await page.goto(base + "#/lab/heads")
+    const lab = "[data-attention-lab] .paper"
+    await el(lab).waitFor()
+    await settle()
+    await checkFit(lab, 14, 1.65)
+    const steps = el('[aria-label="逐步搭建步骤"] button')
+    await steps.first().click()
+    await settle()
+    await checkFit(lab, 14, 1.65)
+    await steps.last().click()
+    await settle()
+    await checkFit(lab, 14, 1.65)
     await page.getByRole("button", { name: "头分组对比" }).click()
     await settle()
+    await checkFit(lab, 16, 1.65)
     const controls = '[aria-label="切换 KV 头数对比"] button'
     for (const [x, , w] of await boxes(controls)) {
       assert.ok(x >= 0 && x + w <= width, "clipped grouping control")
@@ -187,7 +216,13 @@ export async function checkLayout(page, base, settle) {
     }
 
     for (const suffix of width >= 701 ? ["", "/attn"] : [""]) {
-      for (const route of ["dsv41/layer/0", "glm54/layer/25", "dsv41/dspark/0", "dsv41/dspark/2"]) {
+      for (const route of [
+        "dsv41/layer/0",
+        "glm54/layer/25",
+        "dsv41/dspark/0",
+        "dsv41/dspark/1",
+        "dsv41/dspark/2",
+      ]) {
         await go(route + suffix)
         if (route === "dsv41/layer/0") {
           assert.doesNotMatch(await el(".board .paper").textContent(), /本层未配置|路残差直通/)
@@ -204,26 +239,47 @@ export async function checkLayout(page, base, settle) {
             g.querySelector(":scope > foreignObject").y.baseVal.value,
             ...Array.from(g.querySelectorAll(":scope > path.stream"), (path) => path.getPointAtLength(0).y),
           ])
+        await checkFit()
         const compact = checkEngram ? await inputPositions() : null
         const scale = await zoom()
         const draft = route.includes("dspark")
         await click(draft ? ".phase button:first-child" : "[aria-label=下一层]")
-        if (draft) assert.match(page.url(), /phase=prefill/)
-        else if (route.startsWith("glm"))
+        await checkFit()
+        if (draft) {
+          assert.match(page.url(), /phase=prefill/)
+          assert.equal(await el("[data-step=ffn],[data-step=head]").count(), 0)
+          assert.equal(await el("[data-step=taps]").count(), route.endsWith("/0") ? 1 : 0)
+          await stable(".board .paper", [before[0]])
+        } else if (route.startsWith("glm"))
           assert.ok(await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).isVisible())
         else {
           assert.ok(await el("[data-step=memory]").isVisible())
-          const expanded = await inputPositions()
           assert.equal(compact.length, 5)
-          const offset = compact[0] - expanded[0]
-          assert.ok(
-            offset > 0 && compact.every((y, i) => y - expanded[i] === offset),
-            "X and streams move together",
+          assert.deepEqual(await inputPositions(), compact)
+          // Engram changes the fitted scale. Both stages must still scale and move as a unit.
+          const withMemory = await boxes(target)
+          const ratio = withMemory[1][2] / before[1][2]
+          const [x, y] = withMemory[1]
+          await stable(
+            target,
+            before.map(([left, top, w, h], i) =>
+              i
+                ? [x + (left - before[1][0]) * ratio, y + (top - before[1][1]) * ratio, w * ratio, h * ratio]
+                : before[0],
+            ),
           )
+          await click("[aria-label=下一层]")
+          await checkFit()
+          await stable(target, before)
+          assert.deepEqual(await inputPositions(), compact)
+          await click("[aria-label=上一层]")
+          await stable(target, withMemory)
         }
-        await stable(target, before)
-        assert.equal(await zoom(), scale)
+        if (!checkEngram && !draft) await stable(target, before)
         await click(draft ? ".phase button:last-child" : "[aria-label=上一层]")
+        assert.equal(await zoom(), scale)
+        await checkFit()
+        if (draft) assert.equal(await el("[data-step=head]").count(), route.endsWith("/2") ? 1 : 0)
         await stable(target, before)
         if (checkEngram) assert.deepEqual(await inputPositions(), compact)
       }
@@ -291,6 +347,18 @@ export async function checkLayout(page, base, settle) {
   await stable("[data-layer=L0] .tileOutline", all)
 
   await page.setViewportSize({ width: 1440, height: 900 })
+  await go("dsv41/dspark/1")
+  await click('[aria-label="放大画布"]')
+  const decode = await boxes("[data-step=attn] .hotspot")
+  await click(".phase button:first-child")
+  await checkFit()
+  await click("[aria-label=下一层]")
+  await checkFit()
+  await click(".phase button:last-child")
+  await stable("[data-step=attn] .hotspot", decode)
+  await click('[aria-label="适应画布"]')
+  await checkFit()
+
   await go("dsv41/layer/0/attn")
   await el("[role=separator]").press("ArrowLeft")
   await settle()
