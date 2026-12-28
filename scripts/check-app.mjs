@@ -945,11 +945,20 @@ try {
     }))
     assert.doesNotMatch(await el("[data-attention-lab] .boardBar").innerText(), /批量 B|上下文 N|色块示意/)
     if (scene === "delta") {
-      const tops = await el('[data-inspect-id="delta-rule"] math mi[mathvariant="normal"]').evaluateAll(
-        (ids) => ids.filter((id) => id.textContent === "T").map((id) => id.getBoundingClientRect().top),
-      )
-      assert.equal(tops.length, 2)
-      assert.ok(Math.abs(tops[0] - tops[1]) < 1, "nested transposes must align")
+      const offsets = await el('[data-inspect-id="delta-rule"] math').evaluate((math) => {
+        const original = math.style.fontFamily
+        const measure = (font) => {
+          math.style.fontFamily = font
+          return [...math.querySelectorAll('mi[mathvariant="normal"]')]
+            .filter((id) => id.textContent === "T")
+            .map((id) => id.getBoundingClientRect().top)
+        }
+        return [measure("serif"), measure(original)]
+      })
+      for (const tops of offsets) {
+        assert.equal(tops.length, 2)
+        assert.ok(Math.abs(tops[0] - tops[1]) < 1, "nested transposes must align: " + tops.join(", "))
+      }
     }
     const mode = page.getByRole("group", { name: "张量维度" })
     const shape = () =>

@@ -1,13 +1,14 @@
 import temml from "temml"
 
 // Temml groups a parenthesized base into one mrow, so a nested superscript
-// raises the outer transpose again. Attach T to the closing delimiter and
-// keep the accent on an indexed variable out of its superscript metrics.
+// raises the outer transpose again. Attach T to the closing delimiter.
+// In the Delta rule give the accented base and the closing parenthesis
+// the same height for script placement, independent of the math font.
 function typesetTranspose(tex: string) {
   if (!tex.includes("^\\top")) return tex
-  return tex
-    .replace(/(\\(?:hat|bar)\s*(?:\{\w\}|\w))(?=_\w\^\\top\b)/g, "\\smash[t]{$1}")
-    .replace(/\)(?=\^\\top\b)/g, "\\rparen")
+  const base = tex.replace(/(\\(?:hat|bar)\s*(?:\{\w\}|\w))(?=_\w\^\\top\b)/g, "\\smash[t]{$1}")
+  return base
+    .replace(/\)(?=\^\\top\b)/g, base === tex ? "\\rparen" : "\\smash[t]{\\rparen}")
     .replace(/\](?=\^\\top\b)/g, "\\rbrack")
     .replace(/\^\\top\b/g, "^{\\mathrm{T}}")
 }
