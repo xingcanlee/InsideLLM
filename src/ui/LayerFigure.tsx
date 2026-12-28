@@ -1,5 +1,5 @@
 import { MemoryPath, TapPath, CachePath, DraftHead, SparsePath, ExpertPath } from "./DeepSeekPaths"
-import { MultiStream, streamHeight, hasInput, reserveInput, extraHeight } from "./MultiStream"
+import { MultiStream, streamHeight, hasInput, inputLayout, extraHeight } from "./MultiStream"
 import { DensePath, SingleStream } from "./Projections"
 import type { Context, View } from "../controller"
 import { denseName, moeName, attnRes, range, inLoop, type Model } from "../domain/model"
@@ -131,7 +131,8 @@ export const narrowHeight = (m: Model) =>
 export function NarrowLayer(p: View) {
   const { m, l } = p.ctx,
     multi = m.streams > 1,
-    start = narrowStart + (reserveInput(p.ctx) ? inputHeight : 0),
+    input = inputLayout(p.ctx, inputHeight),
+    start = narrowStart + input.height,
     end = start + narrowBody + (head(p.ctx) ? headHeight : 0)
   return (
     <>
@@ -139,11 +140,14 @@ export function NarrowLayer(p: View) {
         <>
           <MathLabel
             x={90}
-            y={16}
+            y={16 + input.offset}
             tex={multi ? `X\\in\\mathbb{R}^{4\\times ${m.dim}}` : `x\\in\\mathbb{R}^{${m.dim}}`}
           />
           {range(m.streams).map((i) => (
-            <path class="stream" d={`M${50 + (i - (m.streams - 1) / 2) * 5} 38V${end}`} />
+            <path
+              class="stream"
+              d={`M${50 + (i - (m.streams - 1) / 2) * 5} ${narrowStart + input.offset}V${end}`}
+            />
           ))}
           <Wire d={`M50 ${end}v14`} />
         </>

@@ -193,20 +193,39 @@ export async function checkLayout(page, base, settle) {
           assert.doesNotMatch(await el(".board .paper").textContent(), /本层未配置|路残差直通/)
         }
         if (suffix) await checkEdges()
-        const target = ".board .paper,[data-step=attn] .hotspot"
+        const checkEngram = route === "dsv41/layer/0"
+        const target = checkEngram
+          ? ".board .paper,[data-step=attn] .hotspot,[data-step=ffn] .hotspot"
+          : ".board .paper,[data-step=attn] .hotspot"
         const before = await boxes(target)
-        assert.equal(before.length, 2)
+        assert.equal(before.length, checkEngram ? 3 : 2)
+        const inputPositions = () =>
+          el(".board .paper > g").evaluate((g) => [
+            g.querySelector(":scope > foreignObject").y.baseVal.value,
+            ...Array.from(g.querySelectorAll(":scope > path.stream"), (path) => path.getPointAtLength(0).y),
+          ])
+        const compact = checkEngram ? await inputPositions() : null
         const scale = await zoom()
         const draft = route.includes("dspark")
         await click(draft ? ".phase button:first-child" : "[aria-label=下一层]")
         if (draft) assert.match(page.url(), /phase=prefill/)
         else if (route.startsWith("glm"))
           assert.ok(await page.getByRole("button", { name: /Damp Gate.*查看循环/ }).isVisible())
-        else assert.ok(await el("[data-step=memory]").isVisible())
+        else {
+          assert.ok(await el("[data-step=memory]").isVisible())
+          const expanded = await inputPositions()
+          assert.equal(compact.length, 5)
+          const offset = compact[0] - expanded[0]
+          assert.ok(
+            offset > 0 && compact.every((y, i) => y - expanded[i] === offset),
+            "X and streams move together",
+          )
+        }
         await stable(target, before)
         assert.equal(await zoom(), scale)
         await click(draft ? ".phase button:last-child" : "[aria-label=上一层]")
         await stable(target, before)
+        if (checkEngram) assert.deepEqual(await inputPositions(), compact)
       }
     }
 
