@@ -92,7 +92,7 @@ export type Model = {
     eps: number
     flash?: { pool: IndexPool; swaHeads: number }
   }
-  flash?: { groups: number; rank: number; limit: number; score: string }
+  flash?: { decoderStart: number; groups: number; rank: number; limit: number; score: string }
   checkpoint?: {
     imageId: number
     visionLayers: number

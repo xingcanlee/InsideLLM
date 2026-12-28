@@ -2,7 +2,7 @@
 
 [在线体验](https://xingcanlee.github.io/InsideLLM/) · [CI 与部署记录](https://github.com/xingcanlee/InsideLLM/actions/workflows/ci.yml)
 
-本地交互式模型架构浏览与对比工具。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有 47 个文本主干、2947 个解码层，DeepSeek-V4.1-Flash 三个版本各自展示三个 DSpark 阶段。
+本地交互式模型架构浏览与对比工具。用层图查看计算顺序，展开局部算子图追溯输入、输出和跨层共享，再按固定版本对照模型实现。当前有 47 个文本主干、2947 个主干层，DeepSeek-V4.1-Flash 三个版本各自展示三个 DSpark 阶段。
 
 ![DeepSeek-V4.1-Flash-1214 模型全景](docs/figures/linked-map.png)
 
@@ -51,9 +51,9 @@ pnpm dev
 
 ### 代表模型
 
-| 已接入模型 | 解码层 | 建议先看 |
+| 已接入模型 | 主干层 | 建议先看 |
 | --- | ---: | --- |
-| [DeepSeek-V4.1-Flash-1214](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/memory) | 40 | L1 / L14 的 Engram、延迟 mHC、SWA、CSA2、MoE、DSpark |
+| [DeepSeek-V4.1-Flash-1214](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/memory) | 40 | CED、L1 / L14 的 Engram、延迟 mHC、SWA、CSA2、MoE、DSpark |
 | [DeepSeek-V4-Flash](https://xingcanlee.github.io/InsideLLM/#/dsv4/layer/2/attn) | 43 | L0–2 的哈希路由，L2 的 CSA 与 L3 的 HCA |
 | [DeepSeek-V3.2](https://xingcanlee.github.io/InsideLLM/#/dsv32/layer/3/attn) | 61 | DSA 与 MLA，L2 的稠密前馈和 L3 的 MoE |
 | [Qwen4-35B-A3B](https://xingcanlee.github.io/InsideLLM/#/qwen4-moe) | 40 | L1 的 PLE，GDN 和 QSA 交替，四路门控残差 |
@@ -92,9 +92,11 @@ pnpm dev
 
 层号从 0 开始。拖动画布平移，内容超出画布高度时，滚轮上下滚动，按住 Ctrl 或 Cmd 再滚动可缩放。单屏画布可直接用滚轮缩放。点击一层查看残差旁路和各子层的计算路径，点击对应图形打开单个模块的计算公式、张量、实现入口与算子图。层图和详情同步选中同一模块，拖动分隔条调整宽度。用左右方向键或方括号键切换模块。详情顶栏的选层菜单和翻页按钮可跨层查看同一模块，保留展开状态。悬停或用键盘聚焦层卡片可查看来源，触屏轻点可固定预览。点击图例或在「查找层」中按机制筛选，可高亮对应的层。点击面包屑或使用浏览器后退即可返回。
 
+在 [DeepSeek-V4.1-Flash 全景](https://xingcanlee.github.io/InsideLLM/#/dsv41)点击「因果编码器」或「解码器」可高亮对应的 20 层。分界处标出 L20 如何从 L19 输出投影共享长程 KV。各层滑窗 KV 独立计算，详见 [CED 与解码器滑窗重放](docs/03-deepseek-v41.md)。
+
 [DeepSeek 第 14 层](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14)可点开 Engram、mHC、CSA2 和 MoE。对照 [L24 重算 Top-K](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/24/attn?op=index-score) 和 [L26 全复用](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/26/attn?op=topk) 可追踪 L20 提供的 KV、索引键和候选块。在 [mHC 读出算子图](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/read?op=root)中，选中 Weighted sum，通过右侧上游输入追溯 L13 FFN 的系数，或沿下游进入 [RMSNorm](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/read?op=norm) 查看均方根缩放与增益。[DSpark 第二阶段](https://xingcanlee.github.io/InsideLLM/#/dsv41/dspark/2)可切换查看缓存构建与草稿生成路径。
 
-[Qwen3-8B 第 0 层](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。Prefill 和 Decode 仅在 DSpark 分支切换。在 Engram、位置相关的注意力和 MoE 中，可以切换关键场景。当前位置从 0 开始，上下文长度包含当前 Token，两者只读。以 [L16 的 CSA2](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/16/attn?token=1025&path=1) 为例，点「首次滑动」可看位置 0 移出窗口，点「超出 Top-K」可看 513 个槽中最多选取 512 个。切到张量页可核对当前打分形状上限。在专家网格用方向键查看相邻专家。复制链接会记录选择，接收方须能打开同一站点或文件。
+[Qwen3-8B 第 0 层](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。层图中的 Prefill 和 Decode 切换仅用于 DSpark 分支。在 Engram、位置相关的注意力和 MoE 中，可以切换关键场景。当前位置从 0 开始，上下文长度包含当前 Token，两者只读。以 [L16 的 CSA2](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/16/attn?token=1025&path=1) 为例，点「首次滑动」可看位置 0 移出窗口，点「超出 Top-K」可看 513 个槽中最多选取 512 个。切到张量页可核对当前打分形状上限。在专家网格用方向键查看相邻专家。复制链接会记录选择，接收方须能打开同一站点或文件。
 
 - [L26 的 Top-K 从哪里来](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/26/attn?path=1&op=topk)　直接读取 L24 的索引，L20 提供 KV，候选块通过 L24 间接影响 L26。
 - [13 → 14 能否融合](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/memory?tab=2)　查看 Engram 为什么阻断跨层融合，再查看[同层 FFN](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/ffn?tab=2) 的专家直写与回退路径。

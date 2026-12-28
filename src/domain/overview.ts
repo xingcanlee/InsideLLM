@@ -1,11 +1,13 @@
 import { attentionSink, sinkDescription } from "./mechanisms/terms.ts"
 import { latentWidth, denseName, moeName, residualName, inLoop } from "./model.ts"
 import { label, role, type Layer, type Model } from "./model.ts"
-import { sharing } from "./mechanisms/flash.ts"
+import { cedSection, sharing } from "./mechanisms/flash.ts"
 
 export function describeLayer(m: Model, l: Layer) {
   const s = sharing(m, l)
   const tags = [l.attention, l.experts ? moeName(m) : "Dense", residualName(m)]
+  const section = cedSection(m, l)
+  if (section) tags.push(section.name)
   if (inLoop(m, l)) tags.push("Loop")
   if (l.ple) tags.push("PLE")
   if (l.memory) tags.push("Engram")
@@ -36,6 +38,7 @@ export function describeLayer(m: Model, l: Layer) {
   const summary =
     action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? moeName(m) : denseName(m)))
   const details = [
+    section ? `CED · ${section.name} ${section.span}` : null,
     m.kimi ? `AttnRes · B${Math.floor(l.index / m.kimi.block)}` : null,
     latentWidth(m) && l.experts ? `路由宽度 ${latentWidth(m)}，共享宽度 ${m.dim}` : null,
     inLoop(m, l) ? `循环 ${m.loop!.cycles} 轮，第二轮额外读取 ${m.loop!.window} 个局部位置` : null,
@@ -44,7 +47,7 @@ export function describeLayer(m: Model, l: Layer) {
       ? "本层独立计算 MLA 的 KV"
       : s.producer
         ? l.ratio === 1
-          ? "按原始位置计算长程 KV，不压缩"
+          ? "由编码器输出逐位置投影长程 KV，不压缩"
           : `按 ${l.ratio}:1 压缩长程 KV`
         : s.reuseKV
           ? `复用 L${s.kv} 的长程 KV`
@@ -86,6 +89,7 @@ export function describeLayer(m: Model, l: Layer) {
       name,
       summary,
       ...tags,
+      ...(section ? ["CED", section.decoder ? "Decoder" : "Causal Encoder"] : []),
       ...(s.reuseTopK ? ["复用 Top-K", `Top-K L${s.index}`] : []),
       ...(s.reuseKV ? [`KV L${s.kv}`] : []),
     ]
@@ -157,6 +161,7 @@ export function overviewBands(m: Model, capacity = 8) {
 export const terms: Record<string, string> = {
   [attentionSink]: sinkDescription,
   d: "每个 Token 的隐藏向量宽度。残差流数表示并行传递的向量数。",
+  CED: "Causal Encoder-Decoder。解码器各层共享由因果编码器输出投影得到的长程 KV，独立计算滑窗 KV。按论文的有界重放策略，无前缀缓存命中时，Prefill 只在解码器重放提示的最后一个窗口，Decode 的每个新位置经过全部主干层。",
   SWA: "只访问局部滑动窗口。草稿阶段还可访问当前草稿块。",
   CSA2: "局部窗口和长程 KV 共同参与注意力。深蓝表示本层选 Top-K，浅蓝表示沿用。下方短条表示每 6 个位置对应的长程槽数，2:1 为 3 个，1:1 为 6 个。",
   "计算 KV": "本层计算长程 KV。2:1 将两个位置压缩为一个槽，1:1 保留原始位置。",

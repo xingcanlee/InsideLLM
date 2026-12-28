@@ -66,6 +66,16 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
         v.index_source_layer_ids.every((n) => v.compress_ratios[n] > 0),
       "invalid producers",
     )
+    // CED splits the text backbone in half (report §2.2). Verify the
+    // decoder's single global KV owner independently of the candidate pool.
+    const split = count / 2
+    check(
+      Number.isInteger(split) &&
+        v.kv_source_layer_ids.at(-1) === split &&
+        v.candidate_source_layer_id === split &&
+        v.compress_ratios.slice(split, count).every((ratio) => ratio === 1),
+      "unsupported V4.1 CED decoder layout",
+    )
     check(v.engram_max_ngram_size === 4 && v.engram_n_heads === 8, "unsupported hash geometry")
   }
   if (mla)
@@ -129,7 +139,13 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
   }
   return {
     flash: v
-      ? { groups: v.o_groups, rank: v.o_lora_rank, limit: v.swiglu_limit, score: v.scoring_func }
+      ? {
+          decoderStart: count / 2,
+          groups: v.o_groups,
+          rank: v.o_lora_rank,
+          limit: v.swiglu_limit,
+          score: v.scoring_func,
+        }
       : undefined,
     router: multi ? multi.scoring_func : ("sigmoid" as const),
     routerGroups: c.model_type === "deepseek_v32" ? { count: c.n_group, keep: c.topk_group } : undefined,

@@ -103,7 +103,7 @@ export function LatentProjections(p: {
               tone="teal"
               inspect={{
                 id: "kv-weight",
-                title: "共享 KV 投影",
+                title: shared() ? "本层滑窗 KV 投影" : "共享 KV 投影",
                 shapeTex: p.dims.wLatent.shapeTex,
                 detail: "每个位置投影出一条由多个查询头共享的 KV 向量。",
               }}
@@ -120,7 +120,7 @@ export function LatentProjections(p: {
               bottomTex={p.dims.kv.tex}
               inspect={{
                 id: "window-kv",
-                title: "当前 KV 向量",
+                title: shared() ? "本层滑窗 KV 向量" : "当前 KV 向量",
                 shapeTex: p.dims.kv.shapeTex,
                 detail: shared()
                   ? `本层保留独立滑窗，长程缓存由 L${s().ownerLayer} 写入。`

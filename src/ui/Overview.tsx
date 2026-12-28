@@ -240,6 +240,39 @@ export function LayerTile(
   )
 }
 
+function CedHeading(p: MapView & { band: Panorama["bands"][number] }) {
+  const { heading, y, lines } = p.band
+  if (!heading) return null
+  const { compact, width, left } = p.layout
+  const headingWidth = compact ? (heading.decoder ? 108 : 132) : 164
+  const x = compact ? (heading.decoder ? left : width - headingWidth - 26) : 10
+  const baseline = heading.decoder ? y - (compact ? 70 : lines[0][0].h / 2 + 22) : 28
+  const active = () => p.c.highlight() === heading.name
+  return (
+    <g class="csa" transform={`translate(${x} ${baseline})`}>
+      <Target
+        name={heading.name}
+        hint={`高亮 ${heading.span}`}
+        selected={active()}
+        action={() => p.c.setHighlight(active() ? "全部" : heading.name)}
+      >
+        <rect class="hotspot" x="-4" y="-20" width={headingWidth + 8} height="28" />
+        <text class="sectionTitle" fill={active() ? "var(--color-primary)" : "var(--color-ink)"}>
+          {heading.name}
+        </text>
+        <text class="note" x={headingWidth} text-anchor="end">
+          {heading.span}
+        </text>
+      </Target>
+      {heading.decoder && (
+        <text class="note" x={compact ? width - x - 26 : left - x} text-anchor={compact ? "end" : "start"}>
+          L{heading.first - 1} 输出 → L{heading.first} 共享长程 KV
+        </text>
+      )}
+    </g>
+  )
+}
+
 function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
   const { first: l, kinds, y, last } = p.band,
     m = p.ctx.m
@@ -266,13 +299,19 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
   const title = kinds.join(" / "),
     span = l === last ? "L" + l.index : `L${l.index} - L${last.index}`
   const spec = [detail, ffn].filter(Boolean).join(" · ")
+  const showSpan = p.band.heading?.last !== last.index
+  const titleX = m.flash ? p.layout.left : 25
   return p.layout.compact ? (
-    <g transform={`translate(25 ${y - 42})`}>
+    <g transform={`translate(${titleX} ${y - 42})`}>
       <text class="sectionTitle" fill={color(l.attention)}>
         {title}
       </text>
-      <text class="note" x={p.layout.width - 51} style={{ "text-anchor": "end", "font-size": "13px" }}>
-        {spec} / {span}
+      <text
+        class="note"
+        x={p.layout.width - titleX - 26}
+        style={{ "text-anchor": "end", "font-size": "13px" }}
+      >
+        {showSpan ? `${spec} / ${span}` : spec}
       </text>
     </g>
   ) : (
@@ -280,9 +319,11 @@ function BandTitle(p: MapView & { band: Panorama["bands"][number] }) {
       <text class="sectionTitle" y="-6" fill={color(l.attention)}>
         {title}
       </text>
-      <text x="164" y="-6" class="note" style={{ "text-anchor": "end", "font-size": "12px" }}>
-        {span}
-      </text>
+      {showSpan && (
+        <text x="164" y="-6" class="note" text-anchor="end" style={{ "font-size": "12px" }}>
+          {span}
+        </text>
+      )}
       <text y="14" class="note" style={{ "font-size": "13px" }}>
         {spec}
       </text>
@@ -415,6 +456,7 @@ export function ModelFigure(p: MapView) {
       </g>
       {g.bands.map((b) => (
         <g>
+          <CedHeading {...p} band={b} />
           <BandTitle {...p} band={b} />
           {b.lines.map((row) => (
             <g data-band={row[0].l.index}>

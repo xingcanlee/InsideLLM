@@ -34,6 +34,8 @@ describe("bound attention diagrams", () => {
     expect(JSON.stringify(hca.steps)).not.toContain("Top-")
   })
   it("reads the actual sharing chain rather than adding offsets", () => {
+    expect(bound("dsv41", 14).steps[0].caption).not.toContain("解码器")
+    expect(bound("dsv41", 26).steps[0].caption).toContain("编码器末层 L19")
     expect(bound("dsv41", 14)).toMatchObject({
       ownerLayer: 14,
       reindexLayer: null,

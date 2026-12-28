@@ -1,6 +1,6 @@
 import { label, type Layer, type Model } from "./model.ts"
 import { overviewBands } from "./overview.ts"
-import { sharing } from "./mechanisms/flash.ts"
+import { cedSection, sharing } from "./mechanisms/flash.ts"
 
 export type Dependency = { from: number; to: number; kind: "kv" | "index" | "candidate" }
 export function backbone(m: Model) {
@@ -70,6 +70,9 @@ export function overviewLayout(m: Model, available: number) {
   let cursor = compact ? 106 : 70
   const bands = rows.map((group, i) => {
     if (i) cursor += compact ? 36 : 6
+    const section = cedSection(m, group[0][0])
+    const heading = section?.first === group[0][0].index ? section : undefined
+    if (heading?.decoder) cursor += 32
     const y = cursor
     const lines = group.map((row) => {
       const line = row.map((l, j) => ({ l, x: left + w / 2 + j * (w + gap), y: cursor, w, h }))
@@ -79,6 +82,7 @@ export function overviewLayout(m: Model, available: number) {
     const layers = group.flat()
     return {
       lines,
+      heading,
       y,
       first: layers[0],
       last: layers.at(-1)!,

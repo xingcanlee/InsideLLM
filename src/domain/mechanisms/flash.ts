@@ -2,6 +2,21 @@ import { attentionSink } from "./terms.ts"
 import type { Layer, Model, Phase } from "../model.ts"
 import type { Add, Port } from "../graph.ts"
 
+export function cedSection(m: Model, l: Layer) {
+  if (!m.flash || l.draft) return
+  const split = m.flash.decoderStart
+  const decoder = l.index >= split
+  const first = decoder ? split : 0
+  const last = decoder ? m.layers.length - 1 : split - 1
+  return {
+    decoder,
+    first,
+    last,
+    name: decoder ? "解码器" : "因果编码器",
+    span: `L${first}–L${last}`,
+  }
+}
+
 export function sharing(m: Model, l: Layer) {
   const indexOnly = l.attention === "DSA" && l.selection !== null
   const indexed = l.attention === "CSA2" || indexOnly

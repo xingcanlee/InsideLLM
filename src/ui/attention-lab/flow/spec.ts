@@ -1,5 +1,5 @@
 import { attentionPlan } from "../../../domain/mechanisms/attention"
-import { sharing } from "../../../domain/mechanisms/flash"
+import { cedSection, sharing } from "../../../domain/mechanisms/flash"
 import { inLoop, type Layer, type Model, type Phase } from "../../../domain/model"
 import type { SceneId } from "../../../domain/attention-lab/scenes"
 
@@ -69,6 +69,7 @@ export type ArchSpec = {
   archKvPerToken: number
   kvSavingText: string
   ownsLongKV: boolean
+  cedDecoder: boolean
   ownerLayer: number
   reindexLayer: number | null
   reuseLayer: number | null
@@ -281,6 +282,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
 
   // Follow the selected layer's KV and Top-K references. Only a publishing
   // source needs a representative downstream chain for the drill-down.
+  const cedDecoder = bound && arch === "csa2" && !!cedSection(m, l)?.decoder
   const ownerLayer = bound ? (share.kv ?? l.index) : 20
   const reindexLayer = !bound
     ? 24
@@ -497,8 +499,12 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         sourceLayer: bound && ownerLayer !== l.index ? ownerLayer : undefined,
         opIds: ["compress", "cache"],
         label: "1. 源层写入共享 KV",
-        caption: `仅源层 L${ownerLayer} 维护全局长程 KV 池，下游解码层只读共享，不再重复存 KV`,
-        formulaTex: `C_{\\text{shared}} = C^{(L_{${ownerLayer}})}`,
+        caption: cedDecoder
+          ? `CED 解码器的长程 KV 由 L${ownerLayer} 从编码器末层 L${ownerLayer - 1} 的输出投影得到，后续层共享。`
+          : `源层 L${ownerLayer} 写入长程 KV，同组后续层复用这份缓存，各层的滑窗 KV 仍独立计算。`,
+        formulaTex: cedDecoder
+          ? `C_{\\text{shared}}=\\operatorname{KV}_{L${ownerLayer}}(H_{\\text{enc}})`
+          : `C_{\\text{shared}} = C^{(L_{${ownerLayer}})}`,
       },
       {
         id: "pool",
@@ -917,6 +923,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
     stateHeads,
     convKernel,
     swaShared,
+    cedDecoder,
     ownsLongKV: !bound || !share.reuseKV,
     ownerLayer,
     reindexLayer,

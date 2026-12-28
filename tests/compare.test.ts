@@ -108,6 +108,9 @@ describe("architecture comparison", () => {
       return layerFacts(e, e.m.layers[index]).物理层结构
     }
     expect(facts("qwen35-27b", 0).头数.text).toBe("16 Q/K · 48 V")
+    expect(specifications(get("dsv41")).基础规格["CED 分段"].href).toBe("#/dsv41/layer/20/attn")
+    expect(facts("dsv41", 19)["CED 分段"].text).toBe("因果编码器")
+    expect(facts("dsv41", 20)["CED 分段"].text).toBe("解码器")
     expect(facts("dsv41", 26).候选池来源.href).toBe("#/dsv41/layer/20/attn")
     expect(facts("dsv41", 26).索引来源.href).toBe("#/dsv41/layer/24/attn")
     expect(facts("glm54", 26).循环局部窗口.text).toBe("128")

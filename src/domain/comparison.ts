@@ -3,6 +3,7 @@ import type { Entry } from "./catalog"
 import { expertWidth, inLoop, latentWidth, moeName, type Layer, type Model } from "./model"
 import { attentionPlan } from "./mechanisms/attention"
 import { ffnPlan } from "./mechanisms/ffn"
+import { cedSection } from "./mechanisms/flash"
 import { executionSlots } from "./regions"
 import { parameters, weightLabel } from "./parameters"
 import type { StepId } from "./steps"
@@ -65,7 +66,14 @@ export function specifications(e: Entry): Column {
   return {
     基础规格: {
       物理层数: source("layers", layers.length),
-      主干执行次数: val(e.executions, loop ? "含循环区的重复执行" : undefined),
+      主干执行次数: val(e.executions, loop ? "含循环区的重复执行" : m.flash ? "Decode 完整主干" : undefined),
+      "CED 分段": m.flash
+        ? val(
+            `编码 ${m.flash.decoderStart} 层 · 解码 ${layers.length - m.flash.decoderStart} 层`,
+            `L${m.flash.decoderStart} 投影长程 KV`,
+            layerLink(m, layers[m.flash.decoderStart], "attn"),
+          )
+        : val(undefined),
       "隐藏维度 d": source("dim", m.dim),
       上下文上限: source("context", m.context),
       词表大小: source("vocab", spec.vocab),
@@ -73,7 +81,7 @@ export function specifications(e: Entry): Column {
       残差流数: val(m.streams),
       主干总参估算: estimate(weights.total),
       其中记忆表: table ? estimate(table.total) : val(undefined),
-      "每 Token 激活": estimate(weights.active),
+      "每 Token 激活": { ...estimate(weights.active), note: m.flash ? "Decode" : undefined },
     },
     注意力与长上下文: {
       注意力层分布: at(distribution(layers.map((l) => l.attention)), first, "attn"),
@@ -196,6 +204,7 @@ export function layerFacts(e: Entry, l: Layer): Column {
   const indexed = ["DSA", "CSA", "CSA2"].includes(l.attention)
   return {
     物理层结构: {
+      "CED 分段": val(cedSection(m, l)?.name),
       执行位置: val(executionSlots(m, l).join("、")),
       注意力: link(l.attention, "attn"),
       "KV 来源": fromLayer(l.kv),

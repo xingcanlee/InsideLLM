@@ -182,6 +182,7 @@ describe("model plans", () => {
         engram_layer_ids: [40, 41],
       },
       { kv_source_layer_ids: [2, 8, 14], candidate_source_layer_id: 14 },
+      { kv_source_layer_ids: [2, 8, 14, 20, 24] },
       { num_key_value_heads: 3 },
       { num_experts_per_tok: 385 },
     ]) {

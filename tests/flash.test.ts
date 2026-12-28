@@ -11,7 +11,9 @@ import { sourcePath } from "../src/domain/mechanisms/sources"
 import { nodeFormula } from "../src/domain/mechanisms/formulas"
 import layoutData from "../src/generated/layouts.json"
 
-import { models } from "../src/domain/catalog"
+import { models, filterModels } from "../src/domain/catalog"
+import { overviewLayout } from "../src/domain/panorama"
+import { cedSection } from "../src/domain/mechanisms/flash"
 const m = models.find((m) => m.id === "dsv41")!
 function graph(l: Layer, id: StepId = "attn", phase: Phase = "decode") {
   const step = stepsFor(m, l, phase).find((s) => s.id === id)!
@@ -22,6 +24,40 @@ function ports(l: Layer, id: StepId = "attn", phase: Phase = "decode") {
   return Object.fromEntries(ops.map((n) => [n.id, Object.values(n.inputs).map((p) => p.node)]))
 }
 describe("V4.1 semantic contract", () => {
+  it("bounds CED by the text backbone and verifies the same split on each release", () => {
+    const versions = filterModels("CED", "")
+    expect(versions.map((e) => e.m.id).sort()).toEqual(["dsv41", "dsv41-1017", "dsv41-base"])
+    for (const { m } of versions) {
+      expect(m.flash?.decoderStart).toBe(20)
+      expect(cedSection(m, m.layers[19])?.span).toBe("L0–L19")
+      expect(cedSection(m, m.layers[20])?.span).toBe("L20–L39")
+      expect(m.layers.slice(20).every((l) => l.kv === 20)).toBe(true)
+      const searchable = [...m.layers, ...m.draft].map((l) => describeLayer(m, l))
+      expect(searchable.filter((t) => t.text.includes("ced")).map((t) => t.layer)).toEqual(m.layers)
+      expect(searchable.filter((t) => t.tags.includes("因果编码器")).map((t) => t.layer)).toEqual(
+        m.layers.slice(0, 20),
+      )
+      expect(searchable.filter((t) => t.tags.includes("解码器")).map((t) => t.layer)).toEqual(
+        m.layers.slice(20),
+      )
+    }
+  })
+  it("preserves the CED boundary and KV sources across row wraps", () => {
+    for (const width of [310, 390, 768, 840, 1280, 1600]) {
+      const { bands, dependencies, paths } = overviewLayout(m, width)
+      expect(bands.filter((b) => b.heading).map((b) => [b.first.index, b.heading?.span])).toEqual([
+        [0, "L0–L19"],
+        [20, "L20–L39"],
+      ])
+      expect(paths).toContainEqual(expect.objectContaining({ from: "L19", to: "L20" }))
+      expect(dependencies.filter((d) => d.kind === "kv" && d.from === 20).map((d) => d.to)).toEqual(
+        m.layers.slice(21).map((l) => l.index),
+      )
+    }
+  })
+  it("normalizes legacy CED links to the shared overview", () => {
+    expect(href(parseRoute(models, "#/dsv41?phase=prefill&prompt=513&prefix=1"))).toBe("#/dsv41")
+  })
   it("distinguishes concatenation, dot products, gated injection and cross-layer inputs", () => {
     const kind = (l: Layer, id: StepId, node: string) => graph(l, id).find((op) => op.id === node)?.kind
     expect(kind(m.layers[14], "memory", "dot")).toBe("dot")

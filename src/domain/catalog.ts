@@ -42,6 +42,8 @@ function describe(m: Model) {
       : "",
     m.layers.some((l) => l.hash) ? "Hash" : "",
     m.kvRank ? "MLA" : "",
+    m.flash ? "CED" : "",
+    m.flash ? "因果编码器 解码器 Causal Encoder Decoder" : "",
     m.memory ? "Engram" : "",
     m.spark ? "DSpark" : "",
     residual,
@@ -59,7 +61,7 @@ function describe(m: Model) {
     kinds,
     executions: m.layers.length + (m.loop ? m.loop.length * (m.loop.cycles - 1) : 0),
     mechanisms: features.filter((t) =>
-      ["IndexShare", "IndexPool", "Engram", "DSpark", "PLE", "Hash", "Loop SWA"].includes(t),
+      ["IndexShare", "IndexPool", "CED", "Engram", "DSpark", "PLE", "Hash", "Loop SWA"].includes(t),
     ),
     feed: [m.layers.some((l) => !l.experts) ? "Dense" : "", m.layers.some((l) => l.experts) ? moeName(m) : ""]
       .filter(Boolean)

@@ -1,6 +1,6 @@
 import { attentionSink } from "./terms.ts"
 import { executionSlots } from "../regions.ts"
-import { outputProjection, sharing, draftContext } from "./flash.ts"
+import { cedSection, outputProjection, sharing, draftContext } from "./flash.ts"
 import { attentionHeads, inLoop, type Model, type Layer, type Phase } from "../model.ts"
 import { gatedMLA } from "./hunyuan.ts"
 import type { Rows, Step } from "../steps.ts"
@@ -191,14 +191,16 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
       formula = "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}},\\mathrm{KV}_{\\mathcal I}]"
       break
     case "CSA2":
-      body =
-        (plan.producer
-          ? plan.publishes
-            ? "本层计算 1:1 长程 KV 和 Top-K，同时生成候选池，供后续层重算 Top-K。"
-            : "本层计算压缩后的长程 KV 和 Top-K，供后续层复用。"
-          : plan.reselect
-            ? `复用 L${plan.kv} 的长程 KV，在 L${plan.candidate} 的候选池内重算 Top-K。`
-            : `复用 L${plan.kv} 的长程 KV 和 L${plan.index} 的 Top-K。`) + "本地窗口和历史槽共同参与注意力。"
+      body = plan.producer
+        ? plan.publishes
+          ? `作为 CED 解码器首层，L${l.index} 从编码器末层 L${l.index - 1} 的输出投影 1:1 长程 KV，并计算 Top-K 和候选池。采用有界重放且无前缀缓存命中时，Prefill 为整段提示生成长程 KV，解码器只对末尾至多 ${m.window} 个位置逐层计算。`
+          : "本层计算压缩后的长程 KV 和 Top-K，供后续层复用。"
+        : plan.reselect
+          ? `复用 L${plan.kv} 的长程 KV，在 L${plan.candidate} 的候选池内重算 Top-K。`
+          : `复用 L${plan.kv} 的长程 KV 和 L${plan.index} 的 Top-K。`
+      body += cedSection(m, l)?.decoder
+        ? (plan.publishes ? "" : "共享的长程 KV 来自 CED 编码器输出。") + "滑窗 KV 由本层独立计算。"
+        : "本地窗口和历史槽共同参与注意力。"
       formula = "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}},\\mathrm{KV}_{\\mathcal I}]"
       break
     case "SWA":

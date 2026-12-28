@@ -125,6 +125,7 @@ export function Legend(p: View) {
           <div class="divide-y divide-line-subtle">
             {[
               "d",
+              ...(m.flash ? ["CED"] : []),
               ...names,
               ...(m.flash || m.hy4 ? [attentionSink] : []),
               ...(m.spark ? ["Markov"] : []),

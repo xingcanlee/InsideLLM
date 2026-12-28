@@ -111,6 +111,7 @@ export function parameters(m: Model) {
   const scope =
     "按文本主干主要矩阵估算。单 Token 按一次全词表输出、输入查一行、每层 Top-K 与全部共享专家计算。" +
     (tables ? "记忆表按各头各查一行。" : "") +
+    (m.flash ? "CED 激活量按 Decode 全主干估算，Prefill 的解码器重放范围随提示长度变化。" : "") +
     (m.gated ? "PLE 按基础词表估算。" : "") +
     (m.loop ? "循环层只计一次，不推断两轮专家集合。" : "") +
     "不含视觉塔、草稿分支、归一化、偏置、量化辅助量等。"

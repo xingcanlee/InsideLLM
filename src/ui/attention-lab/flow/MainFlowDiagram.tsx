@@ -360,12 +360,27 @@ export function MainFlowDiagram(p: {
           <Reveal show={st() >= 0} dim={isDim(0)}>
             <LatentProjections spec={s()} dims={p.dims} phase={p.phase} onInspect={p.onInspect} />
 
+            <ModuleBox
+              x={185}
+              y={218}
+              w={152}
+              h={48}
+              title={s().cedDecoder ? "CED · 编码器输出" : "长程 KV 源层输入"}
+              subtitle={s().cedDecoder ? `L${s().ownerLayer - 1} 输出` : `L${s().ownerLayer} 输入`}
+              tone="teal"
+              inspect={{
+                id: "csa2-source",
+                title: "长程 KV 来源",
+                detail: s().steps[0].caption,
+              }}
+              onInspect={p.onInspect}
+            />
             <FlowWire
-              d="M 342 382 L 368 382 L 368 242 L 494 242"
+              d="M 339 242 H 494"
               tone="teal"
               dashed
-              label={`L${s().ownerLayer} 写入 · 下游共享`}
-              labelX={430}
+              label={`L${s().ownerLayer} · ${s().ratio}:1 ${s().ratio === 1 ? "投影" : "压缩"}`}
+              labelX={416}
               labelY={228}
             />
 
@@ -459,7 +474,9 @@ export function MainFlowDiagram(p: {
                 id: "csa2-win",
                 title: "每层私有滑窗与 Sink",
                 shapeTex: p.dims.localCache.shapeTex,
-                detail: "Prefill 阶段解码段可采用 SWA Bounded Replay 仅重放末尾窗口，兼顾速度与局部精度。",
+                detail: s().cedDecoder
+                  ? `CED 解码器逐层计算滑窗 KV。论文的 Prefill 策略仅重放提示末尾至多 ${s().window} 个位置，近似恢复各层窗口。`
+                  : `每层用自己的隐藏状态生成滑窗 KV，最多保留 ${s().window} 个位置。`,
               }}
               onInspect={p.onInspect}
             />
