@@ -99,7 +99,7 @@ export function FamilyFilter(p: {
                 class={cn(
                   "shrink-0 whitespace-nowrap focus-visible:-outline-offset-2",
                   index
-                    ? "border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary max-sm:text-caption"
+                    ? "rounded-t-sm border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink focus-visible:outline-offset-[-3px] aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary max-sm:text-caption"
                     : cn(segmentedItem, "grow px-2 py-1.5", p.variant === "picker" && "px-1.5 py-1"),
                 )}
                 onFocus={(e) => reveal(e.currentTarget)}
