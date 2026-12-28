@@ -77,6 +77,26 @@ export async function checkLayout(page, base, settle) {
   }
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 844 })
+    // A hash change alone reuses the current document. Sample the first frame of a direct visit.
+    await page.goto("about:blank")
+    const capture = await page.addInitScript(() => {
+      window.readOverview = () => {
+        const tile = document.querySelector("[data-layer=L14] .tileOutline")
+        if (!tile) return
+        const { x, y, width, height } = tile.getBoundingClientRect()
+        return [document.querySelector(".zoomBar span").textContent, x, y, width, height]
+      }
+      requestAnimationFrame(function sample() {
+        window.firstOverview = window.readOverview()
+        if (!window.firstOverview) requestAnimationFrame(sample)
+      })
+    })
+    await go("dsv41")
+    await capture.dispose()
+    const [first, settled] = await page.evaluate(() => [window.firstOverview, window.readOverview()])
+    assert.ok(first, "missing first overview frame")
+    assert.deepEqual(first, settled, "overview shifted after first frame at " + width)
+
     await page.goto(base + "#/")
     const action = page.getByRole("button", { name: "进入模型全景" })
     const topics = page.getByRole("button", { name: "探索专题" })

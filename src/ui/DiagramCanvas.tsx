@@ -134,6 +134,13 @@ export function DiagramCanvas(p: {
       const node = select(surface)
       node.call(behavior).on("dblclick.zoom", null)
       p.controls?.({ fit, reveal, focusBox })
+      function measureViewport() {
+        if (!p.onViewport) return
+        const available = surface.clientWidth - 2 * padSize()
+        if (available > 0) p.onViewport(available)
+      }
+      // Resolve the initial row layout before the browser paints the fallback width.
+      measureViewport()
       let frame = 0
       const observer = new ResizeObserver(() => {
         // A transform does not resize the canvas. Only row layout can change
@@ -142,10 +149,7 @@ export function DiagramCanvas(p: {
         fit(true)
         if (!p.onViewport) return
         cancelAnimationFrame(frame)
-        frame = requestAnimationFrame(() => {
-          const available = surface.clientWidth - 2 * padSize()
-          if (available > 0) p.onViewport?.(available)
-        })
+        frame = requestAnimationFrame(measureViewport)
       })
       observer.observe(surface)
       observer.observe(viewport)
