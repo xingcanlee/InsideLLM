@@ -221,7 +221,7 @@ function AttentionInfo(p: View) {
       )}
       {!l.draft && consumers.length > 0 && (
         <Disclosure class="mt-2" label="复用本层数据" meta={`${consumers.length} 层`}>
-          <div class={refs}>
+          <div class={cn(refs, "my-0")}>
             {consumers.map((t) => (
               <button class={button} onClick={() => go(t.index)}>
                 {label(t)} · {t.kv === l.index ? "KV" : ""}
@@ -402,7 +402,7 @@ function Weights(p: View & { step: Step }) {
   if (!data) return null
   return (
     <Disclosure class="measure mt-2" label={data.title} meta={`${data.total.toLocaleString("en-US")} 个参数`}>
-      <div class="scroll-surface flex flex-wrap items-baseline gap-x-1 overflow-x-auto py-2 text-ui">
+      <div class="scroll-surface flex flex-wrap items-baseline gap-x-1 overflow-x-auto pb-2 text-ui">
         {/* Allow the outer LatentMoE projection term to wrap without breaking the grouped sum. */}
         {data.formula.split(/(?<=\))(?=\+)/).map((term) => (
           <Formula tex={term} />

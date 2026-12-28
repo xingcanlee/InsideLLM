@@ -1,12 +1,10 @@
-import { useModal } from "../useModal"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { experiment, type Series } from "../../domain/attention-lab/experiment"
 import { fmtNum, ROPE_FREQS, TOKEN_WORDS } from "../../domain/attention-lab/math"
 import { defaultLabState, type LabLesson, type LabState } from "../../domain/attention-lab/scenes"
 import { pressed } from "../../domain/model"
-import { Icon } from "../../visuals"
 import { Formula } from "../Formula"
-import { button, cn, dialogHeader, dialogStyle, iconButton, segmented, segmentedItem } from "../styles"
+import { button, cn, segmented, segmentedItem } from "../styles"
 
 type Props = { state: LabState; lesson: LabLesson; change: (patch: Partial<LabState>) => void }
 function Controls(p: Props) {
@@ -131,8 +129,7 @@ function Controls(p: Props) {
 }
 
 export function Experiment(p: Props) {
-  let dialog!: HTMLDialogElement
-  const close = () => p.change({ experiment: false })
+  let derivation!: HTMLDivElement
   const data = createMemo(() => experiment(p.state, p.lesson))
   // A query or head change can reorder rows, trim columns, or change the selected tokens.
   const [selection, select] = createSignal<{ row: string; key: number | string } | null>(null)
@@ -142,10 +139,24 @@ export function Experiment(p: Props) {
     const row = data().rows.find((r) => r.name === pick.row)
     if (!row) return
     const j = typeof pick.key === "number" ? pick.key : row.labels?.indexOf(pick.key)
-    const cell = j === undefined ? undefined : row.cells[j]
+    if (j === undefined) return
+    const cell = row.cells[j]
     if (!cell?.tex) return
-    return { name: row.name + " · " + (typeof pick.key === "number" ? "分量 " + j : pick.key), cell }
+    const comparisonTex = row.comparison?.cells[j]?.tex
+    return {
+      name: row.name + " · " + (typeof pick.key === "number" ? "分量 " + j : pick.key),
+      cell,
+      comparison:
+        row.comparison && comparisonTex ? { note: row.comparison.note, tex: comparisonTex } : undefined,
+    }
   })
+  // Two formulas in a sticky footer would cover the selected output on short screens.
+  createEffect(
+    () => !!selected()?.comparison,
+    (comparing) => {
+      if (comparing) derivation.scrollIntoView({ block: "nearest" })
+    },
+  )
   function toggle(row: Series, j: number) {
     select(selected()?.cell === row.cells[j] ? null : { row: row.name, key: row.labels?.[j] ?? j })
   }
@@ -161,127 +172,110 @@ export function Experiment(p: Props) {
     })
     select(null)
   }
-  useModal(() => dialog)
   return (
-    <dialog
-      ref={dialog}
-      aria-label="数值实验"
-      class={cn(dialogStyle, "max-h-[94dvh] w-[min(780px,96vw)]")}
-      onCancel={(e) => {
-        e.preventDefault()
-        close()
-      }}
-      onClick={(e) => {
-        if (e.target !== dialog) return
-        const r = dialog.getBoundingClientRect()
-        if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) close()
-      }}
-    >
-      <div class={cn(dialogHeader, "gap-1.5")}>
-        <b class="truncate">
-          数值实验 ·{" "}
-          {p.state.scene === "dense"
-            ? "SDPA"
-            : p.state.scene === "rope"
-              ? "RoPE"
-              : p.state.scene === "heads"
-                ? "头分组"
-                : p.state.scene === "delta"
-                  ? "Delta"
-                  : p.lesson.l.attention}
-        </b>
+    <section aria-label="数值实验" class="mt-2">
+      <div class="mb-3 flex items-center gap-3">
+        <p class="text-caption text-soft">固定教学样本，独立于显存估算，未加载模型权重。</p>
         <button type="button" class={cn(button, "ml-auto shrink-0")} onClick={reset}>
           重置
         </button>
-        <button class={iconButton} aria-label="关闭数值实验" onClick={close}>
-          <Icon name="close" />
-        </button>
       </div>
-      <div class="scroll-surface max-h-[calc(94dvh-54px)] overflow-y-auto overscroll-contain p-5 max-sm:p-3">
-        <p class="mb-3 text-caption text-soft">固定教学样本，独立于显存估算，未加载模型权重。</p>
-        <Controls {...p} />
-        <p class="my-3 text-ui text-body">{data().note}</p>
-        <div data-experiment={p.state.scene} class="divide-y divide-line-subtle">
-          <For each={data().rows}>
-            {(row) => (
-              <div class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
-                <h4 class="w-32 text-caption font-medium text-body">{row.name}</h4>
-                <div
-                  class={cn(
-                    "grid min-w-0 flex-[1_1_26rem] auto-cols-fr grid-flow-col gap-1.5 max-sm:gap-0.5",
-                    row.cells.length === 6 && "max-[370px]:grid-flow-row max-[370px]:grid-cols-3",
-                    row.cells.length > 6 && "max-sm:grid-flow-row max-sm:grid-cols-4",
-                  )}
-                >
-                  <For each={row.cells}>
-                    {(cell, j) => (
-                      <Show
-                        when={cell.tex}
-                        fallback={
-                          <div class="flex min-h-9 flex-col items-center justify-center gap-1 py-1 text-caption">
-                            <span class="text-soft">{row.labels?.[j()]}</span>
-                            <span class="font-mono text-ink">{fmtNum(cell.v, 2)}</span>
-                          </div>
+      <Controls {...p} />
+      <p class="my-3 text-ui text-body">{data().note}</p>
+      <div data-experiment={p.state.scene} class="divide-y divide-line-subtle">
+        <For each={data().rows}>
+          {(row) => (
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2">
+              <h4 class="w-32 text-caption font-medium text-body">{row.name}</h4>
+              <div
+                class={cn(
+                  "grid min-w-0 flex-[1_1_26rem] auto-cols-fr grid-flow-col gap-1.5 max-sm:gap-0.5",
+                  row.cells.length === 6 && "max-[370px]:grid-flow-row max-[370px]:grid-cols-3",
+                  row.cells.length > 6 && "grid-flow-row grid-cols-4",
+                )}
+              >
+                <For each={row.cells}>
+                  {(cell, j) => (
+                    <Show
+                      when={cell.tex}
+                      fallback={
+                        <div class="flex min-h-9 flex-col items-center justify-center gap-1 py-1 text-caption">
+                          <span class="text-soft">{row.labels?.[j()]}</span>
+                          <span class="font-mono text-ink">{fmtNum(cell.v, 2)}</span>
+                        </div>
+                      }
+                    >
+                      <button
+                        type="button"
+                        class="flex min-h-9 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-0.5 py-1 text-caption hover:bg-surface-subtle aria-pressed:border-primary aria-pressed:bg-primary-soft"
+                        aria-label={
+                          row.name +
+                          " " +
+                          (row.labels?.[j()] ?? "分量 " + j()) +
+                          " " +
+                          (row.probabilities ? fmtNum(cell.v * 100, 1) + "%" : fmtNum(cell.v, 2))
                         }
+                        aria-pressed={pressed(selected()?.cell === cell)}
+                        onClick={() => toggle(row, j())}
                       >
-                        <button
-                          type="button"
-                          class="flex min-h-9 flex-col items-center justify-center gap-1 border-b-2 border-transparent px-0.5 py-1 text-caption hover:bg-surface-subtle aria-pressed:border-primary aria-pressed:bg-primary-soft"
-                          aria-label={
-                            row.name +
-                            " " +
-                            (row.labels?.[j()] ?? "分量 " + j()) +
-                            " " +
-                            (row.probabilities ? fmtNum(cell.v * 100, 1) + "%" : fmtNum(cell.v, 2))
-                          }
-                          aria-pressed={pressed(selected()?.cell === cell)}
-                          onClick={() => toggle(row, j())}
-                        >
-                          <Show when={row.labels?.[j()]}>
-                            {(label) => <span class="text-soft">{label()}</span>}
-                          </Show>
-                          <span class={cn("font-mono", cell.masked ? "text-soft" : "text-ink")}>
-                            {row.probabilities ? fmtNum(cell.v * 100, 1) + "%" : fmtNum(cell.v, 2)}
+                        <Show when={row.labels?.[j()]}>
+                          {(label) => <span class="text-soft">{label()}</span>}
+                        </Show>
+                        <span class={cn("font-mono", cell.masked ? "text-soft" : "text-ink")}>
+                          {row.probabilities ? fmtNum(cell.v * 100, 1) + "%" : fmtNum(cell.v, 2)}
+                        </span>
+                        <Show when={row.probabilities}>
+                          <span class="h-1 w-full bg-surface-muted">
+                            <span class="block h-full bg-primary" style={{ width: 100 * cell.v + "%" }} />
                           </span>
-                          <Show when={row.probabilities}>
-                            <span class="h-1 w-full bg-surface-muted">
-                              <span class="block h-full bg-primary" style={{ width: 100 * cell.v + "%" }} />
-                            </span>
-                          </Show>
-                        </button>
-                      </Show>
-                    )}
-                  </For>
-                </div>
-              </div>
-            )}
-          </For>
-        </div>
-        <p aria-live="polite" class="mt-2 text-ui font-medium text-primary">
-          {data().conclusion}
-        </p>
-        <div
-          class="sticky -bottom-3 mt-3 border-t border-line bg-paper py-3 text-caption text-soft"
-          aria-live="polite"
-        >
-          <Show when={selected()} fallback="点击计算结果查看算式。算式中的数值已四舍五入。">
-            {(pick) => (
-              <>
-                <p>
-                  {pick().name} · {fmtNum(pick().cell.v, 6)} {pick().cell.masked && " · 因果掩码"}
-                </p>
-                <Show when={pick().cell.tex}>
-                  {(tex) => (
-                    <div class="mt-1 scroll-surface overflow-x-auto py-2 text-subhead text-ink">
-                      <Formula tex={tex()} />
-                    </div>
+                        </Show>
+                      </button>
+                    </Show>
                   )}
-                </Show>
-              </>
-            )}
-          </Show>
-        </div>
+                </For>
+              </div>
+            </div>
+          )}
+        </For>
       </div>
-    </dialog>
+      <p aria-live="polite" class="mt-2 text-ui font-medium text-primary">
+        {data().conclusion}
+      </p>
+      <div
+        ref={derivation}
+        class={cn(
+          "mt-3 border-t border-line bg-paper py-3 text-caption text-soft",
+          selected() && !selected()?.comparison && "sticky bottom-0",
+        )}
+        aria-live="polite"
+      >
+        <Show when={selected()} fallback="点击计算结果查看算式。算式中的数值已四舍五入。">
+          {(pick) => (
+            <>
+              <p>
+                {pick().name} · {fmtNum(pick().cell.v, 6)} {pick().cell.masked && " · 因果掩码"}
+              </p>
+              <Show when={pick().cell.tex}>
+                {(tex) => (
+                  <div class="mt-1 scroll-surface overflow-x-auto py-2 text-subhead text-ink">
+                    <Formula tex={tex()} />
+                  </div>
+                )}
+              </Show>
+              <Show when={pick().comparison}>
+                {(comparison) => (
+                  <>
+                    <p>{comparison().note}</p>
+                    <div class="mt-1 scroll-surface overflow-x-auto py-2 text-subhead text-ink">
+                      <Formula tex={comparison().tex} />
+                    </div>
+                  </>
+                )}
+              </Show>
+            </>
+          )}
+        </Show>
+      </div>
+    </section>
   )
 }

@@ -1,31 +1,17 @@
-import { lazy, For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js"
 import type { Controller } from "../../controller"
 import { SCENE_MAP, buildLesson, defaultLabState, type SceneId } from "../../domain/attention-lab/scenes"
 import { queryBounds } from "../../domain/attention-lab/budget"
 import { groupQueries } from "../../domain/mechanisms/attention"
 import { pressed, type Phase } from "../../domain/model"
 import { Icon } from "../../visuals"
-import {
-  button,
-  canvasFrame,
-  cn,
-  dialogHeader,
-  dialogStyle,
-  iconButton,
-  segmented,
-  segmentedItem,
-  subtleButton,
-  wrap,
-} from "../styles"
+import { button, canvasFrame, cn, segmented, segmentedItem, subtleButton, wrap } from "../styles"
 import { DetailDrawer } from "./DetailDrawer"
 import { EvolutionMapDialog } from "./EvolutionMapDialog"
 import { flowDimensions, type DimensionMode } from "./flow/dimensions"
 import { ArchitectureFlowView } from "./flow/ArchitectureFlowView"
 import { SPINE_SCENES, buildArchSpec, isMainSpineScene, spineArchForScene } from "./flow/spec"
-import { MemoryPanel } from "./MemoryPanel"
 import { ModelBindPopover } from "./ModelBindPopover"
-
-const Experiment = lazy(() => import("./Experiment"), { export: "Experiment" })
 
 const EXTRA_SHORT: Partial<Record<SceneId, string>> = {
   rope: "RoPE",
@@ -39,12 +25,18 @@ export function AttentionLab(p: { c: Controller }) {
   const c = p.c
   const [mapOpen, setMapOpen] = createSignal(false)
   const [drawerOpen, setDrawerOpen] = createSignal(false)
-  const [memoryOpen, setMemoryOpen] = createSignal(false)
   const [fullscreen, setFullscreen] = createSignal(false)
 
-  let memoryDialog!: HTMLDialogElement
+  // Leave room for the 510px panel and a full-width step rail beside it.
+  const wide = window.matchMedia("(min-width: 1200px)")
+  const [docked, setDocked] = createSignal(wide.matches)
+  const syncDock = () => setDocked(wide.matches)
+  wide.addEventListener("change", syncDock)
+  onCleanup(() => wide.removeEventListener("change", syncDock))
+  let selectStage!: (stage: number) => void
 
   const lab = createMemo(() => c.route.lab ?? defaultLabState("dense", c.model(), c.layer(), true))
+  const showDetails = createMemo(() => drawerOpen() || lab().experiment)
   const scene = createMemo(() => lab().scene)
   const bound = createMemo(() => !lab().free)
   const model = createMemo(() => c.model())
@@ -84,6 +76,11 @@ export function AttentionLab(p: { c: Controller }) {
     return prefix + `单次查询打分上限 ${heads} × ${count}`
   })
   const onMainSpine = createMemo(() => isMainSpineScene(lab().scene))
+  function closeDrawer() {
+    setDrawerOpen(false)
+    if (lab().experiment) c.patchLab({ experiment: false })
+  }
+
   function setPhase(ph: Phase) {
     c.patchLab({ decode: ph === "decode" })
   }
@@ -91,16 +88,6 @@ export function AttentionLab(p: { c: Controller }) {
   function selectScene(next: SceneId) {
     if (next !== scene()) c.unbindLab(next)
   }
-
-  // Sync native <dialog> for KV Memory Panel
-  createEffect(
-    () => memoryOpen(),
-    (open) => {
-      if (!memoryDialog) return
-      if (open && !memoryDialog.open) memoryDialog.showModal()
-      else if (!open && memoryDialog.open) memoryDialog.close()
-    },
-  )
 
   function handleKeyDown(e: KeyboardEvent) {
     if (
@@ -111,11 +98,14 @@ export function AttentionLab(p: { c: Controller }) {
       e.defaultPrevented ||
       e.isComposing ||
       mapOpen() ||
-      drawerOpen() ||
-      memoryOpen() ||
       c.route.op ||
-      document.querySelector("dialog[open],.modelPopup,.choicePopup")
+      document.querySelector("dialog:modal,.modelPopup,.choicePopup")
     ) {
+      return
+    }
+    if (e.key === "Escape" && showDetails()) {
+      e.preventDefault()
+      closeDrawer()
       return
     }
     if (e.key === "Escape" && fullscreen()) {
@@ -138,15 +128,6 @@ export function AttentionLab(p: { c: Controller }) {
   window.addEventListener("keydown", handleKeyDown)
   onCleanup(() => window.removeEventListener("keydown", handleKeyDown))
 
-  let memBackdrop = false
-  function outsideMemory(e: MouseEvent) {
-    const rect = memoryDialog.getBoundingClientRect()
-    return (
-      e.target === memoryDialog &&
-      (e.clientX < rect.left || e.clientX >= rect.right || e.clientY < rect.top || e.clientY >= rect.bottom)
-    )
-  }
-
   return (
     <main
       data-attention-lab
@@ -154,7 +135,11 @@ export function AttentionLab(p: { c: Controller }) {
       class={
         fullscreen()
           ? canvasFrame(true)
-          : cn(wrap, "flex h-[max(610px,100dvh-77px)] flex-col max-sm:h-[max(600px,100dvh-65px)]")
+          : cn(
+              wrap,
+              docked() && showDetails() && "max-w-[1940px]",
+              "flex h-[max(610px,100dvh-77px)] flex-col max-sm:h-[max(600px,100dvh-65px)]",
+            )
       }
     >
       <div
@@ -201,111 +186,78 @@ export function AttentionLab(p: { c: Controller }) {
           </button>
         </div>
 
-        <div class="ml-auto flex min-w-0 flex-wrap items-center gap-1.5 max-sm:contents">
-          <div class="contents max-sm:ml-auto max-sm:block">
-            <ModelBindPopover
-              bound={!lab().free}
-              model={model()}
-              layer={layer()}
-              onBind={(m, idx) => c.bindLab(m, idx)}
-              onUnbind={() => c.unbindLab(lab().scene)}
-            />
-          </div>
-          <div class="contents max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:gap-1.5">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              class={cn(button, "max-sm:px-1.5")}
-              onClick={() => c.patchLab({ experiment: true })}
-            >
-              数值实验
-            </button>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              class={cn(button, "max-sm:px-1.5")}
-              onClick={() => setMemoryOpen(true)}
-            >
-              显存估算
-            </button>
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              class={cn(button, "max-sm:px-2")}
-              onClick={() => setDrawerOpen(true)}
-            >
-              公式与源码
-            </button>
-          </div>
+        <div class="ml-auto flex min-w-0 items-center justify-end gap-1.5 max-sm:flex-1">
+          <ModelBindPopover
+            bound={!lab().free}
+            model={model()}
+            layer={layer()}
+            onBind={(m, idx) => c.bindLab(m, idx)}
+            onUnbind={() => c.unbindLab(lab().scene)}
+          />
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={pressed(showDetails())}
+            class={cn(
+              button,
+              "shrink-0 aria-expanded:border-primary-border aria-expanded:bg-primary-soft aria-expanded:text-primary max-sm:px-2",
+            )}
+            onClick={() => (showDetails() ? closeDrawer() : setDrawerOpen(true))}
+          >
+            推演详情
+          </button>
         </div>
       </div>
 
-      <section
-        class={cn("flex min-h-0 flex-1 flex-col", !fullscreen() && canvasFrame(false))}
-        aria-label={bound() ? spec().title : sceneMeta().title}
-      >
-        <ArchitectureFlowView
-          spec={spec()}
-          dims={dims()}
-          dimensionMode={dimensionMode()}
-          onDimensionModeChange={setDimensionMode}
-          resetKey={`${arch()}:${model().id}:${layer().index}:${lab().free}`}
-          stage={activeFlowStage()}
-          queryNote={queryNote()}
-          paused={lab().experiment || drawerOpen() || memoryOpen() || mapOpen() || !!c.route.op}
-          phase={phase()}
-          onPhaseChange={setPhase}
-          onStageChange={(stage) => c.patchLab({ stage })}
-          fullscreen={fullscreen()}
-          onFullscreen={() => setFullscreen((v) => !v)}
-        />
+      <section class="flex min-h-0 flex-1 gap-3" aria-label={bound() ? spec().title : sceneMeta().title}>
+        <div
+          class={cn(!fullscreen() && canvasFrame(false), "flex h-full min-w-0 flex-1 flex-col max-sm:h-full")}
+        >
+          <ArchitectureFlowView
+            spec={spec()}
+            dims={dims()}
+            dimensionMode={dimensionMode()}
+            onDimensionModeChange={setDimensionMode}
+            resetKey={`${arch()}:${model().id}:${layer().index}:${lab().free}`}
+            stage={activeFlowStage()}
+            queryNote={queryNote()}
+            paused={(!docked() && showDetails()) || mapOpen() || !!c.route.op}
+            registerStageSelect={(select) => (selectStage = select)}
+            phase={phase()}
+            onPhaseChange={setPhase}
+            onStageChange={(stage) => c.patchLab({ stage })}
+            fullscreen={fullscreen()}
+            onFullscreen={() => setFullscreen((v) => !v)}
+          />
+        </div>
+        <Show when={showDetails()}>
+          <DetailDrawer
+            lesson={lesson()}
+            lab={lab()}
+            onChangeLab={(patch) => {
+              setDrawerOpen(true)
+              c.patchLab(patch)
+            }}
+            group={c.route.group}
+            dims={dims()}
+            spec={spec()}
+            docked={docked()}
+            onStageChange={(stage) => selectStage(stage)}
+            activeFlowStage={activeFlowStage()}
+            queryNote={queryNote()}
+            model={model()}
+            layer={layer()}
+            bound={!lab().free}
+            phase={phase()}
+            pending={c.pending()}
+            onClose={closeDrawer}
+            onOpenOperators={(opId) => {
+              closeDrawer()
+              c.update({ op: opId })
+            }}
+          />
+        </Show>
       </section>
-
-      {/* Native <dialog> modal for Real-Model KV Memory & Physical Layout */}
-      <dialog
-        ref={memoryDialog}
-        aria-label="真实模型 KV 访存与物理显存组织"
-        class={cn(dialogStyle, "max-h-[88dvh] w-[min(920px,95vw)]")}
-        onPointerDown={(e) => {
-          memBackdrop = e.button === 0 && outsideMemory(e)
-        }}
-        onClick={(e) => {
-          if (memBackdrop && outsideMemory(e)) setMemoryOpen(false)
-          memBackdrop = false
-        }}
-        onCancel={(e) => {
-          e.preventDefault()
-          setMemoryOpen(false)
-        }}
-      >
-        <div class={dialogHeader}>
-          <span class="text-primary">
-            <Icon name="layers" />
-          </span>
-          <b>KV 访存与物理显存组织</b>
-
-          <button
-            type="button"
-            class={cn(iconButton, "ml-auto")}
-            aria-label="关闭访存面板"
-            onClick={() => setMemoryOpen(false)}
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-        <div class="scroll-surface max-h-[calc(88dvh-54px)] overflow-y-auto overscroll-contain">
-          <Show when={memoryOpen()}>
-            <MemoryPanel
-              example={lab().free ? spec() : undefined}
-              lesson={lesson()}
-              contextLen={lab().contextLen}
-              kvGroups={lab().kvGroups}
-              onChangeContext={(len) => c.patchLab({ contextLen: len })}
-            />
-          </Show>
-        </div>
-      </dialog>
-
       <EvolutionMapDialog
         open={mapOpen()}
         activeScene={lab().scene}
@@ -314,31 +266,6 @@ export function AttentionLab(p: { c: Controller }) {
         onBindModel={(m, idx) => c.bindLab(m, idx)}
         onClose={() => setMapOpen(false)}
       />
-
-      <Show when={lab().experiment}>
-        <Experiment state={lab()} lesson={lesson()} change={c.patchLab} />
-      </Show>
-      <Show when={drawerOpen()}>
-        <DetailDrawer
-          lesson={lesson()}
-          contextLen={lab().contextLen}
-          group={c.route.group}
-          dims={dims()}
-          flowSteps={spec().steps}
-          activeFlowStage={activeFlowStage()}
-          queryNote={queryNote()}
-          model={model()}
-          layer={layer()}
-          bound={!lab().free}
-          phase={phase()}
-          pending={c.pending()}
-          onClose={() => setDrawerOpen(false)}
-          onOpenOperators={(opId) => {
-            setDrawerOpen(false)
-            c.update({ op: opId })
-          }}
-        />
-      </Show>
     </main>
   )
 }

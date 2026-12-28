@@ -50,7 +50,7 @@ InsideLLM 是一个面向研究者与工程师的本地交互式大模型架构�
 - **品牌标识**。InsideLLM 连写，Inside 和 LLM 同字重，分别使用正文墨色与品牌海蓝。导航与浏览器标签页共用[三层镂空图标](src/inside-llm.svg)，保留中心负形。
 - **首页从选模型开始**。标题、结果数、搜索和系列筛选紧邻模型列表。层序列采用统一比例，每格对应一个真实主干层，筛选不改变比例。桌面按列对齐规格，窄屏按模型分行。专题对比和示例按需展开，避免横幅、孤立箭头和页尾重复统计。
 - **模型全景与 Attention 原理共用画布边界**。普通态保留全局导航，工具栏和画布左右对齐，画布有相同的细边框和页边距。缩放、适应画布和全屏操作放在画布右上方。只有主动进入全屏才铺满窗口，退出后恢复原有边界。
-- **操作与结果分开**。Attention 原理页用“绑定模型”“显存估算”“公式与源码”标明操作。显存数值与示例或模型、层、上下文和精度一起展示。底栏聚焦当前步骤和图元检视，逐步公式集中在抽屉中，标出当前步。
+- **操作与结果分开**。Attention 原理页用“绑定模型”和“推演详情”标明操作。详情通过“公式推演”“显存估算”“数值实验”“源码”四个标签切换内容。显存数值与示例或模型、层、上下文和精度一起展示。底栏聚焦当前步骤和图元检视，逐步公式集中在抽屉中，标出当前步。
 
 ---
 
@@ -113,7 +113,7 @@ InsideLLM 是一个面向研究者与工程师的本地交互式大模型架构�
 2. **分步推演同步公式与点击固定检视（[src/ui/attention-lab/flow/ArchitectureFlowView.tsx](src/ui/attention-lab/flow/ArchitectureFlowView.tsx)）**：
    - 全部 10 种注意力机制的每一步推演均配置精确的 `formulaTex`（[src/ui/attention-lab/flow/spec.ts](src/ui/attention-lab/flow/spec.ts)），切换步骤时同步更新底栏说明、SVG 聚光与抽屉中的 MathML 公式高亮，支持 `←` / `→` 键盘逐步推演；
    - 悬停图元即时预览张量形状与作用，**点击任意张量/权重/缓存图元可固定说明**（`Esc` 或按钮返回步骤说明）；
-   - 「公式与源码」抽屉（[src/ui/attention-lab/DetailDrawer.tsx](src/ui/attention-lab/DetailDrawer.tsx)）同步高亮当前步并展示完整逐步公式推演链与真实框架源码锚点。
+   - 「推演详情」面板（[src/ui/attention-lab/DetailDrawer.tsx](src/ui/attention-lab/DetailDrawer.tsx)）与主图双向同步当前步。宽屏并排展示，窄屏使用模态抽屉。默认展开当前步骤，可查看全部公式与当前步的真实框架源码锚点。
 3. **事实边界不可篡改**：所有层数、维度、共享拓扑与源码行号均来自锁定上游配置；示意性哈希命中、稀疏选中与路由专家始终保持确定性并明确标注。
 
 ---
@@ -133,7 +133,7 @@ InsideLLM 是一个面向研究者与工程师的本地交互式大模型架构�
 - **设计 Token 单一真源**：[src/styles/theme.css](src/styles/theme.css)
 - **语义配色映射**：[src/ui/tokens.ts](src/ui/tokens.ts)
 - **共享 UI 组合类**：[src/ui/styles.ts](src/ui/styles.ts)（`wrap`、`canvasFrame`、`panel`、`button`、`primaryButton`、`segmented`、`paragraph`、`sectionHeading`、`sectionLabel`、`insetSurface`）
-- **折叠行**：[Disclosure](src/ui/Disclosure.tsx) 复用原生展开语义、线性箭头与次级计数。只有嵌套的源码列表使用细线表示从属关系。
+- **折叠行**：[Disclosure](src/ui/Disclosure.tsx) 保留原生展开语义。箭头收起时朝右，展开时朝下，标题用品牌色，计数保持次级。正文与标题文字左对齐，组尾留白。只有嵌套的源码列表使用细线表示从属关系，紧凑输入框保持行内排列。
 - **SVG 图元原语**：管线 A [src/ui/Glyphs.tsx](src/ui/Glyphs.tsx) & [src/styles/diagram.css](src/styles/diagram.css)；管线 B [src/ui/attention-lab/flow/FlowPrimitives.tsx](src/ui/attention-lab/flow/FlowPrimitives.tsx)
 
 ### 每次视觉/交互改版必检项

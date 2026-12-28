@@ -148,7 +148,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
       </Show>
 
       <Show when={!isLinear() && !isWindowOrHybrid()}>
-        <div class="grid grid-cols-1 gap-2 text-caption sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center">
+        <div class="grid grid-cols-1 gap-2 text-caption">
           <div class="rounded-lg border border-line bg-paper p-2">
             <div class="mb-1 font-medium text-ink">逻辑块（Logical Blocks）</div>
             <div class="flex gap-1">
@@ -159,9 +159,6 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
               ))}
             </div>
           </div>
-          <span class="hidden text-center font-mono text-soft sm:block">
-            <Formula tex="\longrightarrow" />
-          </span>
           <div class="rounded-lg border border-line bg-paper p-2">
             <div class="mb-1 font-medium text-ink">块映射表（Block Table）</div>
             <div class="grid grid-cols-2 gap-1 font-mono text-caption text-body">
@@ -179,9 +176,6 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
               </span>
             </div>
           </div>
-          <span class="hidden text-center font-mono text-soft sm:block">
-            <Formula tex="\longrightarrow" />
-          </span>
           <div class="rounded-lg border border-line bg-paper p-2">
             <div class="mb-1 font-medium text-ink">
               物理块（{p.m.kvRank > 0 ? "共享低秩 Latent" : "K/V Page"}）
@@ -273,7 +267,7 @@ export function MemoryPanel(p: {
   )
   const modelStats = () => (
     <>
-      <p class="mb-4 text-caption text-soft">
+      <p class="mb-3 text-caption text-soft">
         单层主缓存或递归状态与单步 Decode 读取上限，不含索引存储、分页开销与临时张量。
       </p>
       <Show when={p.kvGroups != null}>
@@ -281,50 +275,51 @@ export function MemoryPanel(p: {
           模拟使用 {p.kvGroups} 个 KV 头，参照模型实际为 {m().kvHeads} 个。
         </p>
       </Show>
-      <div
-        class={cn(
-          "mb-6 grid grid-cols-1 divide-y divide-line-subtle sm:divide-x sm:divide-y-0",
-          indexNote() ? "sm:grid-cols-3" : "sm:grid-cols-2",
-        )}
-      >
-        <div class="pb-3 sm:pr-5 sm:pb-0">
-          <div class="text-caption text-soft">{currentBudget().reusesLongKV ? "本层新增存储" : "主存储"}</div>
-          <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-            <span class="font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-              {formatBytes(currentBudget().storageBytes)}
+      <div class="mb-5 divide-y divide-line-subtle">
+        <div class="pb-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="text-ui font-medium">
+              {currentBudget().reusesLongKV ? "本层新增存储" : "主存储"}
             </span>
-            <Show
-              when={
-                !currentBudget().reusesLongKV &&
-                !currentBudget().isRecurrent &&
-                currentBudget().savingRatio > 1.05
-              }
-            >
-              <span class="font-mono text-caption font-semibold text-status-ok-fg">
-                MHA 基线为其 {currentBudget().savingRatio.toFixed(1)} 倍
-              </span>
-            </Show>
+            <strong class="font-mono text-heading font-semibold text-primary">
+              {formatBytes(currentBudget().storageBytes)}
+            </strong>
           </div>
+          <Show
+            when={
+              !currentBudget().reusesLongKV &&
+              !currentBudget().isRecurrent &&
+              currentBudget().savingRatio > 1.05
+            }
+          >
+            <p class="mt-1 text-caption text-body">
+              MHA 基线为其 {currentBudget().savingRatio.toFixed(1)} 倍
+            </p>
+          </Show>
           <div class="mt-1 text-caption text-balance text-soft">
             {currentBudget().storageLabel} · {currentBudget().complexityLabel}
           </div>
         </div>
 
         <Show when={indexNote()}>
-          <div class="py-3 sm:px-5 sm:py-0">
-            <div class="text-caption text-soft">本层索引打分</div>
-            <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-              {currentBudget().indexerScoredEntries.toLocaleString("en-US")} 项
+          <div class="py-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="text-ui text-body">本层索引打分</span>
+              <div class="font-mono text-ui font-medium text-ink">
+                {currentBudget().indexerScoredEntries.toLocaleString("en-US")} 项
+              </div>
             </div>
             <div class="mt-1 text-caption text-soft">{indexNote()}</div>
           </div>
         </Show>
-        <div class="pt-3 sm:pt-0 sm:pl-5">
-          <div class="text-caption text-soft">主注意力读取上限</div>
-          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-            {currentBudget().isRecurrent
-              ? "1 份固定状态"
-              : `${currentBudget().mainReadUpperBound.toLocaleString("en-US")} 个位置`}
+        <div class="pt-3">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <span class="text-ui text-body">主注意力读取上限</span>
+            <div class="font-mono text-ui font-medium text-ink">
+              {currentBudget().isRecurrent
+                ? "1 份固定状态"
+                : `${currentBudget().mainReadUpperBound.toLocaleString("en-US")} 个位置`}
+            </div>
           </div>
           <div class="mt-1 text-caption text-soft">{readNote()}</div>
         </div>
@@ -332,20 +327,18 @@ export function MemoryPanel(p: {
     </>
   )
   return (
-    <section class="p-5 max-sm:p-3.5" aria-label="单层显存与访存预算">
+    <section aria-label="单层显存与访存预算">
       <div class="mb-4 space-y-2.5 border-b border-line-subtle pb-3">
-        <h3 class="text-subhead font-semibold text-ink">
-          {p.example ? `${p.example.title} · 示例单层` : modelTitle()} · BF16
-        </h3>
-        <div class="flex flex-wrap items-start gap-2 text-caption">
-          <span class="inline-flex min-h-8 items-center gap-1 text-body" aria-live="polite">
+        <h3 class="text-ui font-semibold text-ink">{p.example ? "示例单层" : "当前单层"} · BF16</h3>
+        <div class="flex flex-wrap items-center gap-2 text-caption">
+          <span class="mr-auto inline-flex min-h-8 items-center gap-1 text-body" aria-live="polite">
             上下文 <b class="font-mono font-semibold text-ink">{p.contextLen.toLocaleString("en-US")}</b>{" "}
             tokens
           </span>
           <div
             role="group"
             aria-label="上下文长度预设"
-            class={cn(segmented, "max-w-full flex-wrap max-sm:[&>button]:px-1.5")}
+            class={cn(segmented, "order-last w-full flex-wrap [&>button]:grow [&>button]:px-1.5")}
           >
             <For each={presets()}>
               {(val) => (
@@ -360,11 +353,7 @@ export function MemoryPanel(p: {
               )}
             </For>
           </div>
-          <Disclosure
-            label="自定义"
-            compact
-            class="w-21 text-body sm:flex sm:w-44 sm:gap-2 sm:[&>summary]:shrink-0"
-          >
+          <Disclosure label="自定义" compact class="flex items-center gap-2 text-body [&>summary]:shrink-0">
             <input
               type="number"
               inputmode="numeric"
@@ -434,10 +423,10 @@ export function MemoryPanel(p: {
               {p.example ? "参照模型上限" : "模型上限"} {formatContext(m().context)}
             </span>
           </div>
-          <div class="grid gap-2">
+          <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-2">
             <For each={scaleBars()}>
               {(row) => (
-                <div class="grid grid-cols-[112px_minmax(0,1fr)_74px] items-center gap-2.5 text-caption">
+                <div class="col-span-full grid grid-cols-subgrid items-center text-caption">
                   <span class={cn("font-mono", row.active ? "font-semibold text-primary" : "text-soft")}>
                     {row.active && "当前 "}
                     {row.label}

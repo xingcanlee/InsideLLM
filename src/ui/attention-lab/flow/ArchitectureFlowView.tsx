@@ -21,6 +21,7 @@ export function ArchitectureFlowView(p: {
   phase: Phase
   onPhaseChange: (ph: Phase) => void
   onStageChange: (stage: number) => void
+  registerStageSelect: (select: (stage: number) => void) => void
   fullscreen?: boolean
   onFullscreen: () => void
 }) {
@@ -86,6 +87,7 @@ export function ArchitectureFlowView(p: {
   // On a phone the full 1220-unit drawing can shrink below 30%. Follow the
   // newest visible group while stepping, then show the completed diagram.
   const [availableWidth, setAvailableWidth] = createSignal(0)
+  const compactRail = createMemo(() => availableWidth() < 200 + spec().steps.length * 172)
   let following = false
   function followStep(complete: boolean) {
     if (complete || stage() === 0 || surface.clientWidth >= 640) {
@@ -173,11 +175,17 @@ export function ArchitectureFlowView(p: {
     setPlaying(true)
   }
 
-  function stepBy(delta: -1 | 1) {
+  function selectStage(next: number) {
+    setHoverInspect(null)
     setPlaying(false)
     setDrill(null)
     setPinnedInspect(null)
-    p.onStageChange(Math.min(maxStage(), Math.max(0, stage() + delta)))
+    p.onStageChange(Math.min(maxStage(), Math.max(0, next)))
+  }
+  p.registerStageSelect(selectStage)
+
+  function stepBy(delta: -1 | 1) {
+    selectStage(stage() + delta)
   }
 
   function onKey(e: KeyboardEvent) {
@@ -188,7 +196,7 @@ export function ArchitectureFlowView(p: {
       e.altKey ||
       e.shiftKey ||
       e.isComposing ||
-      document.querySelector("dialog[open],.modelPopup,.choicePopup")
+      document.querySelector("dialog:modal,.modelPopup,.choicePopup")
     ) {
       return
     }
@@ -460,28 +468,27 @@ export function ArchitectureFlowView(p: {
                 {(st, idx) => {
                   const active = () => idx() === stage()
                   const built = () => idx() < stage()
+                  const numbered = () => compactRail() && (!active() || availableWidth() < 600)
                   return (
                     <button
                       type="button"
                       aria-pressed={pressed(active())}
                       class={cn(
-                        "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-caption whitespace-nowrap transition-colors max-sm:w-7 max-sm:justify-center max-sm:px-0",
+                        "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2.5 text-caption whitespace-nowrap transition-colors",
+                        numbered() && "w-8 justify-center px-0 max-sm:w-7",
                         active()
                           ? "bg-primary-soft font-semibold text-primary"
                           : built()
                             ? "text-body hover:bg-surface-hover hover:text-ink"
                             : "text-faint hover:bg-surface-hover hover:text-body",
                       )}
-                      onClick={() => {
-                        setPlaying(false)
-                        setPinnedInspect(null)
-                        p.onStageChange(idx())
-                      }}
+                      title={numbered() ? st.label : undefined}
+                      onClick={() => selectStage(idx())}
                     >
-                      <span class="max-sm:sr-only">{st.label}</span>
-                      <span class="sm:hidden" aria-hidden="true">
-                        {idx() + 1}
-                      </span>
+                      <span class={numbered() ? "sr-only" : undefined}>{st.label}</span>
+                      <Show when={numbered()}>
+                        <span aria-hidden="true">{idx() + 1}</span>
+                      </Show>
                     </button>
                   )
                 }}

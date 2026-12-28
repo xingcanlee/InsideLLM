@@ -902,11 +902,11 @@ function Breakdown(p: { e: Entry }) {
   const result = parameters(p.e.m)
   return (
     <Disclosure label="参数分项与计算范围" class="@container text-caption leading-5 text-soft">
-      <p class="mt-1 mb-2">{result.scope}</p>
+      <p class="mb-2">{result.scope}</p>
       <Show when={result.parts.length > 0}>
         <div class="mb-1 hidden text-right @[18rem]:block">总量 / 每 Token 激活</div>
         {result.parts.map((v) => (
-          <div class="flex flex-wrap justify-between gap-x-3 border-t border-line-subtle py-1.5">
+          <div class="flex flex-col gap-x-3 border-t border-line-subtle py-1.5 @[24rem]:flex-row @[24rem]:flex-wrap @[24rem]:justify-between">
             <span class="text-body">{v.label}</span>
             <div class="grid w-full grid-cols-[auto_1fr] gap-x-1 text-right @[18rem]:ml-auto @[18rem]:flex @[18rem]:w-auto">
               <span class="text-left @[18rem]:hidden">总量</span>

@@ -18,7 +18,13 @@ import {
 } from "./math.ts"
 import type { LabLesson, LabState } from "./scenes.ts"
 
-export type Series = { name: string; cells: Cell[]; labels?: readonly string[]; probabilities?: boolean }
+export type Series = {
+  name: string
+  cells: Cell[]
+  labels?: readonly string[]
+  probabilities?: boolean
+  comparison?: { cells: Cell[]; note: string }
+}
 type Result = { note: string; rows: Series[]; conclusion: string }
 
 const series = (name: string, cells: Cell[], labels?: readonly string[]): Series => ({ name, cells, labels })
@@ -69,23 +75,42 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
         kvGroups: heads && s.sharedKV ? 1 : 2,
       })
       const labels = TOKEN_WORDS.slice(0, d.prob[row].length)
+      const note = `${decode ? "Decode 只计算当前查询" : "Prefill 屏蔽查询右侧的词"}。每头 4 维，${s.scaled ? "点积除以 2" : "直接使用点积"}。`
+      const scores = series("打分 · 头 " + head, d.score[row], labels)
+      const weights = probabilities("概率 · 头 " + head, d.prob[row], labels)
+      const output = series("加权输出 · 头 " + head, d.out[row])
+      if (heads) {
+        const other = d.heads[1 - head]
+        return {
+          note: note + "切换共享时只替换头 1 的 K 和 V。",
+          rows: [
+            scores,
+            weights,
+            probabilities("概率 · 头 " + (1 - head), other.prob[row], labels),
+            output,
+            series("加权输出 · 头 " + (1 - head), other.out[row]),
+          ],
+          conclusion: `2 个查询头使用 ${d.kvGroups} 个 KV 头，每个位置缓存 ${2 * d.kvGroups * 4} 个元素。${s.sharedKV ? "两头共用 K、V，各自的 Q 仍独立。" : ""}`,
+        }
+      }
+
+      const peak = d.prob[row].reduce((best, cell, i) => (cell.v > d.prob[row][best].v ? i : best), 0)
+      const alternative = s.scaled ? d.unscaledProb : d.scaledProb
+      const percent = (cell: Cell) => fmtNum(100 * cell.v, 1) + "%"
       const blocks = computeOnlineSoftmax(d.score[row], d.v, 2)
       const online = blocks[blocks.length - 1].out
       const diff = Math.max(...online.map((c, i) => Math.abs(c.v - d.out[row][i].v)))
+      output.comparison = {
+        cells: online,
+        note: `每两列一块，共 ${blocks.length} 块。分块输出与整行输出的最大绝对误差${error(diff)}。`,
+      }
       return {
-        note: `${decode ? "Decode 只计算当前查询" : "Prefill 屏蔽查询右侧的词"}。每头 4 维，${s.scaled ? "点积除以 2" : "直接使用点积"}。${heads ? "比较两个查询头的概率，切换共享时只替换头 1 的 K 和 V。" : "对照整行 Softmax 和每两列一块的累计结果。"}`,
-        rows: [
-          series("打分 · 头 " + head, d.score[row], labels),
-          probabilities("概率 · 头 " + head, d.prob[row], labels),
-          ...(heads ? [probabilities("概率 · 头 " + (1 - head), d.heads[1 - head].prob[row], labels)] : []),
-          series("加权输出 · 头 " + head, d.out[row]),
-          ...(heads
-            ? [series("加权输出 · 头 " + (1 - head), d.heads[1 - head].out[row])]
-            : [series("分块输出", online)]),
-        ],
-        conclusion: heads
-          ? `2 个查询头使用 ${d.kvGroups} 个 KV 头，每个位置缓存 ${2 * d.kvGroups * 4} 个元素。${s.sharedKV ? "两头共用 K、V，各自的 Q 仍独立。" : ""}`
-          : `分 ${blocks.length} 块计算，和整行输出的最大绝对误差${error(diff)}。`,
+        note: note + "点击加权输出可对照整行与分块算式。",
+        rows: [scores, weights, output],
+        conclusion:
+          query === 0
+            ? `只有「${labels[0]}」可见，缩放前后的注意力权重均为 100%。`
+            : `「${labels[query]}」对「${labels[peak]}」的注意力权重最高，当前为 ${percent(d.prob[row][peak])}，${s.scaled ? "关闭" : "开启"}缩放后为 ${percent(alternative[row][peak])}。`,
       }
     }
     case "rope": {

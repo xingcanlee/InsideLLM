@@ -87,7 +87,7 @@ function SourceCard(p: { source: Implementation }) {
 
 function RelatedSources(p: { sources: Implementation[] }) {
   return (
-    <div class="mt-0.5 ml-2 grid min-w-0 gap-3 border-l border-line pl-3.5">
+    <div class="relative grid min-w-0 gap-3 before:absolute before:inset-y-0 before:-left-3.5 before:border-l before:border-line">
       <For each={p.sources}>{(source) => <SourceCard source={source} />}</For>
     </div>
   )
@@ -148,7 +148,7 @@ export function SourceGroups(p: { sources: Implementation[] }) {
             label={`${sourceLabel(first, true)} · 通用算子参考`}
             meta={`${common().length} 处`}
           >
-            <p class="mb-1 ml-[22px] text-caption leading-relaxed text-soft">
+            <p class="mb-1 text-caption leading-relaxed text-soft">
               仅说明算子路径，整模适配需另行验证。
               <code class="font-mono">{repositories[first.backend].revision.slice(0, 8)}</code>
             </p>
