@@ -1,7 +1,8 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { lazy, For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import type { Controller } from "../../controller"
-import { formatBytes } from "../../domain/attention-lab/budget"
-import { SCENE_MAP, buildLesson, type LabState, type SceneId } from "../../domain/attention-lab/scenes"
+import { SCENE_MAP, buildLesson, defaultLabState, type SceneId } from "../../domain/attention-lab/scenes"
+import { queryBounds } from "../../domain/attention-lab/budget"
+import { groupQueries } from "../../domain/mechanisms/attention"
 import { pressed, type Phase } from "../../domain/model"
 import { Icon } from "../../visuals"
 import {
@@ -19,15 +20,11 @@ import {
 import { DetailDrawer } from "./DetailDrawer"
 import { EvolutionMapDialog } from "./EvolutionMapDialog"
 import { ArchitectureFlowView } from "./flow/ArchitectureFlowView"
-import {
-  SPINE_SCENES,
-  buildArchSpec,
-  estimateSpecKvBytes,
-  isMainSpineScene,
-  spineArchForScene,
-} from "./flow/spec"
+import { SPINE_SCENES, buildArchSpec, isMainSpineScene, spineArchForScene } from "./flow/spec"
 import { MemoryPanel } from "./MemoryPanel"
 import { ModelBindPopover } from "./ModelBindPopover"
+
+const Experiment = lazy(() => import("./Experiment"), { export: "Experiment" })
 
 const EXTRA_SHORT: Partial<Record<SceneId, string>> = {
   rope: "RoPE",
@@ -43,52 +40,45 @@ export function AttentionLab(p: { c: Controller }) {
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [memoryOpen, setMemoryOpen] = createSignal(false)
   const [fullscreen, setFullscreen] = createSignal(false)
-  const [activeFlowStage, setActiveFlowStage] = createSignal(0)
 
   let memoryDialog!: HTMLDialogElement
 
-  const lab = createMemo<LabState>(() => {
-    return (
-      c.route.lab ?? {
-        scene: "dense",
-        stage: 0,
-        free: true,
-        query: 5,
-        head: 0,
-        decode: false,
-        scaled: true,
-        rope: true,
-        absorb: true,
-        coupledRope: false,
-        channelDecay: false,
-        meanPool: false,
-        sinkBias: 0.5,
-        contextLen: 8192,
-        freqIdx: 0,
-        keyPos: 1,
-        kvGroups: null,
-      }
-    )
-  })
-
+  const lab = createMemo(() => c.route.lab ?? defaultLabState("dense", c.model(), c.layer(), true))
+  const scene = createMemo(() => lab().scene)
+  const bound = createMemo(() => !lab().free)
   const model = createMemo(() => c.model())
   const layer = createMemo(() => c.layer())
-  const lesson = createMemo(() => buildLesson(model(), layer(), lab().scene))
+  const lesson = createMemo(() => buildLesson(model(), layer(), scene()))
   const sceneMeta = createMemo(() => SCENE_MAP[lab().scene])
   const phase = createMemo<Phase>(() => (lab().decode ? "decode" : "prefill"))
   const arch = createMemo(() => spineArchForScene(lab().scene))
-  const spec = createMemo(() => buildArchSpec(arch(), model(), layer(), !lab().free, phase()))
+  const spec = createMemo(() => buildArchSpec(arch(), model(), layer(), bound(), phase()))
+  const activeFlowStage = createMemo(() => {
+    const last = spec().steps.length - 1
+    return Math.min(lab().stage ?? last, last)
+  })
+  const bounds = createMemo(() => (bound() ? queryBounds(lesson(), lab().contextLen) : undefined))
+  const queryNote = createMemo(() => {
+    const result = bounds()
+    if (!result || result.budget.isRecurrent) return
+    const { heads, first, second, budget } = result
+    const step = spec().steps[activeFlowStage()].id
+    const prefix = `位置 ${budget.contextLen - 1} · `
+    if (layer().attention === "GQA" && step === "cache")
+      return prefix + `KV 组 ${c.route.group} 对应 ${groupQueries(model(), c.route.group)}`
+    if (step === "window" || step === "ring") return prefix + `窗口内 ${budget.windowEntries} 个位置`
+    if (layer().ratio && ["indexer", "reindex", "compress", "pool"].includes(step))
+      return prefix + `已完成 ${budget.longEntries} 个槽，最多读取 ${first - budget.windowEntries} 个`
+    const count = step === "loop" ? second : first
+    return prefix + `单次查询打分上限 ${heads} × ${count}`
+  })
   const onMainSpine = createMemo(() => isMainSpineScene(lab().scene))
   function setPhase(ph: Phase) {
     c.patchLab({ decode: ph === "decode" })
   }
 
-  function selectScene(scene: SceneId) {
-    if (lab().free) {
-      c.unbindLab(scene)
-    } else {
-      c.patchLab({ scene, stage: 0 })
-    }
+  function selectScene(next: SceneId) {
+    if (next !== scene()) c.unbindLab(next)
   }
 
   // Sync native <dialog> for KV Memory Panel
@@ -181,7 +171,7 @@ export function AttentionLab(p: { c: Controller }) {
                 aria-pressed={pressed(lab().scene === item.scene)}
                 onClick={() => selectScene(item.scene)}
               >
-                {item.short}
+                {item.scene === "compression" && spec().hca ? "HCA" : item.short}
               </button>
             )}
           </For>
@@ -200,46 +190,58 @@ export function AttentionLab(p: { c: Controller }) {
           </button>
         </div>
 
-        <div class="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
-          <ModelBindPopover
-            bound={!lab().free}
-            model={model()}
-            layer={layer()}
-            onBind={(m, idx) => c.bindLab(m, idx)}
-            onUnbind={() => c.unbindLab(lab().scene)}
-          />
-
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            class={cn(button, "max-sm:px-2")}
-            onClick={() => setMemoryOpen(true)}
-          >
-            显存估算
-          </button>
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            class={cn(button, "max-sm:px-2")}
-            onClick={() => setDrawerOpen(true)}
-          >
-            公式与源码
-          </button>
+        <div class="ml-auto flex min-w-0 flex-wrap items-center gap-1.5 max-sm:contents">
+          <div class="contents max-sm:ml-auto max-sm:block">
+            <ModelBindPopover
+              bound={!lab().free}
+              model={model()}
+              layer={layer()}
+              onBind={(m, idx) => c.bindLab(m, idx)}
+              onUnbind={() => c.unbindLab(lab().scene)}
+            />
+          </div>
+          <div class="contents max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:gap-1.5">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              class={cn(button, "max-sm:px-1.5")}
+              onClick={() => c.patchLab({ experiment: true })}
+            >
+              数值实验
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              class={cn(button, "max-sm:px-1.5")}
+              onClick={() => setMemoryOpen(true)}
+            >
+              显存估算
+            </button>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              class={cn(button, "max-sm:px-2")}
+              onClick={() => setDrawerOpen(true)}
+            >
+              公式与源码
+            </button>
+          </div>
         </div>
       </div>
 
       <section
         class={cn("flex min-h-0 flex-1 flex-col", !fullscreen() && canvasFrame(false))}
-        aria-label={sceneMeta().title}
+        aria-label={bound() ? spec().title : sceneMeta().title}
       >
         <ArchitectureFlowView
-          arch={arch()}
-          model={model()}
-          layer={layer()}
-          bound={!lab().free}
+          spec={spec()}
+          resetKey={`${arch()}:${model().id}:${layer().index}:${lab().free}`}
+          stage={activeFlowStage()}
+          queryNote={queryNote()}
+          paused={lab().experiment || drawerOpen() || memoryOpen() || mapOpen() || !!c.route.op}
           phase={phase()}
           onPhaseChange={setPhase}
-          onStageChange={setActiveFlowStage}
+          onStageChange={(stage) => c.patchLab({ stage })}
           fullscreen={fullscreen()}
           onFullscreen={() => setFullscreen((v) => !v)}
         />
@@ -278,23 +280,15 @@ export function AttentionLab(p: { c: Controller }) {
           </button>
         </div>
         <div class="scroll-surface max-h-[calc(88dvh-54px)] overflow-y-auto overscroll-contain">
-          <Show when={lab().free}>
-            <div class="flex flex-wrap items-baseline gap-x-3 px-5 pt-5 text-ui max-sm:px-3.5">
-              <b>{spec().title}</b>
-              <span class="text-soft">
-                示例单层 · BF16 · {lab().contextLen.toLocaleString("en-US")} tokens
-              </span>
-              <span class="font-mono text-primary">
-                {formatBytes(estimateSpecKvBytes(spec(), lab().contextLen))}
-              </span>
-            </div>
+          <Show when={memoryOpen()}>
+            <MemoryPanel
+              example={lab().free ? spec() : undefined}
+              lesson={lesson()}
+              contextLen={lab().contextLen}
+              kvGroups={lab().kvGroups}
+              onChangeContext={(len) => c.patchLab({ contextLen: len })}
+            />
           </Show>
-          <MemoryPanel
-            lesson={lesson()}
-            contextLen={lab().contextLen}
-            kvGroups={lab().kvGroups}
-            onChangeContext={(len) => c.patchLab({ contextLen: len })}
-          />
         </div>
       </dialog>
 
@@ -307,25 +301,29 @@ export function AttentionLab(p: { c: Controller }) {
         onClose={() => setMapOpen(false)}
       />
 
-      <DetailDrawer
-        open={drawerOpen()}
-        lesson={lesson()}
-        step={
-          lesson().steps[Math.min(activeFlowStage(), Math.max(0, lesson().steps.length - 1))] ??
-          lesson().steps[0]
-        }
-        flowSteps={spec().steps}
-        activeFlowStage={activeFlowStage()}
-        model={model()}
-        layer={layer()}
-        bound={!lab().free}
-        phase={phase()}
-        onClose={() => setDrawerOpen(false)}
-        onOpenOperators={(opId) => {
-          setDrawerOpen(false)
-          c.update({ op: opId })
-        }}
-      />
+      <Show when={lab().experiment}>
+        <Experiment state={lab()} lesson={lesson()} change={c.patchLab} />
+      </Show>
+      <Show when={drawerOpen()}>
+        <DetailDrawer
+          lesson={lesson()}
+          contextLen={lab().contextLen}
+          group={c.route.group}
+          flowSteps={spec().steps}
+          activeFlowStage={activeFlowStage()}
+          queryNote={queryNote()}
+          model={model()}
+          layer={layer()}
+          bound={!lab().free}
+          phase={phase()}
+          pending={c.pending()}
+          onClose={() => setDrawerOpen(false)}
+          onOpenOperators={(opId) => {
+            setDrawerOpen(false)
+            c.update({ op: opId })
+          }}
+        />
+      </Show>
     </main>
   )
 }

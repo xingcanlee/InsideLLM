@@ -7,6 +7,7 @@ export function StableTabs(p: {
   labels: readonly string[]
   active: number
   select: (index: number) => void
+  panelId: string
   label: string
 }) {
   let reserved: HTMLElement | undefined
@@ -48,6 +49,20 @@ export function StableTabs(p: {
         <button
           class="-mb-px min-w-8 border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary"
           aria-pressed={pressed(p.active === index)}
+          aria-controls={p.panelId}
+          aria-keyshortcuts="ArrowLeft ArrowRight Home End"
+          onKeyDown={(e) => {
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return
+            const n = p.labels.length
+            const next = { ArrowLeft: (index + n - 1) % n, ArrowRight: (index + 1) % n, Home: 0, End: n - 1 }[
+              e.key
+            ]
+            if (next === undefined) return
+            e.preventDefault()
+            const target = e.currentTarget.parentElement!.querySelectorAll("button")[next]
+            target.focus({ preventScroll: true })
+            choose(target, next)
+          }}
           onClick={(e) => choose(e.currentTarget, index)}
         >
           {label}

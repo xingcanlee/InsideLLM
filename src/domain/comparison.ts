@@ -1,6 +1,6 @@
 import { initial, href } from "./navigation"
 import type { Entry } from "./catalog"
-import { expertWidth, latentWidth, moeName, type Layer, type Model } from "./model"
+import { expertWidth, inLoop, latentWidth, moeName, type Layer, type Model } from "./model"
 import { attentionPlan } from "./mechanisms/attention"
 import { ffnPlan } from "./mechanisms/ffn"
 import { executionSlots } from "./regions"
@@ -77,10 +77,8 @@ export function specifications(e: Entry): Column {
     },
     注意力与长上下文: {
       注意力层分布: at(distribution(layers.map((l) => l.attention)), first, "attn"),
-      "查询头 / KV 头": val(
-        m.heads + " / " + m.kvHeads,
-        "配置值" + (m.hy4?.flash ? " · SWA 查询头 " + m.hy4.flash.swaHeads : ""),
-      ),
+      "查询头 / KV 头": val(m.heads + " / " + m.kvHeads, "配置值"),
+      "SWA 查询头": val(m.hy4?.flash?.swaHeads),
       "Q / KV 低秩维度": val(
         m.qRank || m.kvRank
           ? (m.qRank ? m.qRank.toLocaleString("en-US") : "—") +
@@ -186,13 +184,34 @@ export function layerFacts(e: Entry, l: Layer): Column {
   const { m } = e
   const link = (v: string | number, step: StepId) => val(v, undefined, layerLink(m, l, step))
   const plan = ffnPlan(m, l)
+  const attention = attentionPlan(m, l)
+  const linear = l.attention === "GDN" || l.attention === "KDA" ? m.linear : undefined
+  const fromLayer = (source: number | null) =>
+    source === null
+      ? val(undefined)
+      : source === l.index
+        ? val("本层")
+        : val("L" + source, undefined, layerLink(m, m.layers[source], "attn"))
+  const windowed = ["SWA", "CSA", "CSA2", "HCA"].includes(l.attention)
+  const indexed = ["DSA", "CSA", "CSA2"].includes(l.attention)
   return {
     物理层结构: {
       执行位置: val(executionSlots(m, l).join("、")),
       注意力: link(l.attention, "attn"),
-      "KV 来源": val(l.kv === null ? undefined : l.kv === l.index ? "本层" : "L" + l.kv),
-      索引来源: val(l.selection === null ? undefined : l.selection === l.index ? "本层" : "L" + l.selection),
-      头数: val(attentionPlan(m, l).heads),
+      "KV 来源": fromLayer(l.kv),
+      索引来源: fromLayer(l.selection),
+      候选池来源: fromLayer(l.candidates),
+      头数: linear ? val(linear.keys + " Q/K · " + linear.values + " V") : val(attention.heads, "Q"),
+      每头状态: val(linear ? linear.kWidth + " × " + linear.vWidth : undefined),
+      局部窗口: val(windowed ? m.window : undefined),
+      循环局部窗口: val(inLoop(m, l) ? m.loop?.window : undefined),
+      索引预算: val(
+        attention.blocks !== undefined
+          ? attention.blocks + " 块 × " + m.blockSize
+          : indexed
+            ? m.budget
+            : undefined,
+      ),
       压缩比: val(l.ratio ? l.ratio + ":1" : undefined),
       残差: link(e.residual, "read"),
       前馈: link(l.experts ? moeName(m) : "Dense", "ffn"),

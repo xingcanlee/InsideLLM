@@ -6,7 +6,7 @@ export const latentSymbols = { "latent-in": "P_d", "latent-out": "P_u" } as cons
 
 export function ffnPlan(m: Model, l: Layer) {
   const latent = l.experts ? m.ffn?.latent : undefined
-  const limit = m.flash?.limit ?? (l.experts ? m.ffn?.routedLimit : undefined)
+  const limit = m.ffn?.expertLimit ?? (l.experts ? m.ffn?.routedLimit : undefined)
   const kind = !l.experts ? "dense" : latent ? "latent" : "routed"
   return {
     kind,
@@ -107,7 +107,10 @@ export function feedForward(m: Model, l: Layer): Step {
   ]
   if (m.swigluOai)
     rows.push(["SwiGLU-OAI 系数", String(m.swigluOai.alpha)], ["限幅", String(m.swigluOai.limit)])
-  if (m.flash) rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU 限幅", String(m.flash.limit)])
+  if (m.router === "sqrtsoftplus")
+    rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU 限幅", String(plan.limit)])
+  if (moe && m.routerGroups)
+    rows.push(["保留组 / 总组数", `${m.routerGroups.keep} / ${m.routerGroups.count}`])
   if (m.ffn?.routedLimit && moe) rows.push(["路由专家限幅", String(plan.limit)])
   if (plan.kind === "latent") {
     rows.push(["路由降维", `${m.dim} \\to ${d}`], ["汇总后升维", `${d} \\to ${m.dim}`])
@@ -118,8 +121,8 @@ export function feedForward(m: Model, l: Layer): Step {
   if (moe) rows.unshift(["路由投影", `${m.dim} \\to ${l.experts}`], ["专家 ID / 权重", String(l.top)])
   const routing = l.hash
     ? "按 Token ID 查表选专家，使用路由分数计算对应权重。"
-    : m.id === "dsv32"
-      ? "先进行分组筛选，再从保留组中挑选专家。"
+    : m.routerGroups
+      ? `先按每组校正分数最高的两项之和保留 ${m.routerGroups.keep} 组，再从保留组中挑选专家。权重使用未加偏置的分数。`
       : m.router === "sigmoid"
         ? "Sigmoid 打分后加修正偏置选取专家，使用未加偏置的入选分数归一化。"
         : m.router === "softmax"
@@ -134,7 +137,7 @@ export function feedForward(m: Model, l: Layer): Step {
     body: [
       inLoop(m, l) && "两轮共用专家权重，路由分别计算。",
       moe && routing,
-      m.flash && `路由使用 Sqrt-Softplus 评分。Gate 上限为 ${plan.limit}，Up 对称限幅。`,
+      m.router === "sqrtsoftplus" && `路由使用 Sqrt-Softplus 评分。Gate 上限为 ${plan.limit}，Up 对称限幅。`,
       m.ffn?.routedLimit && moe && `仅路由专家限幅，Gate 上限和 Up 对称限幅均为 ${plan.limit}。`,
       situ && `SiTU-GLU 对 Gate 和 Up 分别以 ${situ.beta}、${situ.upBeta} 为尺度做双曲正切限幅。`,
       m.swigluOai && "SwiGLU-OAI 对 Gate 作上限裁剪，对 Up 作对称裁剪后加一。",

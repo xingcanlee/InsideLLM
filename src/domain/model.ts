@@ -1,3 +1,5 @@
+export const defaultPosition = 4094
+
 export type Attention = "SWA" | "CSA2" | "CSA" | "HCA" | "MLA" | "DSA" | "GQA" | "GDN" | "KDA" | "QSA" | "MSA"
 export type Phase = "prefill" | "decode"
 export type Layer = {
@@ -58,7 +60,8 @@ export type Model = {
   scale: number
   qkNorm?: "layer" | "head" | "none"
   qkvBias?: boolean
-  router?: "sigmoid" | "softmax"
+  router?: "sigmoid" | "softmax" | "sqrtsoftplus"
+  routerGroups?: { count: number; keep: number }
   blockSize?: number
   gated?: {
     rank: number
@@ -76,6 +79,7 @@ export type Model = {
     situ?: { beta: number; upBeta: number }
     gatedShared?: boolean
     routedLimit?: number
+    expertLimit?: number
     postNorm?: boolean
   }
   kimi?: {
@@ -88,7 +92,6 @@ export type Model = {
     eps: number
     flash?: { pool: IndexPool; swaHeads: number }
   }
-  implementation?: string
   flash?: { groups: number; rank: number; limit: number; score: string }
   checkpoint?: {
     imageId: number
@@ -98,7 +101,15 @@ export type Model = {
     block: number[]
     expert: string
   }
-  linear?: { keys: number; values: number; kWidth: number; vWidth: number; kernel: number }
+  linear?: {
+    keys: number
+    values: number
+    kWidth: number
+    vWidth: number
+    kernel: number
+    outputGate?: "sigmoid" | "silu"
+    betaScale?: number
+  }
   memory?: { heads: number; width: number; max: number }
   spark?: { targets: number[]; block: number; rank: number }
   candidate?: { source: number; size: number; blocks: number }
@@ -113,6 +124,14 @@ export const label = (l: Layer) => (l.draft ? "DS" : "L") + l.index
 export const dimension = (m: Model) => (m.streams === 1 ? String(m.dim) : `${m.streams} \\times ${m.dim}`)
 export const nameOf = (m: Model) => m.name.split("/")[1]
 export const hf = (m: Model) => (m.rev ? `https://huggingface.co/${m.name}/blob/${m.rev}/` : null)
+export function usesQwen3GemmaNorm(m: Model) {
+  return m.modelType === "qwen3_next" || m.modelType === "qwen3_5_text" || m.modelType === "qwen3_5_moe_text"
+}
+
+export function usesOffsetNorm(m: Model) {
+  return !!m.swigluOai || !!m.gated || usesQwen3GemmaNorm(m)
+}
+
 export const windowStart = (q: number, win: number) => Math.max(0, q + 1 - win)
 export const slots = (q: number, ratio: number) => (ratio > 0 ? Math.floor((q + 1) / ratio) : 0)
 

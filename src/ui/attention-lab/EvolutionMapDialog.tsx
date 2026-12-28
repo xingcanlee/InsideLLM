@@ -405,7 +405,7 @@ export function EvolutionMapDialog(p: {
                     {(pair) => (
                       <button
                         type="button"
-                        class="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-mono text-[11px] font-medium text-ink transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary"
+                        class="inline-flex items-center rounded-md border border-line bg-paper px-2 py-0.5 font-mono text-caption font-medium text-ink transition-colors hover:border-primary hover:bg-primary-soft hover:text-primary"
                         onClick={() => pickHybrid(item.model, pair.layerIdx)}
                       >
                         {pair.label}

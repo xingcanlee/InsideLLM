@@ -1,3 +1,4 @@
+import { flashMath } from "./flash.ts"
 import { attentionSink, sinkDescription } from "./terms.ts"
 import { attentionHeads, dimension, type IndexPool, type Model, type Layer } from "../model.ts"
 import type { Step, Rows } from "../steps.ts"
@@ -66,7 +67,14 @@ export function gatedMLAGraph(m: Model, l: Layer, add: Add) {
     undefined,
     "c_q=\\operatorname{RMSNorm}(W_{qa}h)",
   )
-  const q = add("q", "Q + RoPE", heads + " \\times " + m.width, { qr })
+  const q = add(
+    "q",
+    "Q + RoPE",
+    heads + " \\times " + m.width,
+    { qr },
+    undefined,
+    String.raw`\begin{gathered}[Q^C;Q^R]=W_{q,b}c_q\\Q=[Q^C;\operatorname{RoPE}(Q^R)]\end{gathered}`,
+  )
   const kv = add(
     "kv",
     "MLA KV + RoPE",
@@ -88,7 +96,16 @@ export function gatedMLAGraph(m: Model, l: Layer, add: Add) {
   else if (l.selection !== null && l.selection !== l.index)
     indices = add("topk", "Top-K from L" + l.selection, "\\leq " + m.budget, {}, l.selection)
   else {
-    const key = add("index-key", "Index keys", "N \\times " + m.indexWidth, { h })
+    const key = add(
+      "index-key",
+      "Index keys",
+      "N \\times " + m.indexWidth,
+      { h },
+      undefined,
+      pool
+        ? String.raw`k^I_t=\operatorname{RMSNorm}(W^I_k h_t)`
+        : String.raw`k^I_t=\operatorname{RoPE}(\operatorname{LayerNorm}(W^I_k h_t))`,
+    )
     const keys = pool
       ? add(
           "pool",
@@ -96,15 +113,22 @@ export function gatedMLAGraph(m: Model, l: Layer, add: Add) {
           "\\lfloor N/" + pool.size + "\\rfloor \\times " + m.indexWidth,
           { key },
           undefined,
-          "k_G=\\sum_{t\\in G}\\alpha_t\\odot k_t",
+          String.raw`\begin{gathered}u_G=\sum_{t\in G}\alpha_t\odot V(k^I_t)\\k^I_G=\operatorname{RoPE}(\operatorname{Norm}(u_G))\end{gathered}`,
         )
       : key
     const weights = add("index-weights", "Head weights", String(m.indexHeads), { h }, undefined, "w=W_w h")
-    const score = add("index-score", "Indexer score", pool ? "\\lfloor N/" + pool.size + "\\rfloor" : "N", {
-      qr,
-      weights,
-      key: keys,
-    })
+    const score = add(
+      "index-score",
+      "Indexer score",
+      pool ? "\\lfloor N/" + pool.size + "\\rfloor" : "N",
+      {
+        qr,
+        weights,
+        key: keys,
+      },
+      undefined,
+      flashMath.indexScore,
+    )
     const top = add("topk", pool ? "Top groups" : "Top-K", "\\leq " + (pool ? pool.groups - 1 : m.budget), {
       score,
     })
@@ -121,14 +145,7 @@ export function gatedMLAGraph(m: Model, l: Layer, add: Add) {
   }
   const score = add("attn-score", "Attention score", "H \\times K", { q, kv, indices })
   const sink = add("sink", attentionSink, String(heads))
-  const prob = add(
-    "softmax",
-    "Softmax",
-    "H \\times K",
-    { score, sink },
-    undefined,
-    "p_{ij}=\\frac{e^{s_{ij}}}{e^{b_i}+\\sum_k e^{s_{ik}}}",
-  )
+  const prob = add("softmax", "Softmax", "H \\times K", { score, sink }, undefined, flashMath.sink)
   const weighted = add("reduce", "Weighted values", heads + " \\times " + m.vHead, { prob, kv })
   const gate = add("gate", "Gate projection", weighted.shape, { h })
   const out = add(

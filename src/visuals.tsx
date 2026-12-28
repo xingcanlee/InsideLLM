@@ -6,6 +6,8 @@ import { Repeat } from "solid-js"
 
 export function Icon(p: {
   name:
+    | "attention"
+    | "compare"
     | "map"
     | "plus"
     | "minus"
@@ -31,6 +33,9 @@ export function Icon(p: {
     | "unlock"
 }) {
   const paths = {
+    attention:
+      "M4 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M15 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M9.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M9 6h6M7.5 8.5l3.5 7M16.5 8.5l-3.5 7",
+    compare: "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM12 4V20M3 10H21",
     map: "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z",
     plus: "M5 12H19M12 5V19",
     minus: "M5 12H19",
@@ -255,18 +260,6 @@ export function Projections() {
           <span class="text-caption text-soft">{name}</span>
         </div>
       ))}
-    </div>
-  )
-}
-
-export function Positions(p: { sample: number; history: boolean; start: number; end: number }) {
-  return (
-    <div class="slots my-4 grid grid-cols-[repeat(16,1fr)] gap-0.5 font-mono text-caption text-soft [&>i]:h-[22px] [&>span]:col-span-8 [&>span:last-child]:text-right">
-      {range(16).map((i) => (
-        <i class={!p.history || (i * 7 + p.sample * 3) % 13 < 4 ? "lit bg-primary" : "bg-matrix-empty"} />
-      ))}
-      <span>{p.start}</span>
-      <span>{p.end}</span>
     </div>
   )
 }

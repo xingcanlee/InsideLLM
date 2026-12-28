@@ -24,7 +24,8 @@ export function sharing(m: Model, l: Layer) {
   }
 }
 export function outputProjection(m: Model) {
-  const { groups, rank } = m.flash!
+  const { outputGroups: groups, outputRank: rank } = m.spec
+  if (!groups || !rank) throw Error("Missing output projection for " + m.id)
   const heads = m.heads / groups,
     width = heads * m.width,
     joined = groups * rank
@@ -41,6 +42,8 @@ export function draftContext(m: Model, l: Layer) {
   }
 }
 export const flashMath = {
+  inverse: String.raw`O=\operatorname{RoPE}^{-1}(AV)`,
+  indexScore: String.raw`s_j=\sum_i w_i\operatorname{ReLU}((q_i^I)^\top k^I_j)`,
   sink: String.raw`a_{ij}=\frac{e^{s_{ij}}}{e^{b_i}+\sum_k e^{s_{ik}}}`,
   group: String.raw`u_g=W_{o,a}^{(g)}\operatorname{vec}(O_g)`,
   out: String.raw`y=W_{o,b}[u_1;\ldots;u_G]`,
@@ -55,8 +58,7 @@ export const flashMath = {
 
 // Each source publishes long KV and an independent index key from the same pre-RoPE latent.
 export function flashAttention(m: Model, l: Layer, phase: Phase, add: Add) {
-  const plan = sharing(m, l),
-    o = outputProjection(m)
+  const plan = sharing(m, l)
   const d = String(m.dim),
     k = String(m.width),
     q = `${m.heads} \\times ${m.width}`,
@@ -171,10 +173,20 @@ export function flashAttention(m: Model, l: Layer, phase: Phase, add: Add) {
         "N",
         inputs,
         undefined,
-        String.raw`s_j=\sum_i w_i\operatorname{ReLU}(q_i^\top k_j)`,
+        plan.reselect
+          ? String.raw`\begin{gathered}${flashMath.indexScore}\\ j\in\bigcup_{B\in\mathcal B} B\end{gathered}`
+          : flashMath.indexScore,
       )
       parts.indices = add("topk", "Top-K", budget, { score })
-      if (plan.publishes) add("blocks", "Candidate pool", "\\leq " + m.candidate!.blocks, { score })
+      if (plan.publishes)
+        add(
+          "blocks",
+          "Candidate pool",
+          "\\leq " + m.candidate!.blocks,
+          { score },
+          undefined,
+          String.raw`\begin{gathered}s_B=\max_{j\in B}s_j\\\mathcal B=\operatorname{TopK}_{${m.candidate!.blocks}}((s_B)_B)\end{gathered}`,
+        )
     } else parts.indices = add("topk", "Top-K from L" + plan.index, budget, {}, plan.index!)
   }
   const visible =
@@ -192,21 +204,22 @@ export function flashAttention(m: Model, l: Layer, phase: Phase, add: Add) {
   const sink = add("sink", attentionSink, String(m.heads), {}, undefined, String.raw`b\in\mathbb R^{H}`)
   const prob = add("softmax", "Softmax", scores.shape, { scores, sink }, undefined, flashMath.sink)
   const values = add("reduce", "Weighted values", q, { prob, kv: visible })
-  const inverse = add(
-    "inverse",
-    "Inverse RoPE",
-    q,
-    { values },
-    undefined,
-    String.raw`O=\operatorname{RoPE}^{-1}(AV)`,
-  )
+  const inverse = add("inverse", "Inverse RoPE", q, { values }, undefined, flashMath.inverse)
+  groupedOutput(m, inverse, add)
+}
+
+// V4 folds inverse RoPE into the grouped projection. V4.1 shows it separately.
+export function groupedOutput(m: Model, values: Port, add: Add) {
+  const o = outputProjection(m)
   const grouped = add(
     "wo-a",
     "Grouped Wo A",
     o.groups + " \\times " + o.rank,
-    { inverse },
+    { [values.node]: values },
     undefined,
-    flashMath.group,
+    values.node === "inverse"
+      ? flashMath.group
+      : String.raw`\begin{gathered}${flashMath.inverse}\\${flashMath.group}\end{gathered}`,
   )
-  add("out", "Wo B", d, { out: grouped }, undefined, flashMath.out)
+  add("out", "Wo B", String(m.dim), { out: grouped }, undefined, flashMath.out)
 }

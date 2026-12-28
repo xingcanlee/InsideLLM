@@ -1,6 +1,9 @@
 import temml from "temml"
 import { describe, expect, it } from "vitest"
 import { models } from "../src/domain/catalog"
+import { graphFor } from "../src/domain/graph"
+import { stepsFor } from "../src/domain/steps"
+import { buildArchSpec, spineArchForScene } from "../src/ui/attention-lab/flow/spec"
 import { href, initial, parseRoute } from "../src/domain/navigation"
 import { computeBudget, formatBytes, formatContext } from "../src/domain/attention-lab/budget"
 import {
@@ -369,6 +372,7 @@ describe("attention-lab scenes, catalog coverage, and budgets", () => {
       expect(lesson.steps.length).toBeGreaterThanOrEqual(3)
       for (const s of lesson.steps) {
         testedFormulas.add(s.formula)
+        expect(s.summary, `${scene.id}:${s.id} renders as plain text`).not.toMatch(/\\[a-zA-Z]+|_\{/)
         expect(s.plainHint.trim().length, `${scene.id}:${s.id} missing plainHint`).toBeGreaterThan(8)
       }
       const b = computeBudget(lesson, 8192)
@@ -432,6 +436,45 @@ describe("attention-lab scenes, catalog coverage, and budgets", () => {
 })
 
 describe("attention-lab routing", () => {
+  it("distinguishes the complete diagram from the first step and preserves every flow index", () => {
+    for (const scene of SCENES) {
+      const { m, l } = defaultModelForScene(models, scene.id)
+      const spec = buildArchSpec(spineArchForScene(scene.id), m, l, false, "decode")
+      const base = "#/lab/" + scene.id
+      expect(parseRoute(models, base).lab?.stage).toBeNull()
+      expect(parseRoute(models, base + "?stage=bogus").lab?.stage).toBeNull()
+      for (const stage of spec.steps.keys()) {
+        const route = parseRoute(models, base + "?stage=" + stage)
+        expect(route.lab?.stage).toBe(stage)
+        expect(href(route)).toContain("stage=" + stage)
+      }
+    }
+  })
+
+  it("keeps compatible layer bindings and opens conflicting scene links in free mode", () => {
+    const link = "#/lab/dsv4/layer/6?scene="
+    const bound = parseRoute(models, link + "compression")
+    expect(bound.lab?.free).toBe(false)
+    expect(bound.layer).toBe(6)
+    const unbound = parseRoute(models, link + "heads&stage=2")
+    expect(unbound.lab?.free).toBe(true)
+    expect(href(unbound)).toBe("#/lab/heads?stage=2")
+    expect(parseRoute(models, href(unbound))).toEqual(unbound)
+  })
+
+  it("links each CSA flow step to an existing operator and back to the same step", () => {
+    const m = models.find((entry) => entry.id === "dsv4")!
+    const l = m.layers[6]
+    const attn = stepsFor(m, l, "decode").find((step) => step.id === "attn")!
+    const ops = graphFor(m, l, attn, "decode")
+    const { steps } = buildArchSpec(spineArchForScene(sceneForLayer(l)), m, l, true, "decode")
+    const targets = steps.map((step) => step.opIds.find((id) => ops.some((op) => op.id === id)))
+    // V4's inverse rotation is part of Wo A, before the final Wo B projection.
+    expect(targets).toEqual(["latent", "compress", "topk", "kv", "attn-score", "wo-a"])
+    expect(steps[5].opIds).toContain("out")
+    targets.forEach((id, index) => expect(steps.findIndex((step) => step.opIds.includes(id!))).toBe(index))
+  })
+
   it("roundtrips free and bound lab routes through parseLabRoute/buildLabHref and parseRoute/href", () => {
     const prefillDefaultScenes = new Set<SceneId>(["dense", "rope", "heads", "delta"])
 

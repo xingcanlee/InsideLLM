@@ -1,4 +1,4 @@
-import { createMemo, Show } from "solid-js"
+import { createMemo, Show, untrack } from "solid-js"
 import type { View } from "../controller"
 import { inLoop, expertWidth, residualName, denseName, moeName, range, type Layer } from "../domain/model"
 import { describeLayer } from "../domain/overview"
@@ -245,14 +245,13 @@ function Panel(p: {
   open: () => void
   children: JSX.Element
 }) {
-  const { scale } = p
   return (
     <g transform={`translate(${p.x} ${p.y})`}>
       <Target name={"查看 " + p.title} hint="进入模块详情" action={p.open}>
         <rect
           class="tileOutline"
           width={p.w}
-          height={scale * 148 + 53}
+          height={p.scale * 148 + 53}
           fill="var(--color-paper)"
           stroke="var(--color-line)"
           rx="8"
@@ -264,7 +263,7 @@ function Panel(p: {
           {p.meta}
         </text>
         <path d={`M${p.w - 24} 15l6 5 -6 5`} fill="none" stroke={blue} stroke-width="1.7" />
-        <g transform={`translate(${(p.w - 620 * scale) / 2} 40) scale(${scale})`}>{p.children}</g>
+        <g transform={`translate(${(p.w - 620 * p.scale) / 2} 40) scale(${p.scale})`}>{p.children}</g>
       </Target>
     </g>
   )
@@ -357,10 +356,12 @@ function Comparison(p: Props & { layer: Layer }) {
   )
 }
 
-export function RegionFigure(p: Props) {
+export function RegionFigure(props: Props) {
+  // Architecture keys the grid by width and group. Only the selection changes within a grid.
+  const p = untrack(() => ({ ...props }))
   const { g } = p,
     m = p.ctx.m,
-    current = () => m.layers[p.g.index]
+    current = () => m.layers[props.g.index]
   const relations = createMemo(() => {
     const l = current()
     const result = new Map<number, string>()

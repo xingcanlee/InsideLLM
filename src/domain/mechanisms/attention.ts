@@ -22,6 +22,17 @@ export function attentionPlan(m: Model, l: Layer) {
   }
 }
 
+export function groupQueries(m: Model, group: number) {
+  const size = m.heads / m.kvHeads
+  return `Q${group * size} 至 Q${(group + 1) * size - 1}`
+}
+
+export function deltaGate(m: Model, l: Layer) {
+  return l.attention === "KDA" || m.linear?.outputGate === "sigmoid"
+    ? { label: "Sigmoid", tex: "\\sigma" }
+    : { label: "SiLU", tex: "\\operatorname{SiLU}" }
+}
+
 export function paths(m: Model, l: Layer): string[] {
   const layout = attentionPlan(m, l)
   if (layout.pool) return ["MLA 潜变量", "IndexPool"]
@@ -73,6 +84,7 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
         ["Conv1d 核", String(x.kernel)],
         ["每头状态", `${x.kWidth} \\times ${x.vWidth}`],
         ["输出门", String(x.values * x.vWidth)],
+        ["输出门激活", deltaGate(m, l).label],
       )
       body =
         "因果卷积提取局部信息，门控 Delta 规则更新每个头的递归状态。这一层没有按历史长度增长的完整 KV 表。"
@@ -86,7 +98,7 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
         formula = String.raw`\bar S_t=\mathrm{diag}(\alpha_t)S_{t-1},\quad S_t=\bar S_t+\beta_t k_t(v_t^\top-k_t^\top\bar S_t)`
         break
       }
-      formula = "y_t = \\operatorname{Gate}(\\operatorname{Norm}(q_t S_t))"
+      formula = String.raw`y_t=W_o\!\left(\operatorname{RMSNorm}(S_t^\top q_t)\odot ${deltaGate(m, l).tex}(z_t)\right)`
       break
     }
     case "GQA":
@@ -175,7 +187,7 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
       formula = "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}},\\mathrm{KV}_{\\mathrm{all}}]"
       break
     case "CSA":
-      body = "压缩器以 4 为步长，使用重叠分组。Indexer 选择压缩位置，与本地窗口合并读取。"
+      body = `压缩器以 ${l.ratio} 为步长，使用重叠分组。Indexer 选择压缩位置，与本地窗口合并读取。`
       formula = "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}},\\mathrm{KV}_{\\mathcal I}]"
       break
     case "CSA2":
@@ -205,16 +217,16 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
   if (m.window) rows.push(["窗口大小", String(m.window)], ["RoPE", String(m.rope)])
   if (m.qRank && a !== "KDA" && !prefill) rows.unshift(["Q latent", String(m.qRank)])
   if (l.ratio) rows.push(["位置步长", String(l.ratio)])
-  if (l.selection !== null || a === "DSA")
+  if (l.selection !== null || a === "DSA" || a === "CSA")
     rows.push(
       [plan.reuseTopK ? `索引头 · L${plan.index}` : "索引头", `${m.indexHeads} \\times ${m.indexWidth}`],
       ["Top-K", "\\leq " + m.budget],
     )
-  if (m.flash && !prefill) {
+  const groupedOutput = !!(m.spec.outputGroups && m.spec.outputRank) && !prefill
+  if (groupedOutput) {
     const o = outputProjection(m)
+    rows.push([attentionSink, String(m.heads)], ["逆旋转维度", String(m.rope)])
     rows.push(
-      [attentionSink, String(m.heads)],
-      ["逆旋转维度", String(m.rope)],
       ["Wo A（" + o.groups + " 组）", o.width + " \\to " + o.rank],
       ["Wo B", o.joined + " \\to " + m.dim],
     )
@@ -224,7 +236,7 @@ export function attention(m: Model, l: Layer, phase: Phase): Step {
   if (!prefill) rows.push(["输出", String(m.dim)])
   return {
     id: "attn",
-    outputProjection: !!m.flash && !prefill,
+    outputProjection: groupedOutput,
     part: "csa",
     name: a,
     sub: prefill

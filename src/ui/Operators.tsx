@@ -1,16 +1,20 @@
-import { buildLesson, sceneForLayer, stageIndexForOp } from "../domain/attention-lab/scenes"
+import { useModal } from "./useModal"
+import { sceneForLayer } from "../domain/attention-lab/scenes"
+import { buildArchSpec, modulePath, moduleStage, spineArchForScene } from "./attention-lab/flow/spec"
 import { cn, dialogStyle, dialogHeader, iconButton, button, paragraph } from "./styles"
 import { Formula, Value } from "./Formula"
-import { createEffect, createSignal, untrack } from "solid-js"
+import { inputProducer, nodeNote, nodeRole, roleLabels } from "../domain/mechanisms/operatorDetails"
+import { href, initial } from "../domain/navigation"
+import { createMemo, createSignal, Show, untrack } from "solid-js"
 import { graphFor, layoutKey, size, type Layout } from "../domain/graph"
-import { inLoop, label, pressed } from "../domain/model"
+import { inLoop, label, pressed, usesOffsetNorm } from "../domain/model"
 import layoutData from "../generated/layouts.json"
 import type { View } from "../controller"
-import { boundaries, gate } from "../domain/fusion"
+import { operatorFusion } from "../domain/fusion"
 import { DiagramCanvas, type CanvasControls } from "./DiagramCanvas"
 import { Connections, GroupBoundary } from "./OperatorParts"
-import { categories, logicalShape } from "../domain/mechanisms/operators"
-import { nodeFormula } from "../domain/mechanisms/formulas"
+import { categories, logicalShape, shapeSymbols } from "../domain/mechanisms/operators"
+import { maskedMemoryFormula, nodeFormula } from "../domain/mechanisms/formulas"
 import { isRead } from "../domain/steps"
 import { readoutBox, ReadoutRow } from "./Readout"
 import { OperationFigure } from "./OperationFigure"
@@ -18,7 +22,8 @@ import { Icon } from "../visuals"
 
 export function Operators(p: View) {
   const { c } = p,
-    { m, l, phase } = p.ctx
+    ctx = untrack(c.context),
+    { m, l, phase } = ctx
   const step = untrack(c.step)
   const ops = graphFor(m, l, step, phase)
   const layout = (layoutData as unknown as Record<string, Layout>)[layoutKey(ops)]
@@ -26,54 +31,74 @@ export function Operators(p: View) {
   const multi = m.streams > 1
   const box = (i: number) =>
     readout ? readoutBox(ops[i].id, multi) : { x: layout.nodes[i][0], y: layout.nodes[i][1], ...size }
-  const preferred = {
-    memory: "gate",
-    attn: inLoop(m, l) && c.route.path === 1 ? "joint" : "attn-score",
-    ffn: l.experts ? "router" : "mul",
-    read: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
-    mix: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
-    write: "sum",
-    inject: "sum",
-    taps: "cat",
-    head: "sample",
-  }[step.id]
-  const status = () => {
-    if (c.route.tab !== 2 || l.draft || !m.flash) return null
-    if (step.part === "engram")
-      return { label: "Engram Gate", text: gate(c.scenario), members: ["dot", "sqrt", "gate", "update"] }
-    if (step.part !== "mhc") return null
-    const n = step.id === "read" ? l.index - 1 : step.id === "write" ? l.index + 1 : l.index
-    const found = boundaries(m, l, c.scenario).find((b) =>
-      n === l.index ? b.inside : b.from === n || b.to === n,
-    )
-    if (!found) return null
-    const verdict = found.status === "blocked" ? "已阻断" : found.status === "eligible" ? "候选" : "待确认"
+  const flow = createMemo(() => {
+    if (step.id !== "attn" || l.draft) return
+    const lab = c.route.lab
+    const arch = spineArchForScene(lab?.scene ?? sceneForLayer(l))
+    return buildArchSpec(arch, m, l, !lab?.free, phase)
+  })
+  const preferred = () => {
+    const spec = flow()
+    if (spec && c.route.path === 1) {
+      const focus = moduleStage(spec, 1, undefined, c.route.token + 1)
+      if (focus !== null) {
+        const local = spec.steps[focus].opIds.find((id) => ops.some((node) => node.id === id))
+        if (local) return local
+      }
+    }
     return {
-      label: "Mega-mHC · " + found.title,
-      text: verdict + "，" + found.reason,
-      members: ["reduce", "norm", "post", "sum", "mix"],
-    }
+      memory: "gate",
+      attn: inLoop(m, l) && c.route.path === 1 ? "joint" : "attn-score",
+      ffn: l.experts ? "router" : "mul",
+      read: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
+      mix: m.hy4 ? "collapse" : m.kimi ? "attnres" : "reduce",
+      write: "sum",
+      inject: "sum",
+      taps: "cat",
+      head: "sample",
+    }[step.id]
   }
-  const active = () =>
-    ops.find((n) => n.id === c.route.op) ?? ops.find((n) => n.id === preferred) ?? ops[ops.length - 1]
+  const fusion = createMemo(() => (c.route.tab === 2 ? operatorFusion(m, l, step.id) : undefined))
+  const active = createMemo(() => {
+    const selected = ops.find((n) => n.id === c.route.op)
+    if (selected) return selected
+    const fallback = preferred()
+    return ops.find((n) => n.id === fallback) ?? ops[ops.length - 1]
+  })
   const formula = () =>
-    step.id === "memory" && !l.ple && !c.route.mask && ["gate", "update"].includes(active().id)
-      ? "g_j=0\\implies x'_j=x_j"
+    step.id === "memory" &&
+    !l.ple &&
+    !c.route.mask &&
+    (m.hy4 ? ["offset", "update"] : ["gate", "update"]).includes(active().id)
+      ? maskedMemoryFormula(!!m.hy4)
       : nodeFormula(active(), multi)
-  const symbols = () => {
-    if (step.part !== "csa") return ""
-    const definitions: Record<string, string> = {
-      N: "历史位置数",
-      H: "查询头数",
-      W: "窗口内有效位置数",
-      K: "可见键数",
-      B: "候选块数",
-      k: "每个索引头选中的块数",
-    }
-    return (active().outputs.out.match(/\b[HKNWBk]\b/g) ?? [])
-      .map((key) => key + " 为" + definitions[key])
-      .join("，")
+  const role = () => nodeRole(active())
+  const note = () => nodeNote(m, l, step, active())
+  const position = () => (c.route.lab ? c.route.lab.contextLen - 1 : c.route.token)
+  const producer = createMemo(() => inputProducer(m, l, step, active(), phase))
+  const stage = createMemo(() => flow()?.steps.findIndex((s) => s.opIds.includes(active().id)) ?? -1)
+  const focusPath = (layer = l) => {
+    const focus = flow()?.steps[stage()]
+    return focus ? modulePath(m, layer, focus.id) : c.route.path
   }
+  const sourceHref = (index: number) => {
+    const owner = m.layers[index]
+    const target = initial(m, owner, "decode", step.id === "taps" ? "read" : "attn", position())
+    if (target.step === "attn") target.path = focusPath(owner)
+    return href(target)
+  }
+  const implementationHref = () => {
+    const op = active().id
+    return href({
+      ...(c.route.view === "module" ? c.route : initial(m, l, phase, step.id, position())),
+      op: "",
+      group: c.route.group,
+      path: step.id === "attn" ? focusPath() : 0,
+      tab: 2,
+      sourceOp: op,
+    })
+  }
+  const symbols = () => (step.part === "csa" ? shapeSymbols(active().outputs.out) : "")
   const edges = ops.flatMap((op) => Object.values(op.inputs).map((ref) => [ref.node, op.id]))
   const adjacent = (id: string) =>
     id !== active().id && edges.some((edge) => edge.includes(active().id) && edge.includes(id))
@@ -99,13 +124,9 @@ export function Operators(p: View) {
     c.update({ op: id })
     reveal(id)
   }
-  createEffect(
-    () => true,
-    () => {
-      dialog.showModal()
-      dialog.querySelector<SVGGElement>('[aria-pressed="true"]')?.focus({ preventScroll: true })
-      return () => dialog.close()
-    },
+  useModal(
+    () => dialog,
+    (node) => node.querySelector<SVGGElement>('[aria-pressed="true"]')?.focus({ preventScroll: true }),
   )
   return (
     <dialog
@@ -169,8 +190,9 @@ export function Operators(p: View) {
           <button
             class={cn(button, "ml-auto h-[32px] px-2.5 text-caption text-primary")}
             onClick={() => {
-              const lesson = buildLesson(m, l, sceneForLayer(l))
-              c.openLab(undefined, stageIndexForOp(lesson, active().id))
+              const lab = c.route.lab
+              if (lab) c.update({ op: "", lab: { ...lab, stage: stage() < 0 ? lab.stage : stage() } })
+              else c.openLab(stage() < 0 ? undefined : stage())
             }}
           >
             原理推演
@@ -191,6 +213,22 @@ export function Operators(p: View) {
             width={readout ? 584 : layout.width}
             height={readout ? (multi ? 382 : 210) : layout.height}
             controls={(v) => (controls = v)}
+            toolbar={
+              !readout && (
+                <button
+                  type="button"
+                  class={cn(button, "h-8 border-0 px-2 text-primary")}
+                  aria-label="聚焦当前算子"
+                  title="聚焦当前算子"
+                  onClick={() => {
+                    const { x, y, width, height } = box(ops.indexOf(active()))
+                    controls?.focusBox(x, y, width, height)
+                  }}
+                >
+                  聚焦
+                </button>
+              )
+            }
             fullscreen={fullscreen()}
             onFullscreen={() => setFullscreen((v) => !v)}
             padding={12}
@@ -238,7 +276,7 @@ export function Operators(p: View) {
                   data-op={op.id}
                   aria-label={op.name}
                   aria-pressed={pressed(active().id === op.id)}
-                  class={`opDrawing ${readout ? "opBand" : "flowNode"} ${adjacent(op.id) ? "related" : ""} ${status()?.members.includes(op.id) ? "mapped" : ""}`}
+                  class={`opDrawing ${readout ? "opBand" : "flowNode"} ${adjacent(op.id) ? "related" : ""} ${fusion()?.members.includes(op.id) ? "mapped" : ""}`}
                   onFocus={() => reveal(op.id)}
                   onClick={() => select(op.id)}
                   onKeyDown={(e) => {
@@ -257,11 +295,11 @@ export function Operators(p: View) {
                       name={op.name}
                       shape={op.outputs.out}
                       multi={multi}
-                      unitOffset={!!m.swigluOai}
+                      unitOffset={usesOffsetNorm(m)}
                       local={!!op.inputs.h}
                     />
                   ) : (
-                    <OperationFigure {...p} op={op} />
+                    <OperationFigure c={c} ctx={ctx} op={op} />
                   )}
                 </g>
               )
@@ -288,35 +326,76 @@ export function Operators(p: View) {
               <Value text={active().outputs.out} />
             </span>
           </div>
-          <div class="opEquation my-3 scroll-surface grid min-h-[124px] grid-cols-1 grid-rows-[auto_1fr] overflow-auto rounded-lg border border-line-subtle bg-surface-subtle/55 px-3.5 py-3 [&>.formula]:my-1.5 [&>.formula]:block [&>.formula]:self-center [&>.formula]:text-center">
-            <div class="flex h-5 items-center justify-between">
-              <h4 class="text-caption font-semibold text-soft">{formula() ? "算子公式" : "模块公式"}</h4>
+          <div
+            data-node-role={role()}
+            class="opEquation my-3 min-h-[124px] min-w-0 border-b border-line-subtle pb-3"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-1">
+              <h4 class="text-caption font-semibold text-soft">{roleLabels[role()]}</h4>
               {active().sourceLayer !== undefined && (
-                <button
+                <a
                   class={cn(button, "jumpSource py-1 text-primary")}
-                  onClick={() =>
-                    c.jump(m.layers[active().sourceLayer!], step.id === "taps" ? "read" : "attn")
-                  }
+                  href={sourceHref(active().sourceLayer!)}
                 >
                   查看来源 L{active().sourceLayer} <Icon name="link" />
-                </button>
+                </a>
               )}
             </div>
-            <Formula
-              tex={
-                formula() ??
-                (step.id === "memory" && !l.ple && !c.route.mask ? "g_j=0 \\implies x'_j=x_j" : step.formula)
-              }
-            />
+            <Show when={formula()}>
+              {(tex) => (
+                <div class="my-1 scroll-surface overflow-x-auto py-2 text-center">
+                  <Formula tex={tex()} />
+                </div>
+              )}
+            </Show>
+            <Show when={note()}>
+              {(text) => <p class="mt-1.5 text-caption leading-relaxed text-body">{text()}</p>}
+            </Show>
+            <Show when={producer()}>
+              {(target) => (
+                <a
+                  class="mt-1 inline-flex max-w-full items-center gap-1 py-1.5 text-caption font-medium text-primary hover:underline"
+                  data-producer={target().op.id}
+                  href={href({
+                    ...initial(m, target().layer, phase, target().step.id, position()),
+                    tab: 1,
+                    op: target().op.id,
+                  })}
+                >
+                  <span>
+                    {active().id === "stored-blocks" ? "最近一次存档" : "追溯"} {label(target().layer)} ·{" "}
+                    {target().step.name} · {target().op.name}
+                  </span>
+                  <Icon name="link" />
+                </a>
+              )}
+            </Show>
+            {m.candidate && ["blocks", "candidates"].includes(active().id) && (
+              <p class="text-caption text-soft">
+                至多 {m.candidate.blocks} 块，每块 {m.candidate.size} 个槽位，共{" "}
+                {m.candidate.blocks * m.candidate.size} 个槽位。
+              </p>
+            )}
+            <Show when={!formula() && !note()}>
+              <p class="mt-2 text-caption text-soft">当前节点未单列计算，详见所属模块。</p>
+            </Show>
           </div>
-          {status() && (
-            <div class="implementation mt-3 rounded-lg border border-hit-border bg-hit-soft p-3 text-caption text-body">
-              <b class="font-semibold text-ink">{status()!.label}</b>
-              <p class={cn(paragraph, "mt-2 mb-1.5 text-caption")}>{status()!.text}</p>
-              <small class="text-soft">虚线标出融合涉及的逻辑算子。</small>
-            </div>
-          )}
+          <Show keyed when={fusion()}>
+            {(info) => (
+              <div class="implementation mt-3 border-t border-line pt-3 text-caption text-body">
+                <b class="font-semibold text-ink">{info.label}</b>
+                <p class={cn(paragraph, "mt-2 mb-1.5 text-caption")}>{info.text}</p>
+                {info.members.length > 0 && <small class="text-soft">虚线标出可参与融合的逻辑算子。</small>}
+              </div>
+            )}
+          </Show>
           <Connections ops={ops} active={active()} select={select} />
+          <a
+            class="mt-3 inline-flex items-center gap-1 py-1.5 text-caption font-medium text-primary hover:underline"
+            href={implementationHref()}
+          >
+            查看模块实现 <Icon name="link" />
+          </a>
           {active().repeat?.output === active().id && (
             <div class="flex justify-between border-b border-line-subtle py-3 text-ui text-soft">
               <span>专家组输出维度</span>

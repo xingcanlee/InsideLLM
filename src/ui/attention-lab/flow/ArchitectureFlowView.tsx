@@ -1,40 +1,57 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
-import { pressed, type Layer, type Model, type Phase } from "../../../domain/model"
+import { pressed, type Phase } from "../../../domain/model"
 import { Icon } from "../../../visuals"
-import { CanvasFullscreenButton } from "../../DiagramCanvas"
+import { CanvasFullscreenButton, type CanvasControls } from "../../DiagramCanvas"
 import { Formula } from "../../Formula"
 import { cn, iconButton, segmented, segmentedItem } from "../../styles"
 import { DrillDiagramView } from "./DrillDiagrams"
-import { MainFlowDiagram } from "./MainFlowDiagram"
-import { DRILLS_FOR_ARCH, buildArchSpec, type DrillId, type NodeInspectInfo, type SpineArch } from "./spec"
+import { MainFlowDiagram, flowOriginY } from "./MainFlowDiagram"
+import { DRILLS_FOR_ARCH, type ArchSpec, type DrillId, type NodeInspectInfo } from "./spec"
 
 export function ArchitectureFlowView(p: {
-  arch: SpineArch
-  model: Model
-  layer: Layer
-  bound: boolean
+  spec: ArchSpec
+  resetKey: string
+  stage: number
+  queryNote?: string
+  paused: boolean
   phase: Phase
   onPhaseChange: (ph: Phase) => void
-  onStageChange?: (stage: number) => void
+  onStageChange: (stage: number) => void
   fullscreen?: boolean
   onFullscreen: () => void
 }) {
-  const spec = createMemo(() => buildArchSpec(p.arch, p.model, p.layer, p.bound, p.phase))
-  const drills = createMemo(() => DRILLS_FOR_ARCH[p.arch])
+  const spec = () => p.spec
+  const drills = createMemo(() => (p.spec.hca ? [] : DRILLS_FOR_ARCH[p.spec.arch]))
   const maxStage = createMemo(() => Math.max(0, spec().steps.length - 1))
 
-  const [stage, setStage] = createSignal(maxStage())
+  const stage = () => p.stage
   const [drill, setDrill] = createSignal<DrillId | null>(null)
   const [hoverInspect, setHoverInspect] = createSignal<NodeInspectInfo | null>(null)
   const [pinnedInspect, setPinnedInspect] = createSignal<NodeInspectInfo | null>(null)
   const [playing, setPlaying] = createSignal(false)
   const [progress, setProgress] = createSignal(0)
   let stepRail!: HTMLDivElement
+  let surface!: HTMLDivElement
+  let controls: CanvasControls | undefined
 
-  const activeInspect = createMemo(() => hoverInspect() ?? pinnedInspect())
+  function positionNode(node: SVGGElement, zoom: boolean) {
+    const { x, y, width, height } = node.getBBox()
+    const move = zoom ? controls?.focusBox : controls?.reveal
+    move?.(x, y - flowOriginY, width, height)
+  }
+  function focusPinned() {
+    const id = pinnedInspect()?.id
+    if (!id) return
+    const node = surface.querySelector<SVGGElement>(`[data-inspect-id="${CSS.escape(id)}"]`)
+    if (node) positionNode(node, true)
+  }
+
+  const activeInspect = createMemo(() => pinnedInspect() ?? hoverInspect())
 
   function handleInspect(info: NodeInspectInfo | null, pin?: boolean) {
     if (pin && info) {
+      setPlaying(false)
+      setHoverInspect(null)
       setPinnedInspect((cur) => (cur?.id === info.id ? null : info))
       return
     }
@@ -42,42 +59,68 @@ export function ArchitectureFlowView(p: {
   }
 
   createEffect(
-    () => stage(),
-    (s) => {
-      p.onStageChange?.(s)
+    () => p.resetKey,
+    () => {
+      setPlaying(false)
+      setProgress(0)
+      setDrill(null)
+      setHoverInspect(null)
+      setPinnedInspect(null)
     },
   )
 
-  const resetKey = createMemo(() => `${p.arch}:${p.model.id}:${p.layer.index}:${p.bound ? 1 : 0}`)
-  let lastResetKey = resetKey()
-  createEffect(resetKey, (key) => {
-    if (key === lastResetKey) return
-    lastResetKey = key
-    setPlaying(false)
-    setProgress(0)
-    setDrill(null)
-    setHoverInspect(null)
-    setPinnedInspect(null)
-    setStage(maxStage())
-  })
-
-  // Keep active step pill visible inside horizontal scrollable step bar during playback & narrow viewports
   createEffect(
-    () => [stage(), p.arch, drill()] as const,
+    () => p.phase,
     () => {
-      if (drill()) return
-      requestAnimationFrame(() => {
+      setPlaying(false)
+      setHoverInspect(null)
+      setPinnedInspect(null)
+    },
+  )
+
+  // On a phone the full 1220-unit drawing can shrink below 30%. Follow the
+  // newest visible group while stepping, then show the completed diagram.
+  const [availableWidth, setAvailableWidth] = createSignal(0)
+  let following = false
+  function followStep(complete: boolean) {
+    if (complete || surface.clientWidth >= 640) {
+      if (following) controls?.fit()
+      following = false
+      return
+    }
+    const groups = surface.querySelectorAll<SVGGElement>("g[data-flow-focus]")
+    const box = groups[groups.length - 1]?.getBBox()
+    if (!box?.width || !box.height || !controls) return
+    if (following) controls.fit()
+    controls.focusBox(box.x, box.y - flowOriginY, box.width, box.height)
+    following = true
+  }
+
+  createEffect(
+    () => [stage(), p.resetKey, drill(), stage() === maxStage(), availableWidth(), p.phase] as const,
+    ([, , activeDrill, complete]) => {
+      if (activeDrill) return
+      const frame = requestAnimationFrame(() => {
         const step = stepRail?.querySelector<HTMLElement>('[aria-pressed="true"]')
         if (!step) return
+        followStep(complete)
         const active = step.getBoundingClientRect()
         const rail = stepRail.getBoundingClientRect()
         if (active.left < rail.left) stepRail.scrollLeft += active.left - rail.left
         else if (active.right > rail.right) stepRail.scrollLeft += active.right - rail.right
       })
+      return () => cancelAnimationFrame(frame)
     },
   )
 
   const currentStep = createMemo(() => spec().steps[Math.min(stage(), maxStage())] ?? spec().steps[0])
+
+  createEffect(
+    () => p.paused,
+    (paused) => {
+      if (paused) setPlaying(false)
+    },
+  )
 
   createEffect(
     () => playing(),
@@ -98,7 +141,7 @@ export function ArchitectureFlowView(p: {
           if (cur < maxStage()) {
             start = now
             setProgress(0)
-            setStage(cur + 1)
+            p.onStageChange(cur + 1)
           } else {
             setPlaying(false)
             setProgress(0)
@@ -120,7 +163,7 @@ export function ArchitectureFlowView(p: {
     setDrill(null)
     setPinnedInspect(null)
     if (stage() >= maxStage()) {
-      setStage(0)
+      p.onStageChange(0)
     }
     setPlaying(true)
   }
@@ -129,7 +172,7 @@ export function ArchitectureFlowView(p: {
     setPlaying(false)
     setDrill(null)
     setPinnedInspect(null)
-    setStage((cur) => Math.min(maxStage(), Math.max(0, cur + delta)))
+    p.onStageChange(Math.min(maxStage(), Math.max(0, stage() + delta)))
   }
 
   function onKey(e: KeyboardEvent) {
@@ -138,6 +181,7 @@ export function ArchitectureFlowView(p: {
       e.metaKey ||
       e.ctrlKey ||
       e.altKey ||
+      e.shiftKey ||
       e.isComposing ||
       document.querySelector("dialog[open],.modelPopup,.choicePopup")
     ) {
@@ -146,6 +190,7 @@ export function ArchitectureFlowView(p: {
     if (e.key === "Escape") {
       if (pinnedInspect()) {
         e.preventDefault()
+        setHoverInspect(null)
         setPinnedInspect(null)
         return
       }
@@ -158,20 +203,23 @@ export function ArchitectureFlowView(p: {
     if (
       drill() ||
       (e.target instanceof Element &&
-        e.target.closest('input,textarea,select,[contenteditable],[role="slider"],[role="combobox"],button'))
+        e.target.closest(
+          'input,textarea,select,[contenteditable],[role="slider"],[role="combobox"],[role="tablist"]',
+        ))
     ) {
       return
     }
-    if (e.key === "ArrowLeft") {
-      e.preventDefault()
-      stepBy(-1)
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault()
-      stepBy(1)
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+    e.preventDefault()
+    const delta = e.key === "ArrowLeft" ? -1 : 1
+    const next = stage() + delta
+    stepBy(delta)
+    if (e.target instanceof Element && stepRail?.contains(e.target)) {
+      stepRail.querySelectorAll("button")[next]?.focus({ preventScroll: true })
     }
   }
-  window.addEventListener("keydown", onKey)
-  onCleanup(() => window.removeEventListener("keydown", onKey))
+  document.addEventListener("keydown", onKey)
+  onCleanup(() => document.removeEventListener("keydown", onKey))
 
   const views = () => (
     <>
@@ -240,12 +288,22 @@ export function ArchitectureFlowView(p: {
         </div>
       </Show>
 
-      <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div
+        ref={surface}
+        class="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        onFocusIn={(e) => {
+          const node = e.target
+          if (!drill() && node instanceof SVGGElement && node.matches('[role="button"]:focus-visible'))
+            positionNode(node, false)
+        }}
+      >
         <Show
           when={drill()}
           fallback={
             <MainFlowDiagram
               toolbar={views()}
+              controls={(value) => (controls = value)}
+              onViewport={(width) => setAvailableWidth(width)}
               onFullscreen={p.onFullscreen}
               spec={spec()}
               phase={p.phase}
@@ -298,7 +356,19 @@ export function ArchitectureFlowView(p: {
                   <span class="shrink-0 font-mono text-caption font-semibold text-primary tabular-nums">
                     {stage() + 1} / {spec().steps.length}
                   </span>
-                  <p class="min-w-0 text-pretty text-body">{currentStep().caption}</p>
+                  <p class="min-w-0 text-pretty text-body">
+                    {currentStep().caption}
+                    <Show when={p.queryNote}>
+                      {(note) => (
+                        <span
+                          data-query-note
+                          class="ml-2 inline-block max-w-full text-caption text-primary tabular-nums max-sm:ml-0"
+                        >
+                          {note()}
+                        </span>
+                      )}
+                    </Show>
+                  </p>
                 </div>
               }
             >
@@ -319,15 +389,27 @@ export function ArchitectureFlowView(p: {
                       </span>
                     )}
                   </Show>
-                  <span class="min-w-0 flex-1 text-pretty text-body">{info().detail}</span>
+                  <span class="min-w-0 flex-1 text-pretty text-body max-sm:order-last max-sm:basis-full">
+                    {info().detail}
+                  </span>
                   <Show when={pinnedInspect()?.id === info().id}>
-                    <button
-                      type="button"
-                      class="ml-auto shrink-0 text-caption font-medium text-primary hover:underline"
-                      onClick={() => setPinnedInspect(null)}
-                    >
-                      取消固定
-                    </button>
+                    <div class="ml-auto inline-flex shrink-0 items-center gap-3 text-caption font-medium text-primary">
+                      <button
+                        type="button"
+                        class="min-h-7 hover:underline"
+                        aria-label="聚焦固定图元"
+                        onClick={focusPinned}
+                      >
+                        聚焦
+                      </button>
+                      <button
+                        type="button"
+                        class="min-h-7 hover:underline"
+                        onClick={() => setPinnedInspect(null)}
+                      >
+                        取消固定
+                      </button>
+                    </div>
                   </Show>
                 </div>
               )}
@@ -338,7 +420,7 @@ export function ArchitectureFlowView(p: {
           <div class="flex min-h-10 items-center justify-between gap-2 px-5 py-1.5 max-sm:px-2">
             <div
               ref={stepRail}
-              class="scroll-surface flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto"
+              class="scroll-surface flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto max-[380px]:gap-0.5"
               role="group"
               aria-label="逐步搭建步骤"
             >
@@ -361,7 +443,7 @@ export function ArchitectureFlowView(p: {
                       onClick={() => {
                         setPlaying(false)
                         setPinnedInspect(null)
-                        setStage(idx())
+                        p.onStageChange(idx())
                       }}
                     >
                       <span class="max-sm:sr-only">{st.label}</span>
@@ -397,7 +479,9 @@ export function ArchitectureFlowView(p: {
                 onClick={togglePlay}
               >
                 <Icon name={playing() ? "pause" : "play"} />
-                <span>{playing() ? "暂停" : stage() >= maxStage() ? "从头推演" : "继续推演"}</span>
+                <span class="max-[380px]:sr-only">
+                  {playing() ? "暂停" : stage() >= maxStage() ? "从头推演" : "继续推演"}
+                </span>
               </button>
               <button
                 type="button"

@@ -145,6 +145,14 @@
       font-size: 1.1em;
       letter-spacing: normal;
     }
+    /* Some Linux math fallbacks omit the radical even when the radicand renders. */
+    & .formula msqrt {
+      font-family: "Cambria Math", "STIX Two Math", "DejaVu Math TeX Gyre", "DejaVu Serif", math, var(--cjk);
+    }
+    & .formula math .greek-id {
+      text-transform: none;
+      font-style: italic;
+    }
     & .formula math mtext {
       font-family: var(--font-sans);
     }
@@ -161,7 +169,8 @@
       font:
         normal 17px "Cambria Math",
         "STIX Two Math",
-        math;
+        math,
+        var(--cjk);
     }
     & .graphSurface .edge {
       stroke: var(--color-wire-edge);

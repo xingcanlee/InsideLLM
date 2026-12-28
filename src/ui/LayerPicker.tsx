@@ -51,6 +51,7 @@ export function LayerPicker(p: View) {
     setFilter(p.c.route.view === "model" ? p.c.highlight() : "全部")
     setQuery("")
     dialog.showModal()
+    dialog.querySelector("input")?.focus({ preventScroll: true })
   }
   return (
     <>

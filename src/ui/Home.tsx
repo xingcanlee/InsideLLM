@@ -1,14 +1,14 @@
 import { Popover } from "@kobalte/core/popover"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import type { Controller } from "../controller"
-import { contextLabel, entries, groups, sorted, type Entry } from "../domain/catalog"
-import { pressed } from "../domain/model"
+import { contextLabel, entries, entryById, filterModels, type Entry } from "../domain/catalog"
+import { createCatalogFilters } from "./catalogFilters"
+import { FamilyFilter } from "./FamilyFilter"
 import { parameters, weightLabel } from "../domain/parameters"
 import { Icon } from "../visuals"
 import { cn, inputStyle, primaryButton, subtleButton, wrap } from "./styles"
 import { isSpecialResidual, layerStripColor, linearAttentions } from "./tokens"
 
-const byId = new Map(sorted.map((e) => [e.m.id, e]))
 const maxLayers = Math.max(...entries.map((e) => e.m.layers.length))
 
 const actionSize = "h-9 w-[6.5rem] shrink-0 px-2"
@@ -52,7 +52,7 @@ function Topics(p: { c: Controller }) {
           aria-label="探索专题"
           class="choicePopup z-50 grid max-h-[75dvh] w-[min(340px,92vw)] overflow-y-auto rounded-lg border border-line bg-paper p-2 text-ui shadow-lg"
         >
-          <For each={comparisons.filter((v) => v.ids.every((id) => byId.has(id)))}>
+          <For each={comparisons.filter((v) => v.ids.every((id) => entryById.has(id)))}>
             {(preset) => (
               <button
                 type="button"
@@ -152,20 +152,8 @@ function ModelRow(p: { e: Entry; c: Controller }) {
 
 export function Home(p: { c: Controller }) {
   const c = p.c
-  const [query, setQuery] = createSignal("")
-  const [family, setFamily] = createSignal("")
-
-  const filtered = createMemo(() => {
-    const terms = query().trim().toLowerCase().split(/\s+/).filter(Boolean)
-    return sorted.filter(
-      (e) => (!family() || e.family === family()) && terms.every((t) => e.text.includes(t)),
-    )
-  })
-  function reset() {
-    setQuery("")
-    setFamily("")
-  }
-
+  const { filters, update, reset } = createCatalogFilters("home")
+  const filtered = createMemo(() => filterModels(filters().query, filters().family))
   return (
     <main class={cn(wrap, "homePage pt-9 pb-12 max-sm:pt-5")}>
       <div class="flex flex-wrap items-center gap-x-2 gap-y-4">
@@ -191,11 +179,11 @@ export function Home(p: { c: Controller }) {
             </span>
             <input
               type="search"
-              value={query()}
+              value={filters().query}
               aria-label="搜索全部模型或机制"
               placeholder="搜索模型或机制"
               class={cn(inputStyle, "h-9 w-full pl-9")}
-              onInput={(ev) => setQuery(ev.currentTarget.value)}
+              onInput={(ev) => update({ query: ev.currentTarget.value })}
             />
           </label>
           <button
@@ -212,25 +200,8 @@ export function Home(p: { c: Controller }) {
         </div>
       </div>
       <div class="mt-6 flex flex-wrap items-center gap-x-5 border-b border-line max-sm:mt-3">
-        <div
-          class="flex flex-wrap gap-x-6 max-sm:w-full max-sm:justify-between max-sm:gap-x-1"
-          role="group"
-          aria-label="按模型系列筛选"
-        >
-          <For each={["", ...groups]}>
-            {(f) => (
-              <button
-                type="button"
-                aria-pressed={pressed(family() === f)}
-                onClick={() => setFamily(f)}
-                class="-mb-px border-b-2 border-transparent py-3 text-ui font-medium text-soft hover:text-ink aria-pressed:border-primary aria-pressed:font-semibold aria-pressed:text-primary max-sm:text-caption"
-              >
-                {f || "全部"}
-              </button>
-            )}
-          </For>
-        </div>
-        <Show when={query() || family()}>
+        <FamilyFilter variant="index" value={filters().family} onSelect={(family) => update({ family })} />
+        <Show when={filters().query || filters().family}>
           <button
             type="button"
             class="py-2 text-caption font-medium text-primary hover:underline"

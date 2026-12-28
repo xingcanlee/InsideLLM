@@ -221,6 +221,7 @@
     }
     thead th:not(:first-child) {
       white-space: normal;
+      vertical-align: bottom;
     }
     .groupRow th {
       font-size: var(--text-caption);
@@ -254,6 +255,11 @@
     }
     .compareTable thead th:first-child {
       width: 96px;
+    }
+  }
+  @media (max-width: 520px) {
+    .compareTable[data-layers] {
+      min-width: calc(96px + var(--models) * (100% - 96px));
     }
   }
 }

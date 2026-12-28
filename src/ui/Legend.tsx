@@ -70,7 +70,7 @@ export function Legend(p: View) {
   ]
   let dialog!: HTMLDialogElement
   return (
-    <div class="legend relative flex shrink-0 items-center justify-center gap-3 border-t border-line bg-paper px-2 py-1.5 text-caption text-body max-sm:gap-x-2 max-sm:text-[11px]">
+    <div class="legend relative flex shrink-0 items-center justify-center gap-3 border-t border-line bg-paper px-2 py-1.5 text-caption text-body max-sm:gap-x-2">
       <div class="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 max-sm:gap-x-2">
         <For each={names}>
           {(name) => (

@@ -113,13 +113,9 @@
   --color-diff-fg: light-dark(#8a5d0e, #ebc26c);
   --color-diff-border: light-dark(#c28b22, #d6a94d);
 
-  --color-status-ok-bg: var(--color-latent-soft);
   --color-status-ok-fg: var(--color-latent);
-  --color-status-ok-border: var(--color-latent-border);
 
-  --color-status-warn-bg: var(--color-hit-soft);
   --color-status-warn-fg: var(--color-hit-edge);
-  --color-status-warn-border: var(--color-hit-border);
 
   /* Scientific Spot Subsystem Palette (Gallery-clean, zero Tailwind blue/purple/cyan/pink) */
   --color-mech-attn: light-dark(#1b4f72, #68a8d8);
@@ -243,6 +239,14 @@
     html {
       scrollbar-width: thin;
       scrollbar-color: var(--color-scroll-thumb) transparent;
+    }
+  }
+
+  /* On phones the document scrolls. Keep the diagram width stable when a
+     longer inspector view first introduces a classic scrollbar. */
+  @media (width < 701px) {
+    html:has(.detail) {
+      scrollbar-gutter: stable;
     }
   }
 

@@ -318,7 +318,11 @@ export function ExpertPath(p: View) {
       <Wire d="M85 74H110" />
       <ScoreBars x={115} y={94} top={l.hash ? undefined : count} />
       <text class="caption" x="158" y="116">
-        {p.ctx.m.flash ? "Sqrt-Softplus" : p.ctx.m.router === "sigmoid" ? "Sigmoid" : "Router"}
+        {p.ctx.m.router === "sqrtsoftplus"
+          ? "Sqrt-Softplus"
+          : p.ctx.m.router === "sigmoid"
+            ? "Sigmoid"
+            : "Router"}
       </text>
       <Wire d="M209 74H235" />
       <path class="shape" d="M238 41L302 58V90L238 107Z" />

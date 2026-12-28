@@ -1,6 +1,7 @@
 import { poolBudget } from "../src/domain/mechanisms/hunyuan"
 import { overviewLayout } from "../src/domain/panorama"
 import temml from "temml"
+import { nodeFormula } from "../src/domain/mechanisms/formulas"
 import { describe, it, expect } from "vitest"
 import { loadFacts, parseSnapshot, manifest } from "../scripts/sources"
 import sources from "../docs/sources.json"
@@ -10,7 +11,7 @@ import { metrics } from "../src/domain/metrics"
 import { exampleExperts, hf, slots, windowStart } from "../src/domain/model"
 import { graphFor, layoutKey, validateGraph, size, type Layout } from "../src/domain/graph"
 import { initial, parseRoute, href } from "../src/domain/navigation"
-import { defaults, gate, mega, type Scenario } from "../src/domain/fusion"
+import { boundaries, operatorFusion } from "../src/domain/fusion"
 import { models as restored } from "../src/domain/catalog"
 import catalog from "../src/generated/catalog.json"
 import layoutData from "../src/generated/layouts.json"
@@ -313,9 +314,7 @@ describe("model plans", () => {
       const m = get(id),
         l = m.layers[14]
       expect(stepsFor(m, l, "decode")).toEqual(stepsFor(v41, v41.layers[14], "decode"))
-      expect(href({ ...initial(m, l, "decode", "read"), tab: 2 }, { ...defaults, device: "A5" })).toContain(
-        "device=A5",
-      )
+      expect(boundaries(m, l, "read")).toEqual(boundaries(v41, v41.layers[14], "read"))
     }
   })
   it("handles empty slots, long windows and deterministic routing", () => {
@@ -471,30 +470,49 @@ describe("state", () => {
       token: 4094,
     })
   })
-  it("prioritizes the HBM path, treats missing profiles as unknown", () => {
-    expect(gate({ ...defaults, device: "A3", hbm: "yes", rotated: "yes" })).toBe("hbm_engram_gate")
-    expect(gate({ ...defaults, device: "A3", hbm: "no", rotated: "yes" })).toBe("fused_engram_gate_a3")
-    expect(gate({ ...defaults, device: "A5", hbm: "no", rotated: "no" })).toBe("fused_engram_gate")
-    expect(gate({ ...defaults, device: "A5", rotated: "no" })).toContain("HBM")
+  it.each(sources.examples.megaMhc)("checks the structure at $from → $to", ({ from, to, blocked }) => {
+    const incoming = from === to ? "mix" : "read"
+    const outgoing = from === to ? "inject" : "write"
+    const [edge] = boundaries(v41, v41.layers[to], incoming)
+    expect(edge).toMatchObject({ from, to })
+    expect(Boolean(edge.blocker)).toBe(blocked)
+    expect(boundaries(v41, v41.layers[from], outgoing)).toEqual([edge])
+    for (const [l, step] of [
+      [to, incoming],
+      [from, outgoing],
+    ] as const) {
+      const overlay = operatorFusion(v41, v41.layers[l], step)!
+      expect(overlay.members.length === 0).toBe(blocked)
+      if (blocked) expect(overlay.text).toContain("Engram")
+    }
   })
-  it.each(sources.examples.megaMhc)("fusion $from → $to with $guards", (ex) => {
-    const s: Scenario =
-      ex.guards === "unknown"
-        ? defaults
-        : {
-            ...defaults,
-            bf16: ex.guards === "pass" ? "yes" : "no",
-            device: "A5",
-            cube: "yes",
-            gemm: "yes",
-            masked: "no",
-            local: "no",
-          }
-    expect(mega(v41, ex.from, ex.to, s).status).toBe(ex.expected)
+  it("only annotates adjacent mHC boundaries across the catalog", () => {
+    for (const model of models) {
+      for (const l of [...model.layers, ...model.draft]) {
+        const attn = boundaries(model, l, "attn")
+        const ffn = boundaries(model, l, "ffn")
+        if (!model.flash || l.draft) {
+          if (attn.length || ffn.length || operatorFusion(model, l, "memory")) throw Error(model.id)
+          continue
+        }
+        const i = l.index
+        expect(attn.map((b) => b.from)).toEqual(i ? [i - 1, i] : [i])
+        expect(ffn.map((b) => b.to)).toEqual(model.layers[i + 1] ? [i, i + 1] : [i])
+        expect(attn.some((b) => !!b.blocker)).toBe(i > 0 && !!l.memory)
+        expect(!!operatorFusion(model, l, "memory")).toBe(!!l.memory)
+        expect(operatorFusion(model, l, "attn")).toBeUndefined()
+        expect(operatorFusion(model, l, "ffn")).toBeUndefined()
+      }
+    }
+  })
+  it("does not mark unsupported shapes as fusion candidates", () => {
+    for (const change of [{ streams: 2 }, { dim: 1025 }, { iterations: 0 }]) {
+      const m = { ...v41, ...change }
+      expect(boundaries(m, m.layers[4], "ffn").every((b) => b.blocker)).toBe(true)
+    }
   })
 })
 
-import { parseScenario } from "../src/domain/navigation"
 it("counts memory tables and logical expert matrices without multiplying shared weights", () => {
   const memory = v41.layers.reduce(
     (n, l) => n + (metrics(v41, l, stepsFor(v41, l, "decode")[0])?.title === "记忆表" ? l.memory! * 256 : 0),
@@ -505,11 +523,10 @@ it("counts memory tables and logical expert matrices without multiplying shared 
   const ffn = stepsFor(v41, l, "decode").find((s) => s.id === "ffn")!
   expect(metrics(v41, l, ffn)).toMatchObject({ total: 385 * 3 * 5120 * 2304, active: 7 * 3 * 5120 * 2304 })
 })
-it("restores example links and hardware conditions", () => {
-  const url = "#/dsv41/layer/14/engram?view=fusion&target=a5&phase=decode"
-  expect(parseRoute(models, url)).toMatchObject({ step: "memory", tab: 2 })
-  const scenario = { ...parseScenario(url), hbm: "no", rotated: "no" } as const
-  expect(gate(parseScenario(href(parseRoute(models, url), scenario)))).toBe("fused_engram_gate")
+it("preserves legacy fusion destinations without hardware assumptions", () => {
+  const url =
+    "#/dsv41/layer/14/engram?view=fusion&target=a5&phase=decode&device=A3&hbm=no&rotated=yes&cube=yes&bf16=yes&gemm=yes&local=no&masked=yes&gram=2&op=gate"
+  expect(href(parseRoute(models, url))).toBe("#/dsv41/layer/14/memory?tab=2&gram=2&op=gate")
 })
 describe("architecture navigation", () => {
   it("enters home by default and preserves explicit overview, layer and module links", () => {
@@ -529,12 +546,18 @@ describe("architecture navigation", () => {
       expect(parseRoute(models, href(r))).toEqual(r)
     }
   })
-  it("renders every distinct module formula with native MathML", () => {
+  it("renders every distinct module and operator formula with native MathML", () => {
     const expressions = new Set<string>()
     for (const m of models)
       for (const l of [...m.layers, ...m.draft])
         for (const mode of ["prefill", "decode"] as const) {
-          for (const s of stepsFor(m, l, mode)) expressions.add(s.formula)
+          for (const s of stepsFor(m, l, mode)) {
+            expressions.add(s.formula)
+            for (const op of graphFor(m, l, s, mode)) {
+              const tex = nodeFormula(op, m.streams > 1)
+              if (tex) expressions.add(tex)
+            }
+          }
         }
     for (const tex of expressions)
       expect(temml.renderToString(tex, { throwOnError: true })).toContain("<math")

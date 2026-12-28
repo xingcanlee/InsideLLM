@@ -1091,7 +1091,7 @@ function reluMat(A: Mat, prefix: string): Mat {
   )
 }
 
-function topKIndices(scores: number[], k: number): number[] {
+export function topKIndices(scores: number[], k: number): number[] {
   const n = Math.min(k, scores.length)
   return scores
     .map((v, idx) => ({ v, idx }))

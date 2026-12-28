@@ -1,4 +1,5 @@
 import { initial, href } from "./navigation"
+import { logicalShape } from "./mechanisms/operators"
 import { graphFor } from "./graph"
 import { stepsFor } from "./steps"
 import type { Entry } from "./catalog"
@@ -16,12 +17,16 @@ export function operatorColumn(e: Entry, index: number, id: Comparison["step"]):
       .map(([k, v]) => k + " ← " + v.node)
       .join(" · ")
     const source = op.sourceLayer === undefined ? "" : "来自 L" + op.sourceLayer
-    const repeated = op.repeat ? "重复 " + op.repeat.count + " 次" : ""
+    const repeated = op.repeat
+      ? op.id === op.repeat.output
+        ? "专家组输出"
+        : "单专家 · 重复 " + op.repeat.count + " 次"
+      : ""
     return [
       op.id,
       {
         text: op.name,
-        shape: op.outputs.out,
+        shape: logicalShape(op),
         key: JSON.stringify([op.kind, op.name, op.outputs, op.inputs, op.sourceLayer, op.repeat?.count]),
         note: [source, repeated, inputs].filter(Boolean).join(" · "),
         href: href({ ...target, op: op.id }),

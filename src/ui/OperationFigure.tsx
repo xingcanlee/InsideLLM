@@ -101,7 +101,7 @@ function Calculation(p: View & { op: Op }) {
   const symbol = (tex: string) => <MathLabel x={0} y={0} tex={tex} />
   if (id === "ihc-pre" || id === "ihc-post" || (id === "weight" && m.hy4))
     return symbol(id === "ihc-pre" ? "p_i" : "q_j")
-  if (id === "offset") return symbol(p.c.route.mask ? "g_j+s_j" : "0")
+  if (id === "offset") return <MathLabel x={0} y={0} tex={p.c.route.mask ? "g_j+s_j" : "0"} />
   if (m.hy4 && step.part === "engram" && id === "gate") return <Sigmoid x={0} y={0} />
   if (id === "pool") return <Combine weighted count={m.hy4!.flash!.pool.size} />
   if (id === "expand") return <Segments parts={m.hy4!.flash!.pool.size} />
@@ -119,13 +119,13 @@ function Calculation(p: View & { op: Op }) {
     if (id === "hash") return symbol("h_2, h_3")
     if (id === "table") return <TokenTable x={-40} y={-20} rows={5} cols={10} size={8} selected={1} />
     if (id === "gate") return <Sigmoid x={0} y={0} />
-    if (id === "ple-conv") return symbol("\\operatorname{Conv}_{k=4}")
+    if (id === "ple-conv") return symbol(`\\operatorname{Conv}_{k=${m.gated!.kernel}}`)
     if (id === "update") return <Add x={0} y={0} />
     return <Strip rows={m.streams} />
   }
   if (id === "accept") return <Sigmoid x={0} y={0} />
   if (id === "channel") return symbol("w_q\\odot w_k")
-  if (id === "wo-a") return <GroupProjection x={0} y={0} groups={m.flash!.groups} />
+  if (id === "wo-a") return <GroupProjection x={0} y={0} groups={m.spec.outputGroups!} />
   if (id === "inverse") return symbol("R^{-1}O")
   if (id === "sink") return <Strip rows={1} cols={12} size={7} />
   if (id === "index-weights") return <Projection label="W_w" />
@@ -133,9 +133,10 @@ function Calculation(p: View & { op: Op }) {
   if (id === "wk") return <Projection label="W_k" />
   if (id === "visible") return <Segments parts={2} />
   if (id === "context") return <TokenTable x={-40} y={-20} rows={5} cols={10} size={8} selected={3} />
-  if (id === "out" && m.flash) return <Projection label="W_{o,b}" />
-  if (id === "softmax" && inputs.sink) return symbol("\\operatorname{softmax}(s,b)")
-  if (id === "weight" && m.flash) return symbol("2\\sigma(z)")
+  if (id === "out" && step.outputProjection) return <Projection label="W_{o,b}" />
+  if (id === "softmax" && (inputs.sink || m.modelType === "deepseek_v4"))
+    return symbol("\\operatorname{softmax}(s,b)")
+  if (id === "weight" && (m.flash || m.modelType === "deepseek_v4")) return symbol("2\\sigma(z)")
   if (id === "block") return <SignalBars x={-27} y={4} scale={0.86} />
   if (id === "coeff")
     return (
@@ -207,8 +208,8 @@ function Calculation(p: View & { op: Op }) {
     if (id === "kv") return <Projection label="W_{kv}" cols={9} rows={4} />
     if (id === "flat") return <Strip cols={15} size={8} />
     if (id === "value") return <Strip />
-    if (id === "mask") return symbol(p.c.route.mask ? "m=1" : "m=0")
-    if (id === "gate") return symbol(p.c.route.mask ? "g_j=\\sigma(s'_j)" : "g_j=0")
+    if (id === "mask") return <MathLabel x={0} y={0} tex={p.c.route.mask ? "m=1" : "m=0"} />
+    if (id === "gate") return <MathLabel x={0} y={0} tex={p.c.route.mask ? "g_j=\\sigma(s'_j)" : "g_j=0"} />
     if (id === "update") return <Product indexed />
     if (id === "sqrt") return <g transform="scale(.86)">{symbol(expressions.sqrt)}</g>
   }

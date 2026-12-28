@@ -1,14 +1,20 @@
-import { For, Show, createEffect, createMemo } from "solid-js"
-import { SCENE_MAP, type LabLesson, type LabStep, type SceneId } from "../../domain/attention-lab/scenes"
-import { implementations, type Implementation } from "../../domain/mechanisms/sources"
-import { attentionHeads, label, nameOf, type Layer, type Model, type Phase } from "../../domain/model"
+import { useModal } from "../useModal"
+import { ModuleLinks } from "../ModuleLinks"
+import { href, initial } from "../../domain/navigation"
+import { For, Show, createMemo } from "solid-js"
+import { SCENE_MAP, type LabLesson, type SceneId } from "../../domain/attention-lab/scenes"
+import { groupQueries } from "../../domain/mechanisms/attention"
+import { implementations } from "../../domain/mechanisms/sources"
+import { label, nameOf, type Layer, type Model, type Phase } from "../../domain/model"
+import { graphFor } from "../../domain/graph"
 import { stepsFor } from "../../domain/steps"
-import catalog from "../../generated/catalog.json"
+import { SourceGroups } from "../SourceCard"
 import { Icon } from "../../visuals"
+import { Facts } from "../Facts"
+import { Disclosure } from "../Disclosure"
 import { Formula } from "../Formula"
 import { button, cn, dialogHeader, dialogStyle, iconButton, paragraph, primaryButton } from "../styles"
-import { attentionColor } from "../tokens"
-import type { BuildStep } from "./flow/spec"
+import { modulePath, type BuildStep } from "./flow/spec"
 
 const SCENE_PAPERS: Record<SceneId, { label: string; url: string }> = {
   dense: { label: "Attention Is All You Need (arXiv:1706.03762)", url: "https://arxiv.org/abs/1706.03762" },
@@ -16,66 +22,28 @@ const SCENE_PAPERS: Record<SceneId, { label: string; url: string }> = {
   heads: { label: "GQA (arXiv:2305.13245)", url: "https://arxiv.org/abs/2305.13245" },
   swa: { label: "Mistral SWA (arXiv:2310.06825)", url: "https://arxiv.org/abs/2310.06825" },
   mla: { label: "DeepSeek-V2 MLA (arXiv:2405.04434)", url: "https://arxiv.org/abs/2405.04434" },
-  dsa: { label: "DeepSeek-V3.2 / DSA", url: "https://arxiv.org/abs/2502.11089" },
+  dsa: { label: "相关工作 · Native Sparse Attention", url: "https://arxiv.org/abs/2502.11089" },
   blocks: { label: "Native Sparse Attention (arXiv:2502.11089)", url: "https://arxiv.org/abs/2502.11089" },
   compression: {
-    label: "Compressed & Hierarchical Sparse Attention",
+    label: "相关工作 · Native Sparse Attention",
     url: "https://arxiv.org/abs/2502.11089",
   },
-  csa2: { label: "Cross-Layer KV & Candidate Pool Reselection", url: "https://arxiv.org/abs/2405.12981" },
+  csa2: { label: "相关工作 · arXiv:2405.12981", url: "https://arxiv.org/abs/2405.12981" },
   delta: { label: "Gated Delta Networks (arXiv:2412.06464)", url: "https://arxiv.org/abs/2412.06464" },
 }
 
-function sourceUrl(source: Implementation): string {
-  if (source.backend === "SGLang") return source.path
-  const base =
-    source.backend === "Ascend"
-      ? `vllm-ascend/blob/${catalog.ascend}/vllm_ascend/`
-      : `vllm/blob/${catalog.vllm}/vllm/`
-  return "https://github.com/vllm-project/" + base + source.path
-}
-
-function LabSourceCard(p: { source: Implementation }) {
-  const revision = () =>
-    p.source.backend === "vLLM" ? catalog.vllm : p.source.backend === "Ascend" ? catalog.ascend : undefined
-  return (
-    <div class="border-l-2 border-primary-border bg-surface-subtle/40 transition-colors hover:bg-surface-subtle/80">
-      <a href={sourceUrl(p.source)} target="_blank" rel="noreferrer" class="block px-3.5 py-2.5">
-        <span class="flex items-center gap-1.5 text-caption font-semibold text-primary">
-          <span>
-            {p.source.backend} · {revision() ? "源码" : "技术说明"}
-          </span>
-          <Icon name="link" />
-          <Show when={revision()}>
-            {(rev) => (
-              <code class="ml-auto font-mono text-caption font-normal text-soft" title={rev()}>
-                {rev().slice(0, 8)}
-              </code>
-            )}
-          </Show>
-        </span>
-        <span class="mt-1 block font-mono text-caption font-semibold text-ink">{p.source.title}</span>
-        <Show when={revision()}>
-          <code class="mt-0.5 block font-mono text-caption break-all text-soft">{p.source.path}</code>
-        </Show>
-      </a>
-      <Show when={p.source.note}>
-        <p class="px-3.5 pt-0.5 pb-2.5 text-caption leading-relaxed text-body">{p.source.note}</p>
-      </Show>
-    </div>
-  )
-}
-
 export function DetailDrawer(p: {
-  open: boolean
   lesson: LabLesson
-  step: LabStep
-  flowSteps?: BuildStep[]
-  activeFlowStage?: number
+  flowSteps: BuildStep[]
+  activeFlowStage: number
+  queryNote?: string
   model: Model
   layer: Layer
+  contextLen: number
+  group: number
   bound: boolean
   phase: Phase
+  pending: boolean
   onClose: () => void
   onOpenOperators: (opId: string) => void
 }) {
@@ -90,26 +58,54 @@ export function DetailDrawer(p: {
     )
   }
 
-  createEffect(
-    () => p.open,
-    (open) => {
-      if (!dialog) return
-      if (open && !dialog.open) dialog.showModal()
-      else if (!open && dialog.open) dialog.close()
-    },
+  useModal(
+    () => dialog,
+    (node) => node.querySelector('[aria-current="step"]')?.scrollIntoView({ block: "nearest" }),
   )
 
   const sceneMeta = createMemo(() => SCENE_MAP[p.lesson.scene])
   const paper = createMemo(() => SCENE_PAPERS[p.lesson.scene])
 
-  const sources = createMemo(() => {
-    const attnStep =
-      stepsFor(p.model, p.layer, p.phase).find((s) => s.id === "attn") ??
-      stepsFor(p.model, p.layer, p.phase)[0]
-    if (!attnStep) return []
-    const path = p.layer.attention === "DSA" || p.layer.attention === "CSA2" ? 1 : 0
-    return implementations(p.model, p.layer, attnStep, p.phase, path)
+  const attnStep = createMemo(() => stepsFor(p.model, p.layer, p.phase).find((s) => s.id === "attn")!)
+  const activeStep = createMemo(() => p.flowSteps[p.activeFlowStage])
+  const operators = createMemo(() => graphFor(p.model, p.layer, attnStep(), p.phase))
+  const target = createMemo(() => {
+    const step = activeStep()
+    if (!step) return
+    const source = step.sourceLayer === undefined ? undefined : p.model.layers[step.sourceLayer]
+    const nodes = source
+      ? graphFor(
+          p.model,
+          source,
+          stepsFor(p.model, source, "decode").find((s) => s.id === "attn")!,
+          "decode",
+        )
+      : operators()
+    const op = step.opIds.find((id) => nodes.some((node) => node.id === id))
+    if (!op) return
+    return { op, source }
   })
+  const branch = () => modulePath(p.model, p.layer, activeStep().id)
+  const sourceLayer = () => target()?.source ?? p.layer
+  const sources = createMemo(() => {
+    const layer = sourceLayer()
+    const step =
+      layer === p.layer ? attnStep() : stepsFor(p.model, layer, "decode").find((s) => s.id === "attn")!
+    return implementations(
+      p.model,
+      layer,
+      step,
+      layer === p.layer ? p.phase : "decode",
+      branch(),
+      target()?.op,
+    )
+  })
+  const moduleRoute = createMemo(() => ({
+    ...initial(p.model, p.layer, "decode", "attn", p.contextLen - 1),
+    path: branch(),
+    group: p.group,
+    sourceOp: target()?.source ? "" : (target()?.op ?? ""),
+  }))
 
   const overlayChips = createMemo(() => {
     const ov = p.lesson.overlays
@@ -120,12 +116,13 @@ export function DetailDrawer(p: {
     if (ov.noPE) {
       chips.push({ label: "NoPE", detail: "无位置编码分支" })
     }
-    if (ov.outputGate) {
+    if (ov.outputGate && operators().some((op) => op.id === "output-gate")) {
       chips.push({ label: "Output Gate", detail: "输出门控缩放" })
     }
     if (ov.sink) {
       chips.push({ label: "Attention Sink", detail: "可学习汇聚偏置" })
     }
+    if (ov.groupedWo) chips.push({ label: "分组输出", detail: "分组低秩输出投影" })
     if (ov.inverseRope) {
       chips.push({ label: "Inv-RoPE", detail: "输出前逆旋转还原" })
     }
@@ -147,28 +144,15 @@ export function DetailDrawer(p: {
     return chips
   })
 
-  const specRows = createMemo((): [string, string][] => {
-    const m = p.model
-    const l = p.layer
-    const rows: [string, string][] = [
-      ["模型 / 层", `${nameOf(m)} · ${label(l)}`],
-      ["注意力机制", l.attention],
-      ["隐藏维度", `d = ${m.dim}`],
-      ["查询头 / KV 头", `${attentionHeads(m, l)} / ${m.kvHeads}`],
-      ["每头维度", String(m.width)],
-    ]
-    if (m.kvRank > 0) rows.push(["MLA KV 秩", `${m.kvRank} (+ ${m.rope} RoPE)`])
-    if (m.window > 0) rows.push(["滑窗长度", String(m.window)])
-    if (m.budget > 0) rows.push(["稀疏 Top-K 预算", String(m.budget)])
-    if (l.ratio > 0) rows.push(["压缩倍率", `${l.ratio}:1`])
-    if (m.linear) {
-      rows.push([
-        "线性状态",
-        `${m.linear.values} 头 × ${m.linear.kWidth} × ${m.linear.vWidth} (conv ${m.linear.kernel})`,
-      ])
-    }
-    return rows
-  })
+  const specRows = createMemo((): [string, string][] => [
+    ["模型 / 层", `${nameOf(p.model)} · ${label(p.layer)}`],
+    ["注意力机制", p.layer.attention],
+    ["隐藏维度", String(p.model.dim)],
+    ...(p.bound && p.layer.attention === "GQA"
+      ? [["当前 KV 组", `${p.group} · ${groupQueries(p.model, p.group)}`] as [string, string]]
+      : []),
+    ...attnStep().rows,
+  ])
 
   return (
     <dialog
@@ -195,71 +179,86 @@ export function DetailDrawer(p: {
           <Icon name="formula" />
         </span>
         <b class="truncate">公式与后端实现</b>
+        <Show when={p.pending}>
+          <output class="text-caption text-primary">正在加载…</output>
+        </Show>
         <button type="button" class={cn(iconButton, "ml-auto")} aria-label="关闭详情抽屉" onClick={p.onClose}>
           <Icon name="close" />
         </button>
       </div>
 
       <div class="scroll-surface flex h-[calc(100dvh-54px)] flex-col gap-6 overflow-y-auto overscroll-contain p-5 max-sm:p-3.5">
-        <Show when={(p.flowSteps?.length ?? 0) > 0}>
-          <section>
-            <h4 class="mb-3 text-ui font-semibold text-ink">逐步公式推演</h4>
-            <ol class="space-y-2.5">
-              <For each={p.flowSteps}>
-                {(fs, idx) => {
-                  const isCurrent = () => idx() === (p.activeFlowStage ?? 0)
-                  return (
-                    <li
-                      aria-current={isCurrent() ? "step" : undefined}
-                      class={cn("px-3 py-1", isCurrent() && "bg-primary-soft/50")}
-                    >
-                      <div
-                        class={cn("text-caption font-semibold", isCurrent() ? "text-primary" : "text-ink")}
-                      >
-                        {fs.label}
-                      </div>
-                      <div class="my-1 scroll-surface overflow-x-auto text-ink">
-                        <Formula tex={fs.formulaTex} />
-                      </div>
-                      <p class="text-caption leading-relaxed text-soft">{fs.caption}</p>
-                    </li>
-                  )
-                }}
-              </For>
-            </ol>
-          </section>
-        </Show>
-
         <section>
-          <div class="mb-2 flex flex-wrap items-baseline gap-2">
-            <span
-              class="font-mono text-caption font-semibold"
-              style={{ color: attentionColor(p.layer.attention) }}
-            >
-              {sceneMeta().badge}
-            </span>
-            <h3 class="text-subhead font-semibold tracking-[-0.014em] text-ink">{p.step.title}</h3>
-          </div>
-
-          <div class="my-3 scroll-surface overflow-x-auto border-y border-line-subtle bg-surface-subtle/35 px-3 py-3.5 text-center">
-            <Formula tex={p.step.formula} display />
-          </div>
-
-          <p class={paragraph}>{p.step.summary}</p>
-
-          <div class="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              class={primaryButton}
-              onClick={() => {
-                p.onClose()
-                p.onOpenOperators(p.step.opIds[0] ?? "attn-score")
+          <h4 class="mb-3 text-ui font-semibold text-ink">{sceneMeta().badge} · 逐步公式推演</h4>
+          <Show when={!p.bound}>
+            <p class="mb-3 text-caption text-soft">
+              上图与公式采用教学示例。算子和源码取自 {nameOf(p.model)} · {label(p.layer)}（{p.layer.attention}
+              ），维度与执行路径可能不同。
+            </p>
+          </Show>
+          <ol class="space-y-2.5">
+            <For each={p.flowSteps}>
+              {(fs, idx) => {
+                const isCurrent = () => idx() === p.activeFlowStage
+                return (
+                  <li
+                    aria-current={isCurrent() ? "step" : undefined}
+                    class={cn("px-3 py-1", isCurrent() && "bg-primary-soft/50")}
+                  >
+                    <div class={cn("text-caption font-semibold", isCurrent() ? "text-primary" : "text-ink")}>
+                      {fs.label}
+                    </div>
+                    <div class="my-1 scroll-surface overflow-x-auto overflow-y-hidden py-1 text-ink">
+                      <Formula tex={fs.formulaTex} />
+                    </div>
+                    <p class="text-caption leading-relaxed text-soft">{fs.caption}</p>
+                    <Show when={isCurrent()}>
+                      <div class="my-2">
+                        <Show when={p.queryNote}>
+                          {(note) => <p class="mb-2 text-caption text-primary tabular-nums">{note()}</p>}
+                        </Show>
+                        <Show
+                          when={target()}
+                          fallback={<p class="text-caption text-soft">当前层未单独建模这一步的算子。</p>}
+                        >
+                          {(match) => (
+                            <Show
+                              when={match().source}
+                              fallback={
+                                <button
+                                  type="button"
+                                  class={primaryButton}
+                                  onClick={() => p.onOpenOperators(match().op)}
+                                >
+                                  <Icon name="graph" />
+                                  <span>{p.bound ? "在算子图中查看" : "在参照模型算子图中查看"}</span>
+                                </button>
+                              }
+                            >
+                              {(source) => (
+                                <a
+                                  class={primaryButton}
+                                  href={href({
+                                    ...initial(p.model, source(), "decode", "attn", p.contextLen - 1),
+                                    path: branch(),
+                                    op: match().op,
+                                  })}
+                                >
+                                  <Icon name="graph" />
+                                  查看来源 L{source().index} 的算子图
+                                </a>
+                              )}
+                            </Show>
+                          )}
+                        </Show>
+                      </div>
+                    </Show>
+                  </li>
+                )
               }}
-            >
-              <Icon name="graph" />
-              <span>在算子图中查看</span>
-            </button>
-
+            </For>
+          </ol>
+          <div class="mt-3 flex flex-wrap items-center gap-2">
             <a
               href={paper().url}
               target="_blank"
@@ -272,6 +271,20 @@ export function DetailDrawer(p: {
           </div>
         </section>
 
+        <Disclosure label="相关推导" meta={`${p.lesson.steps.length} 步`}>
+          <p class="mt-1 text-caption text-soft">以下为同类架构的通用推导，包含当前层可能未使用的分支。</p>
+          <For each={p.lesson.steps}>
+            {(step) => (
+              <section class="mt-4">
+                <h4 class="text-ui font-semibold text-ink">{step.title}</h4>
+                <div class="my-2 scroll-surface overflow-x-auto py-2">
+                  <Formula tex={step.formula} display />
+                </div>
+                <p class={paragraph}>{step.summary}</p>
+              </section>
+            )}
+          </For>
+        </Disclosure>
         <section class="border-t border-line-subtle pt-5">
           <div class="mb-2.5 flex items-baseline justify-between gap-2">
             <h4 class="text-ui font-semibold text-ink">
@@ -293,31 +306,28 @@ export function DetailDrawer(p: {
             </div>
           </Show>
 
-          <dl class="divide-y divide-line-subtle/80">
-            <For each={specRows()}>
-              {([k, v]) => (
-                <div class="flex items-baseline justify-between gap-3 py-2 text-caption">
-                  <dt class="text-soft">{k}</dt>
-                  <dd class="text-right font-mono font-medium text-ink tabular-nums">{v}</dd>
-                </div>
-              )}
-            </For>
-          </dl>
+          <Facts rows={specRows()} />
+          <Show when={p.bound}>
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-caption">
+              <span class="text-soft">本层详情 · 位置 {p.contextLen - 1}</span>
+              <ModuleLinks
+                route={moduleRoute()}
+                label={label(p.layer) + " " + p.layer.attention}
+                class="gap-x-4 font-medium [&_a]:py-1"
+              />
+            </div>
+          </Show>
         </section>
 
         <section class="border-t border-line-subtle pt-5">
           <div class="mb-3 flex items-baseline justify-between gap-2">
-            <h4 class="text-ui font-semibold text-ink">推理框架真实实现</h4>
-            <span class="text-caption text-soft">vLLM / Ascend / SGLang</span>
+            <h4 class="text-ui font-semibold text-ink">实现与参考资料</h4>
+            <span data-source-layer={sourceLayer().index} class="text-caption text-soft">
+              {target()?.source ? "来源层 " : ""}
+              {label(sourceLayer())} · {sourceLayer().attention}
+            </span>
           </div>
-          <div class="grid gap-3">
-            <For
-              each={sources()}
-              fallback={<p class="py-2 text-caption text-soft">当前参照模型暂无对应的开源推理框架锚点。</p>}
-            >
-              {(source) => <LabSourceCard source={source} />}
-            </For>
-          </div>
+          <SourceGroups sources={sources()} />
         </section>
       </div>
     </dialog>

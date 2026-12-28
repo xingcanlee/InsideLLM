@@ -1,90 +1,88 @@
-import { attentionSink } from "./terms.ts"
-import type { StepId, Step } from "../steps.ts"
-import type { Phase, Model, Layer } from "../model.ts"
-
-export type Implementation = {
-  backend: "vLLM" | "Ascend" | "SGLang"
-  title: string
-  path: string
-  note?: string
-}
-
-// Paths are relative to vllm/ or vllm_ascend/ in the revisions pinned in docs/sources.json.
-// A source describes a possible implementation, not the user's runtime configuration.
-function vllm(path: string, title: string, note?: string): Implementation {
-  return { backend: "vLLM", path, title, note }
-}
-function ascend(path: string, title: string, note?: string): Implementation {
-  return { backend: "Ascend", path, title, note }
-}
-
+import anchors from "../../generated/anchors.json" with { type: "json" }
+import { sglangSources } from "./sglang.ts"
+import { glmLoop } from "./glmLoopSources.ts"
+import { ascendHybrid } from "./ascendHybrid.ts"
+import { ascendSparse } from "./ascendSparse.ts"
+import { deepseekSources } from "./deepseekSources.ts"
+import type { Step } from "../steps.ts"
+import { usesQwen3GemmaNorm, type Phase, type Model, type Layer } from "../model.ts"
+import { vllm, type Implementation } from "./sourceLinks.ts"
+export { sourceRoles, type Implementation } from "./sourceLinks.ts"
+export { fusionSources, sourcePath } from "./deepseekSources.ts"
 const gqa = "TP 按查询头切分。KV 头数足够时按头切分，少于 TP 数时复制 KV 头，两者须满足相应的整除关系。"
 const dense = "Gate 和 Up 使用合并的列并行投影，Down 使用行并行投影。"
-const qwenNext = "model_executor/models/qwen3_next.py"
-const qwenMoe = "model_executor/models/qwen3_moe.py"
 
 function qwen(m: Model, l: Layer, s: Step) {
   if (m.gated && s.part === "mhc")
-    return vllm("models/qwen4_exp/common/hyperconnection.py#L213-L255", "GatedResidual")
+    return vllm("compute", anchors.vllm["GatedResidual.mix-GatedResidual.combine"], "GatedResidual")
   if (l.ple && s.part === "engram")
     return vllm(
-      "models/qwen4_exp/nvidia/ple_layer.py#L415-L462",
+      "compute",
+      anchors.vllm["Qwen4ExpPLELayer.forward"],
       "Qwen4ExpPLELayer.forward",
       "序列并行下只为短卷积汇集全部 Token，卷积输出切分后在各分片与残差相加。",
     )
   if (s.id === "attn") {
-    if (l.attention === "QSA") return vllm("models/qwen4_exp/nvidia/qsa.py#L674", "Qwen4ExpQSAAttention")
+    if (l.attention === "QSA")
+      return vllm("compute", anchors.vllm["Qwen4ExpQSAAttention"], "Qwen4ExpQSAAttention")
     if (l.attention === "GDN")
       return vllm(
-        "model_executor/layers/mamba/gdn/qwen_gdn_linear_attn.py#L711",
-        "QwenGatedDeltaNetAttention",
+        "dispatch",
+        anchors.vllm["QwenGatedDeltaNetAttention.forward"],
+        "QwenGatedDeltaNetAttention.forward",
+        "仅转发到设备所选的方法。",
       )
-    if (m.modelType === "qwen3")
-      return vllm("model_executor/models/qwen3.py#L133-L234", "Qwen3Attention", gqa)
-    if (m.modelType === "qwen3_moe") return vllm(qwenMoe + "#L251-L346", "Qwen3MoeAttention", gqa)
-    return vllm(qwenNext + "#L297-L497", "Qwen3NextAttention", gqa)
+    if (m.modelType === "qwen3") return vllm("compute", anchors.vllm["Qwen3Attention"], "Qwen3Attention", gqa)
+    if (m.modelType === "qwen3_moe")
+      return vllm("compute", anchors.vllm["Qwen3MoeAttention"], "Qwen3MoeAttention", gqa)
+    return vllm("compute", anchors.vllm["Qwen3NextAttention"], "Qwen3NextAttention", gqa)
   }
   if (s.id === "ffn") {
     if (m.gated)
       return vllm(
-        "models/qwen4_exp/nvidia/model.py#L271-L279",
+        "setup",
+        anchors.vllm["Qwen4ExpDecoderLayer.__init__"],
         "Qwen4ExpDecoderLayer",
         "根据所选后端构造 MegaMoE 或 SparseMoE 模块。",
       )
-    if (m.modelType === "qwen3") return vllm("model_executor/models/qwen3.py#L81-L117", "Qwen3MLP", dense)
+    if (m.modelType === "qwen3") return vllm("compute", anchors.vllm["Qwen3MLP"], "Qwen3MLP", dense)
     if (m.modelType === "qwen3_moe")
       return vllm(
-        qwenMoe + "#L140-L248",
+        "compute",
+        anchors.vllm["Qwen3MoeSparseMoeBlock"],
         "Qwen3MoeSparseMoeBlock",
         "EP 按物理专家分配。开启序列并行后按 Token 切分输入，专家计算后再用 AllGather 汇总。",
       )
     return l.experts
-      ? vllm(qwenNext + "#L139-L296", "Qwen3NextSparseMoeBlock")
-      : vllm(qwenMoe + "#L90-L139", "Qwen3MoeMLP", dense)
+      ? vllm("compute", anchors.vllm["Qwen3NextSparseMoeBlock"], "Qwen3NextSparseMoeBlock")
+      : vllm("compute", anchors.vllm["Qwen3MoeMLP"], "Qwen3MoeMLP", dense)
   }
-  if (m.modelType === "qwen3") return vllm("model_executor/models/qwen3.py#L235-L324", "Qwen3DecoderLayer")
-  if (m.modelType === "qwen3_moe") return vllm(qwenMoe + "#L347-L427", "Qwen3MoeDecoderLayer")
-  if (m.modelType === "qwen3_next") return vllm(qwenNext + "#L498-L658", "Qwen3NextDecoderLayer")
-  return vllm("model_executor/models/qwen3_5.py#L126-L221", "Qwen3_5DecoderLayer")
+  if (m.modelType === "qwen3") return vllm("compute", anchors.vllm["Qwen3DecoderLayer"], "Qwen3DecoderLayer")
+  if (m.modelType === "qwen3_moe")
+    return vllm("compute", anchors.vllm["Qwen3MoeDecoderLayer"], "Qwen3MoeDecoderLayer")
+  return vllm("compute", anchors.vllm["Qwen3NextDecoderLayer"], "Qwen3NextDecoderLayer")
 }
 
 function kimi(l: Layer, s: Step) {
-  const base = "models/kimi_k3/nvidia/"
   if (s.id === "attn") {
-    if (l.attention === "KDA") return vllm(base + "kda.py#L573", "KimiK3DeltaAttention")
-    if (l.attention === "DSA") return vllm(base + "dsa.py#L425", "KimiK3DSAAttention")
-    return vllm(base + "mla.py#L131", "MultiHeadLatentAttention")
+    if (l.attention === "KDA")
+      return vllm("compute", anchors.vllm["KimiK3DeltaAttention.forward"], "KimiK3DeltaAttention")
+    if (l.attention === "DSA")
+      return vllm("compute", anchors.vllm["KimiK3DSAAttention.forward"], "KimiK3DSAAttention")
+    return vllm("compute", anchors.vllm["MultiHeadLatentAttention.forward"], "MultiHeadLatentAttention")
   }
   if (s.id === "ffn")
     return l.experts
       ? vllm(
-          base + "model.py#L366-L685",
+          "compute",
+          anchors.vllm["KimiMoE"],
           "KimiMoE",
           "MegaMoE 需要启用 EP，且要求 SiTU、潜空间投影和单组 Top-K 路由。",
         )
-      : vllm(base + "model.py#L204-L309", "KimiMLP")
+      : vllm("compute", anchors.vllm["KimiMLP"], "KimiMLP")
   return vllm(
-    base + "model.py#L686-L970",
+    "boundary",
+    anchors.vllm["KimiDecoderLayer"],
     "KimiDecoderLayer",
     "该层的 SP 条件为 PP = 1、启用 EP、TP > 1，同时使用 MegaMoE 或满足 DP > 1。",
   )
@@ -92,193 +90,434 @@ function kimi(l: Layer, s: Step) {
 
 function hunyuan(m: Model, l: Layer, s: Step, path: number) {
   const flash = m.hy4?.flash
-  if (s.part === "mhc") return vllm("models/hy_v4/nvidia/hc.py#L473", "IHCBoundary")
-  if (s.part === "engram") return vllm("models/hy_v4_flash/common/engram.py#L318", "FlashEngram")
+  if (s.part === "mhc") return vllm("conditional", anchors.vllm["IHCBoundary"], "IHCBoundary")
+  if (s.part === "engram") return vllm("compute", anchors.vllm["FlashEngram"], "FlashEngram")
   if (s.id === "ffn")
     return flash
       ? l.experts
-        ? vllm("models/hy_v4_flash/nvidia/moe.py#L84", "HYV4FlashMoE")
-        : vllm("models/hy_v4_flash/nvidia/moe.py#L58", "HYV4FlashFeedForward")
+        ? vllm("compute", anchors.vllm["HYV4FlashMoE"], "HYV4FlashMoE")
+        : vllm("compute", anchors.vllm["HYV4FlashFeedForward"], "HYV4FlashFeedForward")
       : l.experts
-        ? vllm("models/hy_v4/nvidia/moe.py#L69", "HYV4MoEFused")
-        : vllm("models/hy_v4/nvidia/moe.py#L23", "HYV4FeedForward")
+        ? vllm("compute", anchors.vllm["HYV4MoEFused"], "HYV4MoEFused")
+        : vllm("compute", anchors.vllm["HYV4FeedForward"], "HYV4FeedForward")
   if (path === 1 && l.attention === "DSA" && flash)
-    return vllm("models/hy_v4_flash/nvidia/compressed_indexer.py#L33", "FlashCompressedIndexer")
+    return vllm("partial", anchors.vllm["FlashCompressedIndexer"], "FlashCompressedIndexer")
   return flash
-    ? vllm("models/hy_v4_flash/nvidia/attention.py#L37", "HYV4FlashAttention")
-    : vllm("models/hy_v4/nvidia/attention.py#L269", "HYV4MLAAttention")
+    ? vllm("compute", anchors.vllm["HYV4FlashAttention"], "HYV4FlashAttention")
+    : vllm("compute", anchors.vllm["HYV4MLAAttention"], "HYV4MLAAttention")
 }
-
-// Keep the file, symbol and scope together whenever an implementation changes.
-const v41 = "models/deepseek_v41/"
-const mhc = [
-  vllm(v41 + "nvidia/model.py#L698-L777", "DeepseekV4DecoderLayer"),
-  ascend(v41 + "model.py#L1273-L1355", "DeepseekV41DecoderLayer"),
-]
-const locations: Record<StepId | "context" | "draft", Implementation[]> = {
-  taps: [
-    vllm(v41 + "nvidia/dspark.py#L231-L236", "combine_hidden_states"),
-    ascend(v41 + "dspark.py#L347-L352", "combine_hidden_states"),
-  ],
-  context: [
-    vllm(v41 + "nvidia/dspark.py#L239-L269", "precompute_and_store_context_kv"),
-    ascend(v41 + "dspark.py#L390-L422", "precompute_and_store_context_kv"),
-  ],
-  draft: [
-    vllm(v41 + "nvidia/dspark.py#L272-L330", "DSparkDeepseekV4Model.forward"),
-    ascend(v41 + "dspark.py#L314-L342", "DeepseekV41DSparkModel.forward"),
-  ],
-  head: [
-    vllm(v41 + "nvidia/dspark.py#L537-L565", "markov_embed · compute_confidence"),
-    ascend(v41 + "dspark.py#L552-L560", "markov_embed · compute_confidence"),
-  ],
-  ffn: [
-    vllm(v41 + "nvidia/model.py#L147-L224", "DeepseekV4MoE"),
-    ascend(
-      v41 + "model.py#L252-L369",
-      "DeepseekV41MoE",
-      "EP 按物理专家切分，每个分片根据 EP rank 计算本地专家区间。",
-    ),
-  ],
-  read: mhc,
-  mix: mhc,
-  write: mhc,
-  inject: mhc,
-  memory: [
-    vllm(v41 + "common/engram.py#L1893-L1969", "Engram.forward"),
-    ascend(v41 + "engram/layer.py#L72-L109", "AscendEngram.forward"),
-  ],
-  attn: [
-    vllm(v41 + "attention.py#L464-L505", "DeepseekV4Attention"),
-    ascend(
-      v41 + "model.py#L521-L583",
-      "init_attention_projections",
-      `TP 切分查询头和输出投影分组，每个分片保留本地头的 ${attentionSink}。`,
-    ),
-  ],
-}
-function flash(id: StepId, draft: boolean, phase: Phase) {
-  const key = draft && id === "attn" ? (phase === "prefill" ? "context" : "draft") : id
-  return locations[key]
-}
-export function sourcePath(id: StepId, draft: boolean, phase: Phase, backend: "vllm" | "ascend") {
-  return flash(id, draft, phase)[backend === "vllm" ? 0 : 1].path.slice(v41.length)
-}
-
-export const fusionSources = [
-  ascend(v41 + "model.py#L1221-L1227", "基础条件"),
-  ascend(v41 + "model.py#L1297-L1376", "层内与跨层判断"),
-  ascend(v41 + "model.py#L370-L404", "专家直写"),
-]
 
 // Families whose decoder classes share a file need only a symbol table.
-type Anchor = readonly [number, string]
+type Anchor = keyof typeof anchors.vllm
 type Decoder = { attention: Anchor; dense?: Anchor; moe: Anchor; residual: Anchor }
 const decoders: Partial<Record<string, Decoder>> = {
   minimax_m2: {
-    attention: [137, "MiniMaxM2Attention"],
-    moe: [70, "MiniMaxM2MoE"],
-    residual: [249, "MiniMaxM2DecoderLayer"],
+    attention: "MiniMaxM2Attention",
+    moe: "MiniMaxM2MoE",
+    residual: "MiniMaxM2DecoderLayer",
   },
   hy_v3: {
-    attention: [219, "HYV3Attention"],
-    dense: [85, "HYV3FeedForward"],
-    moe: [125, "HYV3MoEFused"],
-    residual: [363, "HYV3DecoderLayer"],
+    attention: "HYV3Attention",
+    dense: "HYV3FeedForward",
+    moe: "HYV3MoEFused",
+    residual: "HYV3DecoderLayer",
   },
   glm4_moe: {
-    attention: [226, "Glm4MoeAttention"],
-    dense: [81, "Glm4MoeMLP"],
-    moe: [120, "Glm4MoE"],
-    residual: [324, "Glm4MoeDecoderLayer"],
+    attention: "Glm4MoeAttention",
+    dense: "Glm4MoeMLP",
+    moe: "Glm4MoE",
+    residual: "Glm4MoeDecoderLayer",
   },
   glm4_moe_lite: {
-    attention: [104, "Glm4MoeLiteMLAAttention"],
-    dense: [88, "Glm4MoeLiteMLP"],
-    moe: [92, "Glm4MoeLite"],
-    residual: [108, "Glm4MoeLiteDecoderLayer"],
+    attention: "Glm4MoeLiteMLAAttention",
+    dense: "Glm4MoeLiteMLP",
+    moe: "Glm4MoeLite",
+    residual: "Glm4MoeLiteDecoderLayer",
   },
 }
 
-export function implementations(m: Model, l: Layer, s: Step, phase: Phase, path = 0): Implementation[] {
-  if (m.flash) return flash(s.id, l.draft, phase)
-  if (m.loop && m.implementation)
+// On these decoders the final FFN sum happens in the model, outside the layer.
+const finalWrites: Partial<Record<string, keyof typeof anchors.vllm>> = {
+  qwen3: "Qwen3Model.forward",
+  qwen3_moe: "Qwen3MoeModel.forward",
+  qwen3_next: "Qwen3NextModel.forward",
+  qwen3_5_text: "Qwen3NextModel.forward",
+  qwen3_5_moe_text: "Qwen3NextModel.forward",
+  minimax_m3_vl: "MiniMaxM3Model.forward",
+  minimax_m2: "MiniMaxM2Model.forward",
+  glm4_moe: "Glm4MoeModel.forward",
+  glm4_moe_lite: "Glm4MoeLiteModel.forward",
+  hy_v3: "HYV3Model.forward",
+  deepseek_v32: "DeepseekV2Model.forward",
+  glm_moe_dsa: "DeepseekV2Model.forward",
+  kimi_k2: "DeepseekV2Model.forward",
+}
+
+function mlaSources() {
+  return [
+    vllm(
+      "compute",
+      anchors.vllm["MultiHeadLatentAttentionWrapper.forward"],
+      "MultiHeadLatentAttentionWrapper.forward",
+      "常规 MLA 的低秩投影、旋转和后端调用。仅在启用稀疏且未复用索引时调用 Indexer。",
+    ),
+    vllm(
+      "dispatch",
+      anchors.vllm["DeepseekV2MLAAttention"],
+      "DeepseekV2MLAAttention.forward",
+      "解码层将输入转给 mla_attn。",
+    ),
+  ]
+}
+
+function vllmSources(m: Model, l: Layer, s: Step, path: number): Implementation[] {
+  const finalWrite = finalWrites[m.modelType]
+  if (!l.draft && s.id === "write" && l.index === m.layers.length - 1 && finalWrite)
     return [
-      {
-        backend: "SGLang",
-        title: "GLM-5.4 · Inside the second pass",
-        path: m.implementation,
-        note: "文章覆盖循环区共享权重、索引复用和第二轮局部注意力，仅作模型级参考。",
-      },
+      vllm(
+        "compute",
+        anchors.vllm[finalWrite],
+        finalWrite,
+        m.modelType === "hy_v3"
+          ? "末层先执行 hidden_states + residual，再单独归一化。残差相加不经过融合 RMSNorm。"
+          : "最后一个流水段把 FFN 输出和残差一同传给末尾的 norm，在此完成相加。",
+      ),
     ]
-  if (m.hy4) return [hunyuan(m, l, s, path)]
-  if (m.kimi) return [kimi(l, s)]
-  if (m.modelType.startsWith("qwen")) {
-    const sources = [qwen(m, l, s)]
-    if (m.modelType === "qwen3_5_text")
-      sources.push(
-        ascend(
-          "patch/worker/patch_qwen3_5.py#L74-L130",
-          "enable_dense_sp",
-          "标准 Worker 补丁支持下，TP > 1、PP = 1 且开启 FlashComm1 时启用稠密 SP。注意力前汇集序列，投影后按序列做 ReduceScatter。",
+  if (m.hy4) {
+    if (s.part === "mhc")
+      return [
+        vllm(
+          "compute",
+          anchors.vllm["HYV4DecoderLayer._forward_ihc"],
+          "HYV4DecoderLayer._forward_ihc",
+          "常规路径在注意力、前馈前后分别调用 pre 与 post。",
         ),
-      )
-    return sources
+        vllm(
+          "conditional",
+          anchors.vllm["HYV4DecoderLayer.forward_ihc_fused"],
+          "HYV4DecoderLayer.forward_ihc_fused",
+          "启用融合边界后，前馈写回可推迟到下一个边界。",
+        ),
+        hunyuan(m, l, s, path),
+      ]
+    const first = hunyuan(m, l, s, path)
+    if (m.hy4.flash && s.id === "ffn") {
+      const parent = l.experts ? "HYV4MoEFused" : "HYV4FeedForward"
+      return [
+        vllm("compute", anchors.vllm[parent], parent + ".forward", "Flash 调用父类完成前馈计算。"),
+        { ...first, role: "partial", note: "在父类结果上按配置应用输出归一化，或延后归约。" },
+      ]
+    }
+    // Keep the selected branch first, but expose both anchors on an IndexPool layer.
+    if (m.hy4.flash && s.id === "attn" && l.attention === "DSA")
+      return [first, hunyuan(m, l, s, path === 1 ? 0 : 1)]
+    return [first]
+  }
+  if (m.kimi) {
+    if (s.id === "write" && !l.draft && l.index === m.layers.length - 1)
+      return [
+        vllm(
+          "compute",
+          anchors.vllm["KimiLinearModel.forward"],
+          "KimiLinearModel.forward",
+          "最后一层的 FFN 增量在模型输出前参与 AttnRes 读出。",
+        ),
+      ]
+    if (s.part === "mhc") {
+      const pre = s.id === "read" || s.id === "write"
+      const method = pre ? "KimiDecoderLayer._pre_attn_norm" : "KimiDecoderLayer._post_attn_norm"
+      return [
+        vllm(
+          "compute",
+          anchors.vllm[method],
+          method,
+          s.id === "write"
+            ? `FFN 增量由下一层 L${l.index + 1} 更新前缀。`
+            : pre
+              ? "注意力之前更新块前缀并读出。"
+              : "注意力输出参与前缀更新，再归一化 FFN 输入。",
+        ),
+        kimi(l, s),
+      ]
+    }
+    return [kimi(l, s)]
+  }
+  if (m.modelType.startsWith("qwen")) {
+    const first = qwen(m, l, s)
+    if (s.id === "ffn" && m.gated)
+      return [
+        vllm(
+          "conditional",
+          anchors.vllm["Qwen3NextSparseMoeBlock"],
+          "Qwen3NextSparseMoeBlock.forward",
+          "常规稀疏专家分支继承此方法，处理路由与共享专家。",
+        ),
+        vllm(
+          "conditional",
+          anchors.vllm["Qwen4ExpMegaMoeBlock.forward"],
+          "Qwen4ExpMegaMoeBlock.forward",
+          "仅选择 MegaMoE 时执行。",
+        ),
+        first,
+        vllm(
+          "setup",
+          anchors.vllm["Qwen4ExpSparseMoeBlock"],
+          "Qwen4ExpSparseMoeBlock",
+          "继承 Qwen3NextSparseMoeBlock 并配置共享专家。",
+        ),
+      ]
+    if (s.part === "mhc" && (m.modelType === "qwen3_5_text" || m.modelType === "qwen3_5_moe_text"))
+      return [
+        first,
+        vllm(
+          "setup",
+          anchors.vllm["Qwen3_5DecoderLayer"],
+          "Qwen3_5DecoderLayer",
+          "Qwen3.5 在此绑定子层，前向继承 Qwen3NextDecoderLayer。",
+        ),
+      ]
+    return [first]
   }
   const ffn = s.id === "ffn"
   const attention = s.id === "attn"
-  if (m.modelType === "deepseek_v4") {
-    const name = attention ? "DeepseekV4Attention" : ffn ? "DeepseekV4MoE" : "DeepseekV4DecoderLayer"
+  if (m.modelType === "deepseek_v32" || m.modelType === "glm_moe_dsa") {
+    const module = l.experts ? "DeepseekV2MoE" : "DeepseekV2MLP"
     return [
+      ...(attention
+        ? mlaSources()
+        : ffn
+          ? [vllm("compute", anchors.vllm[module], module + ".forward", "通用解码层调用的子模块。")]
+          : []),
       vllm(
-        "models/deepseek_v4/" +
-          (attention ? "attention.py#L137" : ffn ? "nvidia/model.py#L215" : "nvidia/model.py#L597"),
-        name,
+        attention || ffn ? "dispatch" : "compute",
+        anchors.vllm["DeepseekV2DecoderLayer.forward"],
+        "DeepseekV2DecoderLayer.forward",
+        "通用解码层路径。CUDA 和 ROCm 可另选专用实现。",
       ),
-      ascend("models/deepseek_v4/model.py#L" + (attention ? 486 : ffn ? 289 : 693), name),
-    ]
-  }
-  if (m.modelType === "deepseek_v32" || m.modelType === "glm_moe_dsa")
-    return [
       attention
-        ? vllm("models/deepseek_v32/attention.py#L125-L250", "DeepseekV32Attention")
+        ? vllm(
+            "conditional",
+            anchors.vllm["DeepseekV32Attention"],
+            "DeepseekV32Attention",
+            "专用解码层的注意力路径。",
+          )
         : vllm(
-            "models/deepseek_v32/nvidia/model.py#L59-L171",
+            "conditional",
+            anchors.vllm["DeepseekV32DecoderLayer"],
             "DeepseekV32DecoderLayer",
             ffn ? (l.experts ? "路由分支调用 DeepseekV2MoE。" : "稠密分支调用 DeepseekV2MLP。") : undefined,
           ),
+      ...(attention
+        ? [
+            vllm(
+              "conditional",
+              anchors.vllm["DeepseekV32Attention._sparse_indexer_and_attn"],
+              "DeepseekV32Attention._sparse_indexer_and_attn",
+              "专用分支根据 skip_topk 选择是否计算索引，再执行稀疏注意力。",
+            ),
+          ]
+        : []),
     ]
+  }
   if (m.modelType === "kimi_k2")
     return [
-      attention
-        ? vllm("model_executor/models/deepseek_v2.py#L939-L1188", "DeepseekV2MLAAttention")
-        : ffn
-          ? l.experts
-            ? vllm("model_executor/models/deepseek_v2.py#L294-L457", "DeepseekV2MoE")
-            : vllm("model_executor/models/deepseek_v2.py#L247-L293", "DeepseekV2MLP")
-          : vllm("model_executor/models/deepseek_v2.py#L1189-L1369", "DeepseekV2DecoderLayer"),
+      ...(attention
+        ? mlaSources()
+        : [
+            ffn
+              ? l.experts
+                ? vllm("compute", anchors.vllm["DeepseekV2MoE"], "DeepseekV2MoE")
+                : vllm("compute", anchors.vllm["DeepseekV2MLP"], "DeepseekV2MLP")
+              : vllm("compute", anchors.vllm["DeepseekV2DecoderLayer"], "DeepseekV2DecoderLayer"),
+          ]),
+      vllm(
+        "setup",
+        anchors.vllm["KimiK25ForConditionalGeneration.__init__"],
+        "KimiK25ForConditionalGeneration.__init__",
+        "语言模型在此构造为 DeepseekV2ForCausalLM。",
+      ),
     ]
   if (m.swigluOai) {
-    const base = "models/minimax_m3/nvidia/model.py#L"
-    if (ffn) return [l.experts ? vllm(base + "488", "MiniMaxM3MoE") : vllm(base + "406", "MiniMaxM3MLP")]
+    if (ffn)
+      return [
+        l.experts
+          ? vllm("compute", anchors.vllm["MiniMaxM3MoE"], "MiniMaxM3MoE")
+          : vllm("compute", anchors.vllm["MiniMaxM3MLP"], "MiniMaxM3MLP"),
+      ]
     if (attention)
       return [
         l.attention === "MSA"
-          ? vllm(base + "843", "MiniMaxM3SparseAttention")
-          : vllm(base + "736", "MiniMaxM3Attention"),
+          ? vllm("compute", anchors.vllm["MiniMaxM3SparseAttention"], "MiniMaxM3SparseAttention")
+          : vllm("compute", anchors.vllm["MiniMaxM3Attention"], "MiniMaxM3Attention"),
       ]
-    return [vllm(base + "1230", "MiniMaxM3DecoderLayer")]
+    const method =
+      s.id === "read" || s.id === "write"
+        ? "MiniMaxM3DecoderLayer.forward_input_norm"
+        : "MiniMaxM3DecoderLayer.forward_after_input_norm"
+    return [
+      vllm("compute", anchors.vllm[method], method),
+      vllm(
+        "dispatch",
+        anchors.vllm["MiniMaxM3DecoderLayer"],
+        "MiniMaxM3DecoderLayer.forward",
+        "先处理输入归一化，再交给注意力和前馈子层。",
+      ),
+    ]
   }
   const decoder = decoders[m.modelType]
   if (decoder) {
-    const [line, title] = attention
+    const title = attention
       ? decoder.attention
       : ffn
         ? !l.experts && decoder.dense
           ? decoder.dense
           : decoder.moe
         : decoder.residual
-    return [vllm(`model_executor/models/${m.modelType}.py#L${line}`, title)]
+    if (m.modelType === "glm4_moe_lite" && (attention || ffn)) {
+      const parent = l.experts ? "Glm4MoE" : "Glm4MoeMLP"
+      return [
+        ...(attention
+          ? mlaSources()
+          : [vllm("compute", anchors.vllm[parent], parent + ".forward", `${title} 直接继承此方法。`)]),
+        vllm("setup", anchors.vllm[title], title, "此处仅定义子类，计算在父类中。"),
+      ]
+    }
+    return [vllm("compute", anchors.vllm[title], title)]
   }
-  return m.implementation ? [vllm(m.implementation, "模型入口")] : []
+  return []
+}
+
+// Prefer a verified branch within each backend. Unmapped operators keep their module entry.
+const indexPaths: string[] = [
+  anchors.vllm["deepseek_v4.DeepseekV4Attention._sparse_indexer_and_attn"],
+  anchors.vllm.FlashCompressedIndexer,
+  anchors.ascend["AscendIndexerOps.select_topk"],
+  anchors.ascend["AscendDSAV41Impl._select_sparse_indices"],
+  anchors.ascend["AscendSFAImpl._get_indexcache_topk_indices"],
+  anchors.ascend["sparse_candidates"],
+  anchors.vllm["DeepseekV32Attention._sparse_indexer_and_attn"],
+  anchors.vllm["DeepseekV4Attention._sparse_indexer_and_attn"],
+  anchors.sglang["DeepseekMLAForwardMixin.forward_absorb_prepare"],
+  anchors.sglang["FlashIndexPool.forward"],
+  anchors.ascend["AscendQSAIndexer.prepare_topk"],
+  anchors.ascend["AscendSFAIndexerBackend.forward"],
+  anchors.sglang["C4IndexerBackendMixin.forward_c4_indexer.run_topk_transform"],
+]
+const branchPaths: Record<string, readonly string[]> = {
+  top: [anchors.sglang["DeepseekV2MoE.gate_and_topk"]],
+  weights: [anchors.sglang["DeepseekV2MoE.gate_and_topk"]],
+  shared: [anchors.sglang["DeepseekV2MoE._forward_shared_experts"]],
+  "output-gate": [anchors.ascend["AscendSFAImpl._forward_impl.gate"]],
+  compress: [
+    anchors.sglang["MQALayer._forward_prepare"],
+    anchors.ascend["Compressor.forward"],
+    anchors.ascend["AscendDSAV41Impl._compress_and_write_caches"],
+  ],
+  "wo-a": [anchors.ascend["AscendDSAImpl._forward_o_proj"]],
+  cache: [
+    anchors.ascend["AscendDSAImpl._mla_prolog_single_stream"],
+    anchors.ascend["AscendDSAV41Impl._preprocess"],
+  ],
+  gates: [
+    anchors.ascend["AscendGatedDeltaNetAttention._forward_core"],
+    anchors.vllm["QwenGatedDeltaNetAttention._forward_core"],
+  ],
+}
+function prioritize(entries: Implementation[], op?: string) {
+  if (entries.length < 2) return entries
+  const target =
+    op === "topk" || op?.startsWith("index-")
+      ? indexPaths
+      : branchPaths[
+          op === "kv"
+            ? "cache"
+            : op === "out"
+              ? "wo-a"
+              : op === "state" || op === "delta"
+                ? "gates"
+                : (op ?? "")
+        ]
+  let idx = Array.isArray(target) ? entries.findIndex((s) => target.includes(s.path)) : -1
+  if (idx < 0 && entries[0].role === "dispatch")
+    idx = entries.findIndex((s) => !s.scope && (s.role === "conditional" || s.role === "compute"))
+  return idx > 0 ? [entries[idx], ...entries.slice(0, idx), ...entries.slice(idx + 1)] : entries
+}
+
+export function implementations(
+  m: Model,
+  l: Layer,
+  s: Step,
+  phase: Phase,
+  path = 0,
+  op?: string,
+): Implementation[] {
+  if (m.modelType === "glm_loop_text" && m.loop) {
+    const entries = prioritize(glmLoop(m, l, s, path, op), s.id === "ffn" ? op : undefined)
+    entries.push({
+      backend: "SGLang",
+      kind: "article",
+      title: "GLM-5.4 · Inside the second pass",
+      path: "https://www.sglang.io/blog/glm-5.4-day0-support#inside-the-second-pass",
+      note: "模型级说明，介绍循环区共享权重和第二轮注意力。",
+    })
+    return entries
+  }
+  const sg = prioritize(sglangSources(m, l, s.id), op)
+  if (m.flash || m.modelType === "deepseek_v4") {
+    const { base, npu } = deepseekSources(m, l, s, phase, op)
+    return [...prioritize(base, op), ...prioritize(npu, op), ...sg]
+  }
+  const base = vllmSources(m, l, s, path)
+  if (
+    s.id === "write" &&
+    !l.draft &&
+    l.index < m.layers.length - 1 &&
+    !m.kimi &&
+    !m.hy4 &&
+    !m.gated &&
+    m.streams === 1 &&
+    base[0]
+  ) {
+    base[0] = {
+      ...base[0],
+      note: `当前层返回 FFN 输出和残差。在 L${l.index + 1} 调用同一解码层的输入归一化时完成加法。`,
+    }
+  }
+  if (
+    usesQwen3GemmaNorm(m) &&
+    (((s.id === "read" || s.id === "mix") && (!op || op === "norm")) ||
+      (s.id === "attn" && (op === "Qnorm" || op === "Knorm")))
+  )
+    base.push(
+      vllm(
+        "partial",
+        anchors.vllm["GemmaRMSNorm.forward_native"],
+        "GemmaRMSNorm.forward_native",
+        "归一化后按 1 + weight 缩放。",
+      ),
+    )
+  const hybrid = ascendHybrid(m, l, s.id, op)
+  const npu = hybrid.length ? hybrid : ascendSparse(m, l, s.id, op)
+  if (s.id === "attn" && l.attention === "GDN" && m.modelType.startsWith("qwen"))
+    base.push(
+      vllm(
+        "conditional",
+        anchors.vllm["QwenGatedDeltaNetAttention.forward_cuda"],
+        "QwenGatedDeltaNetAttention.forward_cuda",
+        "CUDA 路径投影输入，调用递归核心，再进行门控归一化与输出投影。",
+      ),
+      vllm(
+        "conditional",
+        anchors.vllm["QwenGatedDeltaNetAttention.forward_cpu"],
+        "QwenGatedDeltaNetAttention.forward_cpu",
+        "CPU 路径单独整理 QKV 与门控输入，调用 CPU 算子。",
+      ),
+      vllm(
+        "partial",
+        anchors.vllm["QwenGatedDeltaNetAttention._forward_core"],
+        "QwenGatedDeltaNetAttention._forward_core",
+        "标准卷积和递归计算路径，按批次元数据区分 Prefill 和 Decode。",
+      ),
+    )
+  return [...prioritize(base, op), ...prioritize(npu, op), ...sg]
 }

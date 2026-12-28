@@ -1,5 +1,6 @@
 import { For, Match, Show, Switch, createMemo, createSignal } from "solid-js"
 import { pressed, type Phase } from "../../../domain/model"
+import { topKIndices } from "../../../domain/attention-lab/math"
 import { Icon } from "../../../visuals"
 import { DiagramCanvas } from "../../DiagramCanvas"
 import { button, cn, segmented, segmentedItem } from "../../styles"
@@ -807,155 +808,226 @@ function AbsorbDrill(p: {
 
 /** 3. Lightning Indexer Drill-Down */
 function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
-  const [selected, setSelected] = createSignal<number[]>([1, 4])
-  const scores = [0.24, 0.89, 0.31, 0.18, 0.78, 0.42]
-
-  function toggleSlot(i: number) {
-    setSelected((cur) =>
-      cur.includes(i) ? (cur.length > 1 ? cur.filter((x) => x !== i) : cur) : [...cur.slice(-1), i],
-    )
-  }
-
+  const initialScores = [0.24, 0.89, 0.31, 0.18, 0.78, 0.42]
+  const [scores, setScores] = createSignal(initialScores)
+  const [focus, setFocus] = createSignal(0)
+  const selected = createMemo(() => topKIndices(scores(), 2))
+  const unit = () => (p.spec.arch === "csa" ? "压缩槽" : p.spec.indexPool ? "历史组" : "位置")
+  const hits = () =>
+    selected()
+      .map((i) => "#" + (i + 1))
+      .join("、")
   return (
     <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <DiagramCanvas
-        width={1120}
-        height={460}
-        label="Lightning Indexer 稀疏打分与 Top-K 收集"
-        viewKey="drill-indexer"
-        padding={16}
-        maxFit={1.35}
-        fullscreen={p.fullscreen}
-      >
-        <FlowDefs />
-        <text x={520} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14.5, 700)}>
-          轻量稀疏索引器 · 点击右侧任意压缩槽模拟 Top-K 命中
-        </text>
-
-        <VectorBar
-          x={56}
-          y={96}
-          w={128}
-          h={24}
-          tone="orange"
-          topTex="q_t^I"
-          bottomTex={`${p.spec.indexHeads} \\times ${p.spec.indexWidth}`}
-        />
-        <FlowWire d="M 188 108 L 238 108" tone="orange" />
-        <OpCircle
-          cx={256}
-          cy={108}
-          r={16}
-          tex="\otimes"
-          tone="orange"
-          subTex="\operatorname{ReLU}(q_t^I \cdot k_s^I)"
-        />
-        <VectorBar
-          x={56}
-          y={176}
-          w={128}
-          h={24}
-          tone="teal"
-          topTex="K^I\;\text{(索引键)}"
-          bottomTex={`N_c \\times ${p.spec.indexWidth}`}
-        />
-        <FlowWire d="M 188 188 L 256 188 L 256 126" tone="teal" />
-
-        <FlowWire d="M 276 108 L 348 108" tone="orange" />
-        <ModuleBox
-          x={352}
-          y={84}
-          w={150}
-          h={48}
-          title="多头加权汇总"
-          subtitleTex="I_{t,s} = \sum w_h \cdot \operatorname{ReLU}(\cdot)"
-          tone="orange"
-        />
-        <FlowWire d="M 506 108 L 560 108" tone="orange" />
-
-        <For each={scores}>
-          {(sc, idx) => {
-            const x = 568 + idx() * 84
-            const hit = () => selected().includes(idx())
-            const barH = Math.round(sc * 64)
-            return (
-              <g class="cursor-pointer" onClick={() => toggleSlot(idx())}>
-                <rect
-                  x={x}
-                  y={64}
-                  width={72}
-                  height={110}
-                  rx={10}
-                  fill={hit() ? toneWash("orange") : "var(--color-surface-subtle)"}
-                  stroke={hit() ? toneStroke("orange") : "var(--color-line)"}
-                  stroke-width={hit() ? "2" : "1.2"}
-                />
-                <rect
-                  x={x + 22}
-                  y={144 - barH}
-                  width={28}
-                  height={barH}
-                  rx={4}
-                  fill={hit() ? toneStroke("orange") : "var(--color-line-strong)"}
-                />
-                <SvgMath
-                  x={x + 36}
-                  y={160}
-                  w={50}
-                  tex={`c_${idx() + 1}`}
-                  color={hit() ? toneStroke("orange") : "var(--color-soft)"}
-                  size={11.5}
-                />
-
-                <Show when={hit()}>
-                  <FlowWire d={`M ${x + 36} 178 L ${x + 36} 252`} tone="orange" dashed />
-                </Show>
-
-                <rect
-                  x={x}
-                  y={258}
-                  width={72}
-                  height={56}
-                  rx={8}
-                  fill={hit() ? toneWash("teal") : "var(--color-paper)"}
-                  stroke={hit() ? toneStroke("teal") : "var(--color-line)"}
-                  stroke-width={hit() ? "2" : "1.1"}
-                  opacity={hit() ? 1 : 0.4}
-                />
-                <text
-                  x={x + 36}
-                  y={283}
-                  text-anchor="middle"
-                  fill="var(--color-ink)"
-                  style={svgTextStyle(11, 600)}
-                >
-                  {`槽 #${idx() + 1}`}
-                </text>
-                <text
-                  x={x + 36}
-                  y={301}
-                  text-anchor="middle"
-                  fill={hit() ? toneStroke("teal") : "var(--color-faint)"}
-                  style={svgTextStyle(10, 500)}
-                >
-                  {hit() ? "命中读取" : "跳过"}
-                </text>
-              </g>
-            )
+      <div class="flex shrink-0 flex-wrap items-center justify-center gap-x-4 gap-y-2 border-b border-line-subtle px-3 py-2 text-caption text-body">
+        <span>示例 · 从 6 个{unit()}中选 2 个</span>
+        <div class={cn(segmented, "sm:hidden")} role="group" aria-label="选择打分项">
+          <For each={initialScores}>
+            {(_, i) => (
+              <button
+                type="button"
+                class={cn(segmentedItem, "px-2.5")}
+                aria-pressed={pressed(i() === focus())}
+                onClick={() => setFocus(i())}
+              >
+                #{i() + 1}
+              </button>
+            )}
+          </For>
+        </div>
+        <label class="inline-flex items-center gap-2">
+          #{focus() + 1} 分数
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            class="w-24 accent-primary"
+            value={scores()[focus()]}
+            onInput={(e) => {
+              const n = e.currentTarget.valueAsNumber
+              setScores((cur) => cur.map((v, i) => (i === focus() ? n : v)))
+            }}
+          />
+          <span class="font-mono">{scores()[focus()].toFixed(2)}</span>
+        </label>
+        <span aria-live="polite" class="font-medium text-primary">
+          命中 {hits()}
+        </span>
+        <button
+          type="button"
+          class={cn(button, "h-7 text-caption")}
+          onClick={() => {
+            setScores(initialScores)
+            setFocus(0)
           }}
-        </For>
+        >
+          重置分数
+        </button>
+      </div>
+      <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <DiagramCanvas
+          width={1120}
+          height={460}
+          label="Lightning Indexer 稀疏打分与 Top-K 收集"
+          viewKey="drill-indexer"
+          padding={16}
+          maxFit={1.35}
+          fullscreen={p.fullscreen}
+        >
+          <FlowDefs />
+          <text x={520} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14.5, 700)}>
+            点击柱形选择打分项，调整分数后重新计算 Top-2
+          </text>
 
-        <FlowWire d="M 816 320 L 816 362" tone="teal" />
-        <ModuleBox
-          x={648}
-          y={366}
-          w={336}
-          h={52}
-          title={`收集 Top-${p.spec.topK} 槽位送入主注意力`}
-          subtitle="所有主查询头共享这组 Top-K 索引，但各头算各自权重"
-          tone="blue"
-        />
-      </DiagramCanvas>
+          <VectorBar
+            x={56}
+            y={96}
+            w={128}
+            h={24}
+            tone="orange"
+            topTex="q_t^I"
+            bottomTex={`${p.spec.indexHeads} \\times ${p.spec.indexWidth}`}
+          />
+          <FlowWire d="M 188 108 L 238 108" tone="orange" />
+          <OpCircle
+            cx={256}
+            cy={108}
+            r={16}
+            tex="\otimes"
+            tone="orange"
+            subTex="\operatorname{ReLU}(q_t^I \cdot k_s^I)"
+          />
+          <VectorBar
+            x={56}
+            y={176}
+            w={128}
+            h={24}
+            tone="teal"
+            topTex="K^I\;\text{(索引键)}"
+            bottomTex={`${p.spec.arch === "csa" ? "N_c" : "N"} \\times ${p.spec.indexWidth}`}
+          />
+          <FlowWire d="M 188 188 L 256 188 L 256 126" tone="teal" />
+
+          <FlowWire d="M 276 108 L 348 108" tone="orange" />
+          <ModuleBox
+            x={352}
+            y={84}
+            w={150}
+            h={48}
+            title="多头加权汇总"
+            subtitleTex="I_{t,s} = \sum w_h \cdot \operatorname{ReLU}(\cdot)"
+            tone="orange"
+          />
+          <FlowWire d="M 506 108 L 560 108" tone="orange" />
+
+          <For each={initialScores}>
+            {(_, idx) => {
+              const x = 568 + idx() * 84
+              const hit = () => selected().includes(idx())
+              const barH = () => Math.round(scores()[idx()] * 60)
+              return (
+                <g
+                  class="cursor-pointer"
+                  role="button"
+                  tabindex={0}
+                  aria-label={`${unit()} ${idx() + 1}，分数 ${scores()[idx()].toFixed(2)}`}
+                  aria-pressed={pressed(focus() === idx())}
+                  onClick={() => setFocus(idx())}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      setFocus(idx())
+                    }
+                  }}
+                >
+                  <rect
+                    x={x}
+                    y={64}
+                    width={72}
+                    height={110}
+                    rx={10}
+                    fill={hit() ? toneWash("orange") : "var(--color-surface-subtle)"}
+                    stroke={
+                      focus() === idx()
+                        ? toneStroke("blue")
+                        : hit()
+                          ? toneStroke("orange")
+                          : "var(--color-line)"
+                    }
+                    stroke-width={focus() === idx() || hit() ? "2" : "1.2"}
+                  />
+                  <rect
+                    x={x + 22}
+                    y={144 - barH()}
+                    width={28}
+                    height={barH()}
+                    rx={4}
+                    fill={hit() ? toneStroke("orange") : "var(--color-line-strong)"}
+                  />
+                  <SvgMath
+                    x={x + 36}
+                    y={160}
+                    w={50}
+                    tex={scores()[idx()].toFixed(2)}
+                    color={hit() ? toneStroke("orange") : "var(--color-soft)"}
+                    size={11.5}
+                  />
+
+                  <Show when={hit()}>
+                    <FlowWire d={`M ${x + 36} 178 L ${x + 36} 252`} tone="orange" dashed />
+                  </Show>
+
+                  <rect
+                    x={x}
+                    y={258}
+                    width={72}
+                    height={56}
+                    rx={8}
+                    fill={hit() ? toneWash("teal") : "var(--color-paper)"}
+                    stroke={hit() ? toneStroke("teal") : "var(--color-line)"}
+                    stroke-width={hit() ? "2" : "1.1"}
+                    opacity={hit() ? 1 : 0.4}
+                  />
+                  <text
+                    x={x + 36}
+                    y={283}
+                    text-anchor="middle"
+                    fill="var(--color-ink)"
+                    style={svgTextStyle(11, 600)}
+                  >
+                    {`${unit()} #${idx() + 1}`}
+                  </text>
+                  <text
+                    x={x + 36}
+                    y={301}
+                    text-anchor="middle"
+                    fill={hit() ? toneStroke("teal") : "var(--color-faint)"}
+                    style={svgTextStyle(10, 500)}
+                  >
+                    {hit() ? "命中读取" : "跳过"}
+                  </text>
+                </g>
+              )
+            }}
+          </For>
+
+          <FlowWire d="M 816 320 L 816 362" tone="teal" />
+          <ModuleBox
+            x={648}
+            y={366}
+            w={336}
+            h={52}
+            title={`示例收集 ${hits()} · ${unit()}`}
+            subtitle={
+              p.spec.indexPool
+                ? `历史组展开后合并当前组，最多 ${p.spec.topK} 个位置`
+                : `主图预算上限为 ${p.spec.topK} 个${unit()}`
+            }
+            tone="blue"
+          />
+        </DiagramCanvas>
+      </div>
     </div>
   )
 }
@@ -963,6 +1035,7 @@ function IndexerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 /** 4. CSA2 Interactive Cross-Layer Shared KV & Candidate Pool Drill-Down */
 function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
   const s = () => p.spec
+  const reindex = () => s().reindexLayer !== null
   const [focusLayer, setFocusLayer] = createSignal<"all" | "owner" | "reindex" | "reuse">("all")
 
   const rowOp = (role: "owner" | "reindex" | "reuse") =>
@@ -977,28 +1050,32 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           aria-label="聚焦跨层角色"
         >
           {[
-            { id: "all" as const, label: "全部 3 层总览" },
-            { id: "owner" as const, label: `L${s().ownerLayer} 源层（写 KV + 候选池）` },
-            { id: "reindex" as const, label: `L${s().reindexLayer} 重筛层（扫候选池）` },
-            { id: "reuse" as const, label: `L${s().reuseLayer} 复用层（零索引复用）` },
-          ].map((tab) => (
-            <button
-              type="button"
-              class={cn(segmentedItem, "px-3")}
-              aria-pressed={pressed(focusLayer() === tab.id)}
-              onClick={() => setFocusLayer(tab.id)}
-            >
-              {tab.label}
-            </button>
-          ))}
+            { id: "all" as const, label: "共享总览" },
+            { id: "owner" as const, label: `L${s().ownerLayer} 源层·写 KV` },
+            { id: "reindex" as const, label: `L${s().reindexLayer} 重筛层` },
+            { id: "reuse" as const, label: `L${s().reuseLayer} 复用层` },
+          ]
+            .filter(
+              (tab) => (tab.id !== "reindex" || reindex()) && (tab.id !== "reuse" || s().reuseLayer !== null),
+            )
+            .map((tab) => (
+              <button
+                type="button"
+                class={cn(segmentedItem, "px-3")}
+                aria-pressed={pressed(focusLayer() === tab.id)}
+                onClick={() => setFocusLayer(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
         </div>
       </div>
 
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <DiagramCanvas
           width={1160}
-          height={490}
-          label="CSA2 跨层共享 KV 与层级候选池"
+          height={reindex() ? 490 : 338}
+          label="CSA2 跨层共享 KV 与索引"
           viewKey="drill-crosslayer"
           padding={14}
           maxFit={1.35}
@@ -1010,7 +1087,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             x={36}
             y={32}
             width={236}
-            height={418}
+            height={reindex() ? 418 : 266}
             rx={14}
             fill={toneWash("teal")}
             fill-opacity="0.28"
@@ -1018,15 +1095,15 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             stroke-width="1.8"
           />
           <text x={154} y={60} text-anchor="middle" fill={toneStroke("teal")} style={svgTextStyle(13, 700)}>
-            全局共享长程 KV 池
+            共享长程 KV · 槽位与权重示意
           </text>
           <text x={154} y={79} text-anchor="middle" fill="var(--color-soft)" style={svgTextStyle(11, 500)}>
             {`仅源层 L${s().ownerLayer} 写入 · 下游只读`}
           </text>
-          <For each={[0, 1, 2, 3]}>
+          <For each={reindex() ? [0, 1, 2, 3] : [0, 1]}>
             {(b) => {
               const by = 104 + b * 80
-              const cand = b === 1 || b === 2
+              const cand = reindex() && (b === 1 || b === 2)
               return (
                 <g>
                   <rect
@@ -1080,7 +1157,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               stroke-width="1.6"
             />
             <text x={356} y={58} fill={toneStroke("teal")} style={svgTextStyle(13.5, 700)}>
-              {`L${s().ownerLayer} · Full 源层（全量打分并发布候选池）`}
+              {`L${s().ownerLayer} · 源层（${reindex() ? "全量打分并发布候选池" : "计算长程 KV 和 Top-K"}）`}
             </text>
             <FlowWire d="M 336 92 L 274 92" tone="teal" label="写入 KV" labelX={305} labelY={84} />
             <ModuleBox
@@ -1089,7 +1166,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={196}
               h={56}
               title="全量索引扫描"
-              subtitle="计算全部历史块最大分"
+              subtitle={reindex() ? "计算全部历史块最大分" : "对全部已完成的长程槽打分"}
               tone="teal"
             />
             <FlowWire d="M 558 100 L 606 100" tone="orange" />
@@ -1098,8 +1175,8 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               y={72}
               w={220}
               h={56}
-              title={`块级候选池（上限 ${fmtComma(s().candidatePoolSize)}）`}
-              subtitle="保留高分块 B1 与 B2 全部槽位"
+              title={reindex() ? `块级候选池（上限 ${fmtComma(s().candidatePoolSize)}）` : "共享 Top-K 索引"}
+              subtitle={reindex() ? "保留高分块 B1 与 B2 全部槽位" : "直接传递给下游层"}
               tone="orange"
             />
             <FlowWire d="M 832 100 L 882 100" tone="blue" />
@@ -1116,61 +1193,65 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
           <FlowWire d="M 720 130 L 720 182" tone="orange" dashed />
 
+          <Show when={reindex()}>
+            <g
+              class="cursor-pointer"
+              opacity={rowOp("reindex")}
+              style={{ transition: "opacity 220ms ease" }}
+              onClick={() => setFocusLayer(focusLayer() === "reindex" ? "all" : "reindex")}
+            >
+              <rect
+                x={336}
+                y={184}
+                width={788}
+                height={118}
+                rx={12}
+                fill="var(--color-paper)"
+                stroke={toneStroke("blue")}
+                stroke-width="1.6"
+              />
+              <text x={356} y={210} fill={toneStroke("blue")} style={svgTextStyle(13.5, 700)}>
+                {`L${s().reindexLayer} · Reindex 重筛层（仅扫描候选池，跳过绝大部分历史）`}
+              </text>
+              <FlowWire d="M 274 244 L 356 244" tone="teal" dashed label="读 KV" labelX={305} labelY={236} />
+              <ModuleBox
+                x={360}
+                y={224}
+                w={216}
+                h={56}
+                title="独立索引 Q 重打分"
+                subtitle="仅扫描候选块 B1 与 B2"
+                tone="blue"
+              />
+              <FlowWire d="M 578 252 L 626 252" tone="orange" />
+              <ModuleBox
+                x={630}
+                y={224}
+                w={200}
+                h={56}
+                title={`新胜出 Top-${s().topK}`}
+                subtitle="借块邻居入池翻盘（#3、#5）"
+                tone="orange"
+              />
+              <FlowWire d="M 832 252 L 882 252" tone="blue" />
+              <ModuleBox
+                x={886}
+                y={224}
+                w={214}
+                h={56}
+                title={`L${s().reindexLayer} 主 Q 注意力`}
+                subtitle="槽 #3 占 88% · 槽 #5 占 12%"
+                tone="blue"
+              />
+            </g>
+
+            <FlowWire d="M 730 282 L 730 334" tone="orange" dashed />
+          </Show>
+
           <g
             class="cursor-pointer"
-            opacity={rowOp("reindex")}
-            style={{ transition: "opacity 220ms ease" }}
-            onClick={() => setFocusLayer(focusLayer() === "reindex" ? "all" : "reindex")}
-          >
-            <rect
-              x={336}
-              y={184}
-              width={788}
-              height={118}
-              rx={12}
-              fill="var(--color-paper)"
-              stroke={toneStroke("blue")}
-              stroke-width="1.6"
-            />
-            <text x={356} y={210} fill={toneStroke("blue")} style={svgTextStyle(13.5, 700)}>
-              {`L${s().reindexLayer} · Reindex 重筛层（仅扫描候选池，跳过绝大部分历史）`}
-            </text>
-            <FlowWire d="M 274 244 L 356 244" tone="teal" dashed label="读 KV" labelX={305} labelY={236} />
-            <ModuleBox
-              x={360}
-              y={224}
-              w={216}
-              h={56}
-              title="独立索引 Q 重打分"
-              subtitle="仅扫描候选块 B1 与 B2"
-              tone="blue"
-            />
-            <FlowWire d="M 578 252 L 626 252" tone="orange" />
-            <ModuleBox
-              x={630}
-              y={224}
-              w={200}
-              h={56}
-              title={`新胜出 Top-${s().topK}`}
-              subtitle="借块邻居入池翻盘（#3、#5）"
-              tone="orange"
-            />
-            <FlowWire d="M 832 252 L 882 252" tone="blue" />
-            <ModuleBox
-              x={886}
-              y={224}
-              w={214}
-              h={56}
-              title={`L${s().reindexLayer} 主 Q 注意力`}
-              subtitle="槽 #3 占 88% · 槽 #5 占 12%"
-              tone="blue"
-            />
-          </g>
-
-          <FlowWire d="M 730 282 L 730 334" tone="orange" dashed />
-
-          <g
-            class="cursor-pointer"
+            display={s().reuseLayer === null ? "none" : undefined}
+            transform={reindex() ? undefined : "translate(0 -152)"}
             opacity={rowOp("reuse")}
             style={{ transition: "opacity 220ms ease" }}
             onClick={() => setFocusLayer(focusLayer() === "reuse" ? "all" : "reuse")}
@@ -1195,7 +1276,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={216}
               h={54}
               title="零索引开销"
-              subtitle={`直接沿用 L${s().reindexLayer} Top-${s().topK}（#3、#5）`}
+              subtitle={`直接沿用 L${s().reindexLayer ?? s().ownerLayer} Top-${s().topK}`}
               tone="slate"
             />
             <FlowWire d="M 578 403 L 882 403" tone="orange" />
@@ -1205,7 +1286,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={214}
               h={54}
               title={`L${s().reuseLayer} 独立主 Q 注意力`}
-              subtitle="槽 #3 占 10% · 槽 #5 占 90%（反转）"
+              subtitle={reindex() ? "槽 #3 占 10% · 槽 #5 占 90%" : "槽 #2 占 10% · 槽 #4 占 90%"}
               tone="orange"
             />
           </g>

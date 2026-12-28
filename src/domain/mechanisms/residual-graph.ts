@@ -1,6 +1,6 @@
 import type { Add, Port } from "../graph.ts"
 import { isFFN, isRead, type Step } from "../steps.ts"
-import { dimension, attnRes, residualPlan, type Model, type Layer } from "../model.ts"
+import { dimension, attnRes, residualPlan, usesOffsetNorm, type Model, type Layer } from "../model.ts"
 import { identityGraph } from "./hunyuan.ts"
 import { flashMath } from "./flash.ts"
 
@@ -25,8 +25,22 @@ export function residualGraph(m: Model, l: Layer, step: Step, h: Port, add: Add)
         return
       }
       const blocks = add("stored-blocks", "Stored blocks", n + " \\times " + d)
-      const bank = add("bank", "Block stack", n + 1 + " \\times " + d, { blocks, h })
-      const scores = add("depth", "RMSNorm + score", String(n + 1), { bank })
+      const bank = add(
+        "bank",
+        "Block stack",
+        n + 1 + " \\times " + d,
+        { blocks, h },
+        undefined,
+        String.raw`B=[B_{\rm stored};h^\top]`,
+      )
+      const scores = add(
+        "depth",
+        "RMSNorm + score",
+        String(n + 1),
+        { bank },
+        undefined,
+        String.raw`s=\operatorname{RMSNorm}(B)w`,
+      )
       const probs = add("softmax", "Depth softmax", scores.shape, { scores })
       const mix = add("attnres", "AttnRes", d, { bank, probs }, undefined, "r=B^\\top p")
       add("norm", "RMSNorm", d, { x: mix })
@@ -78,16 +92,30 @@ export function residualGraph(m: Model, l: Layer, step: Step, h: Port, add: Add)
     if (plan.kind === "mHC") {
       const pre = plan.delayed
         ? add("pre", ffnSource(l, step), String(m.streams))
-        : add("pre", "Pre-mix", String(m.streams), { h })
+        : add(
+            "pre",
+            "Pre-mix",
+            String(m.streams),
+            { h },
+            undefined,
+            String.raw`\begin{gathered}z_p=W_p\operatorname{vec}(X)/\mathrm{rms}(X)\\p=\sigma(\alpha_p z_p+b_p)+\varepsilon\end{gathered}`,
+          )
       r = add("reduce", "Weighted sum", d, { h, pre })
     }
-    add("norm", "RMSNorm", d, { x: r }, undefined, m.swigluOai ? step.formula : undefined)
+    add("norm", "RMSNorm", d, { x: r }, undefined, usesOffsetNorm(m) ? step.formula : undefined)
   } else {
     const z = add("block", part + " output", d)
     let a = h,
       b = z
     if (plan.kind === "mHC") {
-      const coeff = add("coeff", "Mix projection", String(plan.coefficients), { h })
+      const coeff = add(
+        "coeff",
+        "Mix projection",
+        String(plan.coefficients),
+        { h },
+        undefined,
+        String.raw`z=W\operatorname{vec}(X)/\mathrm{rms}(X)`,
+      )
       const comb = add("comb", "Sinkhorn", `${m.streams} \\times ${m.streams}`, { coeff })
       a = add("mix", "Residual mix", dimension(m), { h, comb })
       b = add("post", "Post scaling", dimension(m), {
@@ -98,7 +126,7 @@ export function residualGraph(m: Model, l: Layer, step: Step, h: Port, add: Add)
           String(m.streams),
           { coeff },
           undefined,
-          plan.delayed ? flashMath.weight : undefined,
+          flashMath.weight,
         ),
       })
       if (plan.delayed) add("next", "Next pre-mix", String(m.streams), { coeff }, undefined, flashMath.next)

@@ -1,14 +1,15 @@
+import { Facts } from "./Facts"
 import { attentionPlan } from "../domain/mechanisms/attention"
 import { DepthResidual, SparseBanks } from "./MixingFigures"
-import { moeName, denseName, residualPlan, inLoop } from "../domain/model"
+import { ffnPlan } from "../domain/mechanisms/ffn"
+import { moeName, residualPlan, inLoop, pressed, range } from "../domain/model"
 import { cn, panel, toggle } from "./styles"
 import { ArrowTip } from "./Glyphs"
 import { DensePath, denseViewBox } from "./Projections"
 import { Formula, Value } from "./Formula"
-import { Show, For } from "solid-js"
+import { Show } from "solid-js"
 import type { JSX } from "@solidjs/web"
 import { type View } from "../controller"
-import { pressed, range } from "../domain/model"
 import { isFFN, isRead, type Part, type Rows } from "../domain/steps"
 import { MemoryPath, SparsePath, ExpertPath, TapPath, DraftHead } from "./DeepSeekPaths"
 import { ResidualPath, PathPreview } from "./PathPreview"
@@ -16,25 +17,8 @@ import { Icon, MiniFlow, AttentionGrid, ExpertGrid, Projections } from "../visua
 
 const draftButton = cn(
   toggle,
-  "m-px px-1.5 py-2 font-mono aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-fg @max-[410px]:px-1 @max-[410px]:py-1.5 @max-[410px]:text-[10px]",
+  "m-px px-1.5 py-2 font-mono aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-fg @max-[410px]:px-1 @max-[410px]:py-1.5",
 )
-export function Facts(p: { rows: Rows }) {
-  return (
-    <dl class="font-sans text-ui font-normal">
-      <For each={p.rows}>
-        {(pair) => (
-          <div class="flex items-baseline justify-between gap-3 border-b border-line-subtle/80 py-2 last:border-b-0">
-            <dt class="text-soft">{pair[0]}</dt>
-            <dd class="min-w-0 text-right font-medium wrap-anywhere text-ink tabular-nums">
-              <Value text={pair[1]} />
-            </dd>
-          </div>
-        )}
-      </For>
-    </dl>
-  )
-}
-
 function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Element; children?: JSX.Element }) {
   return (
     <section
@@ -44,7 +28,7 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
         <span class="size-2 shrink-0 rounded-full bg-mark" />
         <b class="text-heading font-semibold tracking-tight text-ink max-sm:text-subhead">{p.name}</b>
         {p.meta && (
-          <span class="meta ml-auto font-mono text-caption font-medium text-soft max-sm:text-[12px]">
+          <span class="meta ml-auto font-mono text-caption font-medium text-soft">
             <Value text={p.meta} />
           </span>
         )}
@@ -52,7 +36,7 @@ function Block(p: { part: Part; name: string; meta: string; preview?: JSX.Elemen
       <Show when={p.preview}>{(path) => <PathPreview>{path()}</PathPreview>}</Show>
       <div
         class={cn(
-          "picture @container flex min-w-0 items-center justify-between gap-2.5 font-mono text-ui leading-tight font-medium text-accent empty:hidden max-sm:text-[11px] [&_small]:text-caption [&_small]:text-soft max-sm:[&_small]:text-[10px]",
+          "picture @container flex min-w-0 items-center justify-between gap-2.5 font-mono text-ui leading-tight font-medium text-accent empty:hidden max-sm:text-caption [&_small]:text-caption [&_small]:text-soft",
           p.preview ? "border-t border-line-subtle pt-4" : "min-h-[205px] py-5 max-sm:min-h-32 max-sm:py-3",
           p.part === "mhc" && "flex-wrap",
           p.part === "csa" &&
@@ -117,11 +101,11 @@ function Residual(p: View) {
             .filter((s) => s.part === "mhc")
             .map((s) => (
               <button
-                class={cn(toggle, "px-3 py-1.5 font-sans text-ui max-xs:px-2 max-xs:text-[11px]")}
+                class={cn(toggle, "px-3 py-1.5 font-sans text-ui max-xs:px-2 max-xs:text-caption")}
                 aria-pressed={pressed(s.id === r.step)}
                 onClick={() => c.show(s.id)}
               >
-                {isFFN(s) ? "FFN" : l.attention} {s.id === "read" || s.id === "mix" ? "pre" : "post"}
+                {isFFN(s) ? "FFN" : l.attention} {isRead(s) ? "pre" : "post"}
               </button>
             ))}
         </div>
@@ -153,7 +137,7 @@ function HeadGroups(p: View) {
   return (
     <div class="gqaFigure w-full min-w-0 py-1">
       <div
-        class="headGroups grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1.5 max-xs:grid-cols-[repeat(min(var(--cols),4),minmax(0,1fr))] max-xs:gap-1"
+        class="headGroups grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-1.5 @max-[410px]/card:grid-cols-[repeat(min(var(--cols),4),minmax(0,1fr))] @max-[410px]/card:gap-1"
         style={{ "--cols": m.kvHeads }}
         role="group"
         aria-label="KV 分组"
@@ -165,13 +149,13 @@ function HeadGroups(p: View) {
             aria-label={"KV " + g}
             onClick={() => c.update({ group: g })}
           >
-            <div class="flex gap-0.5 [&>i]:h-7 [&>i]:flex-1 [&>i]:rounded-xs [&>i]:bg-current max-xs:[&>i]:h-4">
+            <div class="flex gap-0.5 [&>i]:h-7 [&>i]:flex-1 [&>i]:rounded-xs [&>i]:bg-current @max-[410px]/card:[&>i]:h-4">
               {range(n).map((i) => (
                 <i title={"Q " + (g * n + i)} />
               ))}
             </div>
             <svg
-              class="block h-[62px] w-full fill-none stroke-current stroke-[1.35] max-xs:h-[30px]"
+              class="block h-[62px] w-full fill-none stroke-current stroke-[1.35] @max-[410px]/card:h-[30px]"
               viewBox="0 0 80 63"
               aria-hidden="true"
               preserveAspectRatio="none"
@@ -208,11 +192,13 @@ function Attention(p: View) {
   const layout = attentionPlan(m, l)
   const kvReaders = m.layers.filter((other) => other.kv === l.index && other.index > l.index)
   const axis =
-    a === "GDN" || a === "KDA"
-      ? `${m.linear!.keys} K / ${m.linear!.values} V`
-      : layout.gatedMLA || a === "DSA" || a === "MLA"
-        ? `${layout.heads} Q / MLA`
-        : `${m.heads} Q / ${m.kvHeads} KV / ${m.width} dim`
+    l.draft && phase === "prefill"
+      ? `${m.kvHeads} KV / ${m.width} dim`
+      : a === "GDN" || a === "KDA"
+        ? `${m.linear!.keys} K / ${m.linear!.values} V`
+        : layout.gatedMLA || a === "DSA" || a === "MLA"
+          ? `${layout.heads} Q / MLA`
+          : `${layout.heads} Q / ${m.kvHeads} KV / ${m.width} dim`
   if (a === "GQA")
     return (
       <Block part="csa" name={a} meta="">
@@ -315,15 +301,12 @@ function FFN(p: View) {
   const { m, l } = p.ctx,
     c = p.c,
     r = c.route
+  const { activation } = ffnPlan(m, l)
   const select = (i: number) => c.show("ffn", { tab: 0, expert: i })
   if (!l.experts)
     return (
-      <Block part="moe" name={denseName(m)} meta={`${m.dim} \\to ${l.intermediate} \\to ${m.dim}`}>
-        <svg
-          class="paper inlineWeights h-auto w-full"
-          viewBox={denseViewBox(p.ctx)}
-          aria-label={denseName(m)}
-        >
+      <Block part="moe" name={activation} meta={`${m.dim} \\to ${l.intermediate} \\to ${m.dim}`}>
+        <svg class="paper inlineWeights h-auto w-full" viewBox={denseViewBox(p.ctx)} aria-label={activation}>
           <ArrowTip />
           <DensePath {...p} />
         </svg>
@@ -353,7 +336,7 @@ function FFN(p: View) {
       <div class="w-1/3 min-w-24 text-center">
         <Projections />
         <small>
-          {denseName(m)} · {l.intermediate}
+          {activation} · {l.intermediate}
         </small>
       </div>
     </Block>
@@ -370,7 +353,7 @@ function Draft(p: View) {
       part="draft"
       name={last ? "Markov" : "DSpark"}
       preview={last ? <DraftHead {...p} /> : <TapPath {...p} />}
-      meta={`${m.draft.length} stages · ${s.block} slots`}
+      meta={phase === "prefill" ? `${m.draft.length} stages` : `${m.draft.length} stages · ${s.block} slots`}
     >
       <div class="draftChain flex w-full items-center justify-evenly gap-1.5 text-center @max-[410px]:gap-0.5 [&_small]:mt-2 [&_small]:block @max-[410px]:[&>svg]:w-3">
         <div>

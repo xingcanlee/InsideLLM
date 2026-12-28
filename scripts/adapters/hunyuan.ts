@@ -48,9 +48,6 @@ export function hunyuan(c: HY, check: Check) {
   }
   let selection: number | null = null
   return {
-    implementation: v
-      ? "models/" + (f ? "hy_v4_flash" : "hy_v4") + "/nvidia/model.py"
-      : "model_executor/models/hy_v3.py",
     width: c.model_type === "hy_v3" ? c.head_dim : c.qk_head_dim,
     rope: c.model_type === "hy_v3" ? c.head_dim : c.qk_rope_head_dim,
     qRank: v?.q_lora_rank ?? 0,

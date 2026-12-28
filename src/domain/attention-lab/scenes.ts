@@ -1,6 +1,6 @@
 import { attentionPlan } from "../mechanisms/attention.ts"
 import { sharing } from "../mechanisms/flash.ts"
-import { inLoop, type Attention, type Layer, type Model, type Phase } from "../model.ts"
+import { inLoop, type Attention, type Layer, type Model } from "../model.ts"
 
 export type SceneId =
   "dense" | "rope" | "heads" | "mla" | "delta" | "dsa" | "blocks" | "compression" | "swa" | "csa2"
@@ -253,6 +253,7 @@ export type LabLesson = {
 function buildOverlays(m: Model, l: Layer): LabOverlays {
   const plan = attentionPlan(m, l)
   const share = sharing(m, l)
+  const groupedWo = !!(m.spec.outputGroups && m.spec.outputRank)
   const mode: LabOverlays["mode"] =
     l.attention === "CSA"
       ? "csa"
@@ -265,17 +266,17 @@ function buildOverlays(m: Model, l: Layer): LabOverlays {
             : null
   return {
     noPE: plan.noPE,
-    qkNorm: m.qkNorm ?? "head",
+    qkNorm: plan.grouped ? (m.qkNorm ?? "head") : "none",
     outputGate: plan.outputGate || !!m.gated || plan.noPE,
-    sink: !!m.flash || plan.gatedMLA,
-    inverseRope: !!m.flash,
+    sink: groupedWo || plan.gatedMLA,
+    inverseRope: groupedWo,
     indexPool: !!plan.pool,
     inLoop: inLoop(m, l),
     channelDecay: l.attention === "KDA",
     reuseIndex: share.reuseTopK ? share.index : null,
     reuseKV: share.reuseKV ? share.kv : null,
     candidatePool: share.reselect ? share.candidate : share.publishes ? l.index : null,
-    groupedWo: !!m.flash,
+    groupedWo,
     gatedMLA: plan.gatedMLA,
     mode,
   }
@@ -315,7 +316,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "点积打分与缩放",
           subtitle: "度量查询与各历史键的相似度并按维度平方根缩放",
           formula: "S_{ij} = \\frac{q_i \\cdot k_j}{\\sqrt{d_h}}",
-          summary: "除以 \\sqrt{d_h} 避免点积方差随头维度增长，防止 Softmax 进入梯度消失的饱和区。",
+          summary: "将点积除以头维度的平方根，避免分数随维度增大而过度分散，使 Softmax 不易饱和。",
           plainHint:
             "用当前词的 Q 去和前面每个词的 K 做配对打分，再除以维度的平方根，避免分数太大导致后面一家独大。",
           supportsPhase: true,
@@ -327,7 +328,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "屏蔽未来位置并将分数归一化为概率分布",
           formula: "A_{ij} = \\frac{\\exp(S_{ij} + M_{ij})}{\\sum_{u \\le i} \\exp(S_{iu})}",
           summary:
-            "因果掩码将未来位置 j > i 置为 -\\infty；可实时对比开启与关闭缩放时注意力分布的尖锐度差异。",
+            "因果掩码将未来位置的分数设为负无穷，使其注意力权重为零。切换缩放可以比较权重分布的集中程度。",
           plainHint: "先遮住后面的未来词不让偷看，再把所有可见词的打分换算成加起来等于 100% 的注意力比例。",
           supportsPhase: true,
           opIds: ["softmax"],
@@ -337,7 +338,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "加权融合与输出",
           subtitle: "按注意力权重聚合值向量并拼接所有头投影回隐藏维",
           formula: "O = A V,\\quad Y = \\operatorname{Concat}(O_1,\\ldots,O_H) W_O",
-          summary: "每个输出位置是全部可见历史值向量的凸组合，随后经多头拼接与 W_O 融合回主干残差空间。",
+          summary: "每个位置的输出是可见值向量的加权和。将各头的结果拼接后，通过输出投影送回主干。",
           plainHint:
             "按刚算出的百分比把前面各词的内容 V 混合起来，再把多个视角的结果拼到一起，形成这个词的新理解。",
           supportsPhase: true,
@@ -350,7 +351,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           formula:
             "m_{\\mathrm{new}}=\\max(m,m_b),\\quad \\ell_{\\mathrm{new}}=e^{m-m_{\\mathrm{new}}}\\ell+\\ell_b",
           summary:
-            "无需在显存中物化 N \\times N 注意力矩阵，逐块修正最大值与累加器，最终输出与全量 Softmax 严格一致。",
+            "逐块更新最大值与累加器，无需在显存中保存完整的 N × N 注意力矩阵。结果在数学上与全量 Softmax 等价。",
           plainHint:
             "句子很长时没必要一次把整张大表存进显存，可以一小块一小块地边读边修正，最后算出的结果一模一样。",
           supportsPhase: false,
@@ -366,7 +367,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "将特征成对视为二维向量按位置角旋转",
           formula:
             "R(\\theta)\\begin{bmatrix}x_0\\\\x_1\\end{bmatrix}=\\begin{bmatrix}x_0\\cos\\theta - x_1\\sin\\theta\\\\x_0\\sin\\theta + x_1\\cos\\theta\\end{bmatrix}",
-          summary: "位置 m 的查询旋转 m\\theta_k，位置 n 的键旋转 n\\theta_k，保持向量模长不变而仅编码方向。",
+          summary: "查询和键分别按各自的位置旋转。旋转角随位置变化，向量长度保持不变。",
           plainHint:
             "模型给不同位置的词加上旋转角度——越靠后的词转得越多，就像给每个词戴上一块指针角度不同的手表。",
           supportsPhase: false,
@@ -403,7 +404,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "MHA / GQA / MQA 头分组",
           subtitle: "多个查询头共享同一组 KV 头以成倍压缩 KV Cache",
           formula: "K_h = K_{\\lfloor h / G \\rfloor},\\quad V_h = V_{\\lfloor h / G \\rfloor}",
-          summary: "通过调整 KV 组数直观对比：每组查询头共享同一份 KV 缓存，但各自保留独立查询投影 W_{Q,h}。",
+          summary: "同一组的查询头共享 K 和 V，各自使用独立的查询投影。调整 KV 组数可以观察共享范围的变化。",
           plainHint:
             "多个提问视角（Q）可以共用同一份档案（K 和 V），既保留不同的关注重点，又能把缓存显存直接省掉好几倍。",
           supportsPhase: true,
@@ -443,7 +444,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "低秩 KV 潜变量压缩",
           subtitle: "只缓存低秩潜变量 c_t 而非逐头展开的 K / V",
           formula: "c_t = \\operatorname{Norm}(W_{DKV} h_t) \\in \\mathbb{R}^{d_c}",
-          summary: "通过下投影矩阵 W_{DKV} 将历史信息压缩到低维潜空间，大幅降低单 Token KV Cache 显存占用。",
+          summary: "下投影将历史信息压缩到低维潜空间，减少每个 Token 的 KV 缓存占用。",
           plainHint:
             "不再把所有头的 K 和 V 原封不动全存下来，而是先压成一条很短的“浓缩摘要”放进缓存，大幅节省显存。",
           supportsPhase: true,
@@ -470,7 +471,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
             ? "S_{ij} = \\frac{q_{C,i} U_K^\\top c_j^\\top + q_{S,i} k_{S,j}^\\top}{\\sqrt{d}}"
             : "S_{ij} = \\frac{q_{C,i} U_K^\\top c_j^\\top + \\operatorname{RoPE}(q_{R,i})\\cdot\\operatorname{RoPE}(k_{R,j})}{\\sqrt{d_C + d_R}}",
           summary:
-            "切换耦合 RoPE 反例可见：位置相关旋转矩阵 R_n 夹在 U_K 与 c_j 之间会破坏矩阵吸收，因此必须独立解耦位置分支。",
+            "在耦合 RoPE 的反例中，旋转取决于历史位置，无法把整个键上投影提前吸收到查询投影中。解耦后，内容分支可以单独吸收。",
           plainHint: overlays.noPE
             ? "用一条独立的无旋转共享分支补充位置线索，既不破坏浓缩摘要的数学合并，又能稳定捕捉长距关系。"
             : "如果直接给内容加上位置旋转，就会挡住矩阵合并；所以必须把位置信息单独拆出来算，再和内容分相加。",
@@ -482,8 +483,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "潜变量聚合与值空间恢复",
           subtitle: "先按注意力权重聚合低秩潜变量，再映射回值空间与残差维",
           formula: "O = (A C) U_V = A (C U_V)",
-          summary:
-            "同理，值侧上投影 U_V 可延迟到聚合后或与输出投影 W_O 融合执行，彻底消除解码阶段高维 V 缓存。",
+          summary: "值侧的上投影可以放在加权求和后执行，或与输出投影合并。解码时无需缓存各头展开后的值向量。",
           plainHint:
             "同样地，先按注意力比例把浓缩摘要混好，最后再一次性还原成完整特征，全程都不需要存庞大的 V 缓存。",
           supportsPhase: true,
@@ -499,8 +499,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "去掉 Softmax 后可将 (Q K^T) V 重排为 Q (K^T V)",
           formula:
             "(q_t K_{\\le t}^\\top) V_{\\le t} = q_t \\left(\\sum_{j \\le t} k_j v_j^\\top\\right) = q_t S_t",
-          summary:
-            "左侧需要随历史长度增长的 O(N) 点积，右侧将其等价折叠为固定大小 d_k \\times d_v 的状态矩阵 S_t。",
+          summary: "左侧逐个与历史键计算点积。右侧先把历史键和值累积成固定大小的状态矩阵，再用查询向量读取。",
           plainHint:
             "去掉 Softmax 后改变乘法顺序，就能把无限变长的历史对话，压缩进一张尺寸永远不变的记忆表里。",
           supportsPhase: false,
@@ -513,8 +512,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           formula: overlays.channelDecay
             ? "\\bar{S}_t = \\operatorname{diag}(\\alpha_t) S_{t-1},\\quad \\alpha_t \\in (0,1)^{d_k}"
             : "\\bar{S}_t = \\alpha_t S_{t-1},\\quad \\alpha_t \\in (0,1)",
-          summary:
-            "GDN 对整张状态矩阵施加同一标量衰减；KDA 为每个键通道学习独立衰减门 \\alpha_{t,i}，实现精细记忆管理。",
+          summary: "GDN 在同一头内对整张状态矩阵使用相同的衰减系数。KDA 为每个键通道分别学习衰减系数。",
           plainHint: overlays.channelDecay
             ? "记新内容之前先按比例忘掉一部分旧记忆：这里给每个特征通道都配了独立的遗忘旋钮，该留的留、该忘的忘。"
             : "记新内容之前先整体淡化一部分旧记忆，腾出容量给新词；拖动旋钮可以看到旧信息如何随步数衰减。",
@@ -527,7 +525,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "先从旧状态读出预测值，再仅写入残差误差",
           formula: "S_t = \\bar{S}_t + \\beta_t k_t (v_t - \\bar{S}_t^\\top k_t)^\\top",
           summary:
-            "相比纯累加写满状态，Delta 规则以 \\hat{v}_t = \\bar{S}_t^\\top k_t 检测旧记忆并按步长 \\beta_t 精准覆写差值。",
+            "先用当前键从衰减后的状态读出预测值，再按步长写入目标值与预测值的差，减少对已有记忆的重复写入。",
           plainHint:
             "写新记忆前先查一下表里原本记着什么，只把“新信息和旧记忆的差值”补写进去，避免重复写入把表塞爆。",
           supportsPhase: false,
@@ -551,9 +549,9 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
         {
           id: "indexer",
           title: overlays.indexPool ? "IndexPool 池化与索引打分" : "轻量 ReLU 索引器打分",
-          subtitle: "多索引头经 ReLU 激活与正权重加权产生非负相关性分数",
+          subtitle: "对各索引头的点积应用 ReLU，再按头加权求和",
           formula: "I_j = \\sum_{h=1}^{H_I} w_h \\operatorname{ReLU}(q_h^I \\cdot k_j^I)",
-          summary: "轻量索引器独立于主注意力计算非负稀疏分数，在长上下文下以极低开销完成全历史粗筛。",
+          summary: "索引器先为候选位置打分并筛选，主注意力再对入选位置独立计算注意力权重。",
           plainHint:
             "文章太长全看一遍太慢，先派一个超轻量的快速目录员给每个历史词打个粗分，快速圈出可能相关的位置。",
           supportsPhase: true,
@@ -731,7 +729,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           id: "window",
           title: "因果滑动窗口与有效视野",
           subtitle: "每个查询仅关注最近 W 个因果可见位置",
-          formula: "\\mathcal{W}_t = [\\max(0, t - W + 1),\\; t]",
+          formula: "W_t = [\\max(0, t - W + 1),\\; t]",
           summary: "无论上下文增长到多长，单层只保留和读取长度不超过 W 的最近历史，打破 O(N) 显存瓶颈。",
           plainHint:
             "只回头看最近 W 个词，更早的历史直接忽略——不管对话写到几万字，每一步要看的内容始终是固定长度。",
@@ -753,7 +751,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           id: "sink",
           title: "Window + Attention Sink 联合归一化",
           subtitle: "当窗口内无强相关词元时由可学习 Sink 吸收多余概率质量",
-          formula: "p_j = \\frac{\\exp(s_j)}{\\exp(b) + \\sum_{u \\in \\mathcal{W}_t} \\exp(s_u)}",
+          formula: "p_j = \\frac{\\exp(s_j)}{\\exp(b) + \\sum_{u \\in W_t} \\exp(s_u)}",
           summary:
             "Sink 参与 Softmax 分母归一化但不贡献 Value，避免窗口滑出起始 Token 后注意力被迫过度集中于噪声词。",
           plainHint:
@@ -770,7 +768,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           title: "源层长程 KV 与块级候选池",
           subtitle: "源层执行全量长程打分、自身 Top-K 并按块最大值发布候选池",
           formula:
-            "m_b = \\max_{j \\in B_b} s_j^{(\\mathrm{owner})},\\quad \\mathcal{C} = \\bigcup_{b \\in \\operatorname{TopB}(m)} B_b",
+            "m_b = \\max_{j \\in B_b} s_j^{(\\mathrm{owner})},\\quad P = \\bigcup_{b \\in \\operatorname{TopB}(m)} B_b",
           summary:
             "源层不仅产出可供后续层复用的长程 KV，还将高分块打包为候选池，使未被源层选中的块内邻居得以保留。",
           plainHint:
@@ -791,8 +789,7 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           id: "reindex",
           title: "重筛层在候选池内重算 Top-K",
           subtitle: "仅对候选池内少量位置重算索引分数，挖掘本层专属高相关位置",
-          formula:
-            "\\mathcal{I}^{(\\mathrm{re})} = \\operatorname{TopK}_{j \\in \\mathcal{C}}(s_j^{(\\mathrm{re})})",
+          formula: "\\mathcal{I}^{(\\mathrm{re})} = \\operatorname{TopK}_{j \\in P}(s_j^{(\\mathrm{re})})",
           summary:
             "无需重扫全历史，重筛层只对候选池内位置重新打分，即可选中源层 Top-K 未包含但对本层至关重要的邻居位置。",
           plainHint:
@@ -863,15 +860,17 @@ export function stageIndexForOp(lesson: LabLesson, opId: string): number {
 }
 
 export type LabState = {
+  experiment: boolean
+  sharedKV: boolean
   scene: SceneId
-  stage: number
+  // An omitted stage opens the complete diagram. Explicit indices start at zero.
+  stage: number | null
   free: boolean
   query: number
   head: number
   decode: boolean
   scaled: boolean
   rope: boolean
-  absorb: boolean
   coupledRope: boolean
   channelDecay: boolean
   meanPool: boolean
@@ -899,14 +898,15 @@ function defaultQueryFor(scene: SceneId): number {
 export function defaultLabState(scene: SceneId, _m: Model, l: Layer, free: boolean): LabState {
   return {
     scene,
-    stage: 0,
+    stage: null,
+    experiment: false,
+    sharedKV: false,
     free,
     query: defaultQueryFor(scene),
     head: 0,
     decode: defaultDecodeFor(scene, free),
     scaled: true,
     rope: true,
-    absorb: true,
     coupledRope: false,
     channelDecay: l.attention === "KDA",
     meanPool: false,
@@ -947,50 +947,45 @@ export function parseLabRoute(
   const seg3 = parts[3] ?? ""
   const seg4 = parts[4] ?? ""
 
-  let free = true
-  let model: Model
-  let layer: Layer
-  let scene: SceneId
-
-  if (seg3 === "layer" && seg2) {
-    // Bound mode: #/lab/<model>/layer/<n>
-    free = false
-    model = models.find((m) => m.id === seg2) ?? models[0]
-    const n = /^\d+$/.test(seg4) ? Number(seg4) : 0
-    layer = model.layers[n] ?? model.layers[0]
-    const paramScene = params.get("scene") ?? ""
-    scene = isSceneId(paramScene) ? paramScene : sceneForLayer(layer)
-  } else {
-    // Free mode: #/lab/<scene> or #/lab
-    free = true
-    scene = isSceneId(seg2) ? seg2 : "dense"
-    const def = defaultModelForScene(models, scene)
-    model = def.m
-    layer = def.l
-  }
-
-  const lesson = buildLesson(model, layer, scene)
+  // A shared link may request a different scene from the named layer. Keep the
+  // requested demonstration without attributing its shapes to an incompatible layer.
+  const requestedModel = seg3 === "layer" ? models.find((m) => m.id === seg2) : undefined
+  const requestedLayer = requestedModel?.layers[/^\d+$/.test(seg4) ? Number(seg4) : 0]
+  const requestedScene = seg3 === "layer" ? (params.get("scene") ?? "") : seg2
+  const actualScene = requestedLayer && sceneForLayer(requestedLayer)
+  const scene = isSceneId(requestedScene) ? requestedScene : (actualScene ?? "dense")
+  const binding = requestedModel && requestedLayer && actualScene === scene
+  const free = !binding
+  const { m: model, l: layer } = binding
+    ? { m: requestedModel, l: requestedLayer }
+    : defaultModelForScene(models, scene)
   const base = defaultLabState(scene, model, layer, free)
 
-  const stage = parseIntClamped(params.get("stage"), 0, Math.max(0, lesson.steps.length - 1), base.stage)
+  // The flow and the explanatory lesson have different steps. Resolve the upper bound against the rendered flow.
+  const rawStage = params.get("stage")
+  const stage =
+    rawStage !== null && /^\d+$/.test(rawStage) && Number.isSafeInteger(Number(rawStage))
+      ? Number(rawStage)
+      : base.stage
   const query = parseIntClamped(params.get("q"), 0, 5, base.query)
   const head = parseIntClamped(params.get("h"), 0, 1, base.head)
   const phaseParam = params.get("phase")
   const decode = phaseParam === "prefill" ? false : phaseParam === "decode" ? true : base.decode
   const scaled = params.get("scaled") === "0" ? false : base.scaled
   const rope = params.get("rope") === "0" ? false : base.rope
-  const absorb = params.get("absorb") === "0" ? false : base.absorb
   const coupledRope = params.get("cr") === "1" ? true : base.coupledRope
   const cdParam = params.get("cd")
   const channelDecay = cdParam === "1" ? true : cdParam === "0" ? false : base.channelDecay
   const meanPool = params.get("mp") === "1" ? true : base.meanPool
   const sinkBias = parseFloatClamped(params.get("sb"), -4, 6, base.sinkBias)
-  const contextLen = parseIntClamped(params.get("ctx"), 128, 1048576, base.contextLen)
+  const contextLen = parseIntClamped(params.get("ctx"), 1, model.context, base.contextLen)
   const freqIdx = parseIntClamped(params.get("freq"), 0, 3, base.freqIdx)
-  const keyPos = parseIntClamped(params.get("kp"), 0, 15, base.keyPos)
+  const keyPos = parseIntClamped(params.get("kp"), 0, 5, base.keyPos)
   const kvgRaw = params.get("kvg")
   const kvGroups =
-    kvgRaw !== null && /^\d+$/.test(kvgRaw) ? Math.max(1, Math.min(model.heads, Number(kvgRaw))) : null
+    free && scene === "heads" && kvgRaw !== null && /^\d+$/.test(kvgRaw)
+      ? Math.max(1, Math.min(model.heads, Number(kvgRaw)))
+      : null
 
   const opRaw = params.get("op") ?? ""
   const op = /^[\w-]{1,32}$/.test(opRaw) ? opRaw : ""
@@ -999,13 +994,14 @@ export function parseLabRoute(
     lab: {
       scene,
       stage,
+      experiment: !op && params.get("experiment") === "1",
+      sharedKV: scene === "heads" && params.get("share") === "1",
       free,
       query,
       head,
       decode,
       scaled,
       rope,
-      absorb,
       coupledRope,
       channelDecay,
       meanPool,
@@ -1021,19 +1017,15 @@ export function parseLabRoute(
   }
 }
 
-export function buildLabHref(
-  lab: LabState,
-  modelId: string,
-  layerIdx: number,
-  _phase: Phase = "decode",
-  _token = 4094,
-  op = "",
-): string {
+export function buildLabHref(lab: LabState, modelId: string, layerIdx: number, op = "", group = 0): string {
   const base = lab.free ? `#/lab/${lab.scene}` : `#/lab/${modelId}/layer/${layerIdx}`
   const query = new URLSearchParams()
 
+  if (lab.experiment && !op) query.set("experiment", "1")
+  if (lab.scene === "heads" && lab.sharedKV) query.set("share", "1")
   if (!lab.free) query.set("scene", lab.scene)
-  if (lab.stage !== 0) query.set("stage", String(lab.stage))
+  if (!lab.free && lab.scene === "heads" && group) query.set("group", String(group))
+  if (lab.stage !== null) query.set("stage", String(lab.stage))
   if (lab.query !== defaultQueryFor(lab.scene)) query.set("q", String(lab.query))
   if (lab.head !== 0) query.set("h", String(lab.head))
   if (lab.decode !== defaultDecodeFor(lab.scene, lab.free)) {
@@ -1041,7 +1033,6 @@ export function buildLabHref(
   }
   if (!lab.scaled) query.set("scaled", "0")
   if (!lab.rope) query.set("rope", "0")
-  if (!lab.absorb) query.set("absorb", "0")
   if (lab.coupledRope) query.set("cr", "1")
   if (lab.scene === "delta") query.set("cd", lab.channelDecay ? "1" : "0")
   if (lab.meanPool) query.set("mp", "1")

@@ -81,3 +81,13 @@ export function contextLabel(n: number) {
   if (n % 1048576 === 0) return n / 1048576 + "M"
   return n % 1024 === 0 ? n / 1024 + "K" : n.toLocaleString("en-US")
 }
+
+export const entryById = new Map(entries.map((entry) => [entry.m.id, entry]))
+
+// Return a fresh list so the comparison matrix can sort without reordering the catalog.
+export function filterModels(query: string, family: string) {
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  return sorted.filter(
+    (e) => (!family || e.family === family) && terms.every((term) => e.text.includes(term)),
+  )
+}

@@ -5,7 +5,7 @@ import type { Step } from "./steps.ts"
 
 // Count logical scalar weights. Projection storage formats and quantization scales are independent.
 export function metrics(m: Model, l: Layer, s: Step) {
-  if (m.flash && s.outputProjection) {
+  if (s.outputProjection) {
     const o = outputProjection(m)
     return {
       title: "输出投影",

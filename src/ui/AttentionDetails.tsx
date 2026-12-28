@@ -10,7 +10,7 @@ import { Icon } from "../visuals"
 export function AttentionDetails(p: View) {
   const { m, l, phase } = p.ctx,
     step = untrack(p.c.step)
-  if (!m.flash || step.id !== "attn") return null
+  if (step.id !== "attn" || (!step.outputProjection && !l.draft)) return null
   const plan = sharing(m, l),
     o = outputProjection(m)
   const ops = graphFor(m, l, step, phase)
@@ -27,8 +27,8 @@ export function AttentionDetails(p: View) {
       </div>
       <div
         class={cn(
-          "grid gap-2.5 @max-[530px]:gap-1.5",
-          prefill ? "grid-cols-5 @max-[530px]:grid-cols-1" : "grid-cols-3",
+          "grid gap-2.5 @max-[530px]:grid-cols-1 @max-[530px]:gap-1.5",
+          prefill ? "grid-cols-5" : stages.length === 2 ? "grid-cols-2" : "grid-cols-3",
         )}
       >
         <For each={stages}>
@@ -47,9 +47,8 @@ export function AttentionDetails(p: View) {
             return (
               <button
                 class={cn(
-                  "relative flex flex-col items-center justify-center gap-1 rounded-md border border-line bg-surface-subtle px-1.5 py-2.5 text-caption font-medium text-ink transition-colors hover:border-primary-border hover:bg-primary-soft hover:text-primary @max-[530px]:text-[10px]",
-                  prefill &&
-                    "@max-[530px]:flex-row @max-[530px]:justify-between @max-[530px]:px-3 @max-[530px]:text-caption",
+                  "relative flex flex-col items-center justify-center gap-1 rounded-md border border-line bg-surface-subtle px-1.5 py-2.5 text-caption font-medium text-ink transition-colors hover:border-primary-border hover:bg-primary-soft hover:text-primary",
+                  "@max-[530px]:flex-row @max-[530px]:justify-between @max-[530px]:px-3",
                 )}
                 onClick={() => p.c.update({ op: id })}
               >

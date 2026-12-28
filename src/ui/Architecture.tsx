@@ -13,7 +13,7 @@ import { RegionFigure } from "./RegionFigure"
 import { inLoop, label, nameOf } from "../domain/model"
 import { regionLayout, regions, type Focus } from "../domain/regions"
 import { LayerPreview, type Preview } from "./BackbonePreview"
-import { createEffect, createMemo, createSignal, lazy, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, lazy, Show, untrack } from "solid-js"
 const Formula = lazy(() => import("./Formula"), { export: "Formula" })
 import { DiagramCanvas } from "./DiagramCanvas"
 import { LayerFigure, layerHeight, NarrowLayer, narrowHeight } from "./LayerFigure"
@@ -24,8 +24,10 @@ import type { Layer } from "../domain/model"
 import type { View } from "../controller"
 
 export function Architecture(p: View & { overview: boolean }) {
-  const { m } = p.ctx
-  const [width, measure] = createSignal(innerWidth)
+  // The parent keys the entire view by model. Layer selection stays reactive below.
+  const m = untrack(p.c.model)
+  const [measured, measure] = createSignal<number>()
+  const width = () => measured() ?? 1100
   const [fullscreen, setFullscreen] = createSignal(false)
   const [tip, setTip] = createSignal<Preview>()
   const [pinned, setPinned] = createSignal<Preview>()
@@ -43,7 +45,7 @@ export function Architecture(p: View & { overview: boolean }) {
   let gate!: HTMLDialogElement
   let board!: HTMLDivElement
   const selections = new Map<number, number>()
-  let previous: Focus = p.c.route.focus !== "all" ? p.c.route.focus : null
+  let previous: Focus = null
   createEffect(
     () => p.c.route.focus,
     (f) => {
@@ -78,7 +80,7 @@ export function Architecture(p: View & { overview: boolean }) {
     if (!grouped) return contextBadge
     return (
       <div class="flex min-w-0 items-center gap-2.5">
-        <div class={cn(segmented, "max-xs:text-[11px]")}>
+        <div class={segmented}>
           {[true, false].map((show) => (
             <button
               type="button"
@@ -173,8 +175,7 @@ export function Architecture(p: View & { overview: boolean }) {
   createEffect(
     () => (p.overview ? "" : `${p.c.route.view}:${p.c.route.step}`),
     (key) => {
-      if (previousStepKey && previousStepKey !== key && p.c.route.view === "module" && fullscreen())
-        setFullscreen(false)
+      if (previousStepKey && previousStepKey !== key && key.startsWith("module:")) setFullscreen(false)
       previousStepKey = key
     },
   )
@@ -192,6 +193,8 @@ export function Architecture(p: View & { overview: boolean }) {
   // Remount the SVG only when the tile grid changes. A new selection in the
   // same grid must keep the original pointer target for a native double-click.
   const regionKey = () => {
+    // Only expose focusable targets once the first container measurement is available.
+    if (!measured()) return
     const g = region()
     return g ? `${g.width}/${g.active?.start ?? "closed"}` : undefined
   }

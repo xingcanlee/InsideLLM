@@ -1,3 +1,4 @@
+import { outputProjection } from "./mechanisms/flash.ts"
 import { attentionHeads, gatedShared, residualPlan, type Model, type Layer } from "./model.ts"
 import { ffnWeights } from "./mechanisms/ffn.ts"
 
@@ -27,7 +28,7 @@ function attentionWeights(m: Model, l: Layer) {
   }
   // In the compressed family each layer has its own window projection.
   // The long-range cache is produced only once at its source layer.
-  const grouped = m.spec.outputRank! * (heads * width + m.spec.outputGroups! * d)
+  const grouped = outputProjection(m).parameters
   const compressor = l.kv !== l.index ? 0 : l.ratio === 4 ? 4 : l.ratio === 1 ? 1 : 2
   return query + grouped + (1 + compressor) * d * width
 }

@@ -90,4 +90,4 @@ flowchart LR
 | [Attention → FFN](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/model.py#L1317-L1353) | 通用 mega_mhc 与直接写专家缓冲分开。后者要求对应方法存在、无 SP/PCP、MLP TP=1、token 数大于零且返回有效结果，否则仍可执行普通 mega_mhc。 |
 | [FFN → 下一层 Attention](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/model.py#L1354-L1375) | 调用者需具备状态和下一层。下一层有 Engram 时须先物化残差，0 → 1 和 13 → 14 被阻断。14 → 15 仍取决于其余条件。打包 QKV 另有检查。 |
 
-产品应显示“已知阻断条件”“满足所列条件”或“还缺这些信息”。无映射不等于没有融合，静态结果不能证明 kernel 已执行。
+实现页直接列出与当前步骤相邻的融合边界。结构允许时列出运行限制，Engram 阻断跨层融合时解释原因，算子图不绘制该边界的融合虚线。未标注的路径不能推断为不支持，静态结果也不能证明内核已执行。

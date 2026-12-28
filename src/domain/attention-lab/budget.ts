@@ -1,7 +1,7 @@
 import { attentionPlan } from "../mechanisms/attention.ts"
 import { sharing } from "../mechanisms/flash.ts"
 import { poolBudget } from "../mechanisms/hunyuan.ts"
-import { inLoop } from "../model.ts"
+import { attentionHeads, inLoop } from "../model.ts"
 import type { LabLesson } from "./scenes.ts"
 
 export type MemoryBudget = {
@@ -45,7 +45,7 @@ export function formatContext(n: number): string {
 }
 
 export function computeBudget(
-  lesson: LabLesson,
+  lesson: Pick<LabLesson, "scene" | "m" | "l">,
   contextLen: number,
   overrideKvGroups?: number,
 ): MemoryBudget {
@@ -88,7 +88,7 @@ export function computeBudget(
           Math.max(0, lin.kernel - 1) * (2 * lin.keys * lin.kWidth + lin.values * lin.vWidth)
         : Math.max(1, m.heads) * baselineHeadDim * baselineHeadDim
       storageBytes = stateElems * bf16
-      windowEntries = Math.min(N, lin?.kernel ?? 4)
+      windowEntries = 0
       longEntries = 0
       indexerScoredEntries = 0
       candidatePoolEntries = 0
@@ -118,14 +118,15 @@ export function computeBudget(
       const rank = m.kvRank || 512
       const keyW = plan.keyWidth || m.rope || 64
       elementsPerToken = rank + keyW
-      storageBytes = N * elementsPerToken * bf16
       longEntries = N
       windowEntries = inLoop(m, l) ? Math.min(N, m.loop!.window) : 0
+      // Loop slots share projections, but their KV entries occupy distinct banks.
+      storageBytes = (longEntries + windowEntries) * elementsPerToken * bf16
       candidatePoolEntries = 0
       if (share.reuseTopK) {
         indexerScoredEntries = 0
       } else if (plan.pool) {
-        indexerScoredEntries = Math.floor(N / plan.pool.size)
+        indexerScoredEntries = Math.floor((N - 1) / plan.pool.size)
       } else {
         indexerScoredEntries = N
       }
@@ -135,8 +136,8 @@ export function computeBudget(
         const sparseBudget = m.budget ? Math.min(N, m.budget) : N
         mainReadUpperBound = inLoop(m, l) ? sparseBudget + windowEntries : sparseBudget
       }
-      storageLabel = "单层 MLA 潜变量缓存 (BF16)"
-      complexityLabel = "O(N · d_c) 存 / O(K) 读"
+      storageLabel = windowEntries ? "首轮 MLA + 第二轮滑窗 (BF16)" : "单层 MLA 潜变量缓存 (BF16)"
+      complexityLabel = windowEntries ? "O((N + W) · d_c) 存 / O(K + W) 读" : "O(N · d_c) 存 / O(K) 读"
       break
     }
 
@@ -150,7 +151,10 @@ export function computeBudget(
       const ownedEntries = windowEntries + (share.producer ? longEntries : 0)
       elementsPerToken = m.width
       storageBytes = ownedEntries * m.width * bf16
-      candidatePoolEntries = m.candidate ? Math.min(longEntries, m.candidate.blocks * m.candidate.size) : 0
+      candidatePoolEntries =
+        m.candidate && (share.publishes || share.reselect)
+          ? Math.min(longEntries, m.candidate.blocks * m.candidate.size)
+          : 0
       if (share.reuseTopK) {
         indexerScoredEntries = 0
       } else if (share.reselect) {
@@ -212,12 +216,12 @@ export function computeBudget(
       const blockSize = m.blockSize || 4
       elementsPerToken = 2 * kvH * m.width
       storageBytes = N * elementsPerToken * bf16
-      windowEntries = Math.min(N, blockSize)
+      windowEntries = effectiveAttention === "QSA" ? N % blockSize : ((N - 1) % blockSize) + 1
       longEntries = N
       candidatePoolEntries = 0
       indexerScoredEntries = effectiveAttention === "QSA" ? Math.floor(N / blockSize) : N
       const budgetTokens = effectiveAttention === "MSA" ? (m.budget || 16) * blockSize : m.budget || 2048
-      mainReadUpperBound = Math.min(N, budgetTokens + (effectiveAttention === "MSA" ? blockSize : 0))
+      mainReadUpperBound = Math.min(N, budgetTokens + windowEntries)
       storageLabel = "单层 GQA KV Cache (BF16)"
       complexityLabel = "O(N) 存 / O(B·b) 读"
       break
@@ -265,4 +269,17 @@ export function computeBudget(
     storageLabel,
     complexityLabel,
   }
+}
+
+// Single-query bounds use the same history counts as the memory panel.
+// A loop has two independent score shapes. DSpark adds the entire draft block.
+export function queryBounds(lesson: Pick<LabLesson, "scene" | "m" | "l">, contextLen: number) {
+  const { m, l } = lesson
+  const budget = computeBudget(lesson, contextLen)
+  const { mainReadUpperBound, windowEntries } = budget
+  const loop = inLoop(m, l)
+  const first = loop
+    ? mainReadUpperBound - windowEntries
+    : mainReadUpperBound + (l.draft ? m.spark!.block : 0)
+  return { budget, heads: attentionHeads(m, l), first, second: loop ? mainReadUpperBound : undefined }
 }

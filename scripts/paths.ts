@@ -331,6 +331,10 @@ function attention(ops: Op[]) {
     f.put("output-gate", 776, 475)
     f.via("gate", "output-gate", [690, 615], [690, 475])
     f.put("out", 776, 615, 58)
+  } else if (has("wo-a")) {
+    f.put("wo-a", 776, 475, 53)
+    f.put("out", 776, 610, 53)
+    f.height = 688
   } else f.put("out", 776, 475, 58)
   if (has("pass-input")) {
     f.height = 974
@@ -392,10 +396,18 @@ function windowed(ops: Op[]) {
   f.inlet("kv", "attn-score", 12)
   f.via("kv", "attn-score", [585, 183], [585, 47])
   f.put("softmax", 686, 183, 54)
-  f.put("reduce", 490, 320, 64)
-  f.put("out", 686, 320, 58)
-  f.via("kv", "reduce", [292, 320])
-  f.rail("softmax", "reduce", 273)
+  if (f.has("wo-a")) {
+    f.put("reduce", 686, 320, 64)
+    f.put("wo-a", 490, 320, 53)
+    f.put("out", 292, 320, 53)
+    f.rail("kv", "reduce", 268)
+    f.inlet("kv", "reduce", -20)
+  } else {
+    f.put("reduce", 490, 320, 64)
+    f.put("out", 686, 320, 58)
+    f.via("kv", "reduce", [292, 320])
+    f.rail("softmax", "reduce", 273)
+  }
   return f
 }
 function grouped(ops: Op[]) {

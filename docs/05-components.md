@@ -15,7 +15,7 @@
 | 多条旁路，混合后回写 | LaneBundle + PortNode + EdgePath | ResidualFlow | 输入流、读出、残差变换、写回、系数来源、内嵌子图 |
 | N-gram 查表与注入 | TokenStrip + LookupTable + LaneBundle | EngramView | 哈希列、表槽、每流门、共用值、屏蔽条件 |
 | 多层抽取、草稿、验证 | TapList + StageStrip + TokenStrip | DraftPipeline | 抽取端口、阶段、草稿位置、头、阶段条件 |
-| 可展开标题与右栏 | 原生 details 或 Kobalte + Tailwind | MechanismCard、Inspector、SourceLink | 插槽、稳定引用、指标、证据、展开状态 |
+| 可展开标题与右栏 | [Disclosure](../src/ui/Disclosure.tsx) + Tailwind | MechanismCard、Inspector、SourceLink | 插槽、稳定引用、指标、证据、展开状态 |
 | 算子边框跨越多个区域 | BoundaryBracket + StatusLabel | FusionOverlay | 边界成员、条件、阻断原因、实现源码 |
 
 **拆分次序**　先实现 Layer 14 一张卡和一个展开视图。第二个真实使用者出现时再提取公共几何与事件逻辑。表中列出职责，初版允许同文件内的小函数。单个方格、单根线、单行说明、每种激活函数都无需独立组件。矩阵用矩形和纹理填充，专家格或掩码用批量绘制，避免为几十万权重创建 DOM。
@@ -24,7 +24,7 @@
 
 - **摘要**　层列表放一枚图标、角色和两个关键数，例如 `4 streams`、`6 / 384 + 1`。只显示局部连线，不跑自动布局。
 - **机制**　卡片内显示可交互的小图、公式与来源。图例和选择联动，保留当前 token 或 query。宽屏左右排，窄屏上下排。
-- **算子**　展开选定子图，上下游保留短端口。切换到 Ascend 后叠加融合范围，仍能返回之前的格子、残差流或草稿位置。
+- **算子**　展开选定子图，上下游保留短端口。从实现页进入时标注可参与融合的逻辑算子，仍能返回之前的格子、残差流或草稿位置。
 
 外壳只管标题、工具区、内容与说明插槽。使用 Solid 的普通组件组合，避免解析自定义页面 DSL。下面是建议接口，代码仅作设计示例。
 
@@ -97,6 +97,8 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 
 ## 7. 层图与算子图的组件复用
 
+- [Disclosure](../src/ui/Disclosure.tsx) 统一使用原生 `details` 和 `summary`。标题行整体可点击，数量与参数作为次级信息显示。Enter 和空格键切换展开状态，减少动效时箭头直接变向。紧凑样式用于显存估算的自定义长度。
+- [SourceGroups](../src/ui/SourceCard.tsx) 按框架保留主源码入口，其余引用收在「相关源码」。数量只统计折叠内的引用。通用算子单列，函数名按语义分段换行，外链图标紧随最后一段。
 - [LayerWorkspace](../src/ui/LayerWorkspace.tsx) 保留层画布，按当前模块重建详情。路由控制选中项、标签页和算子，分栏宽度与展开状态仅用于当前工作区。横向与纵向层图分别记录缩放和平移。
 - [算子语义](../src/domain/mechanisms/operators.ts)根据节点标识、输入和上下文定义运算类型。图上使用英文算子名，说明和输入角色使用中文。显示名称不参与分类和公式选择。[OperatorParts](../src/ui/OperatorParts.tsx)复用专家组边界和上下游列表。构图时校验组成员、输出节点和跨组维度，防止单专家输出误传到加权求和。
 
@@ -108,7 +110,7 @@ Grid 只发出 `row/column`，语义组件映射为 `node + port + focus`。focu
 - [OperationFigure](../src/ui/OperationFigure.tsx) 复用层图的投影、路由分数、矩阵、查表、加法、乘法与求和组件。[布局函数](../scripts/paths.ts)按分支放置张量和算子，[算子公式](../src/domain/mechanisms/formulas.ts)提供公式。新增拓扑没有对应布局时可由 ELK 排版。选择一个算子后，可以通过端口跳转，侧栏优先展示该算子公式，只有模块公式时会标明范围。
 - [Readout](../src/ui/Readout.tsx) 将读出过程按输入、系数、加权和、RMSNorm 排列。四次乘法与求和共用同一个 reduce 节点，保持端口、融合边界和链接稳定。单流模型省略系数与汇总两行。
 - [Compare](../src/ui/Compare.tsx) 展示矩阵和对比页。[对比行](../src/ui/CompareRows.tsx)同时用于模型规格、层结构和[算子依赖](../src/ui/OperatorDiff.tsx)。
-- [ModelPicker](../src/ui/ModelPicker.tsx) 用 Kobalte Popover 承载系列筛选与模型搜索，候选项显示上下文、可用的量化格式、前馈类型、注意力类型和层数。方向键浏览，回车打开，Esc 关闭。融合条件使用 [ChoiceMenu](../src/ui/ChoiceMenu.tsx) 封装的 Kobalte Select。
+- [ModelPicker](../src/ui/ModelPicker.tsx) 用 Kobalte Popover 承载系列筛选与模型搜索，候选项显示上下文、可用的量化格式、前馈类型、注意力类型和层数。方向键浏览，回车打开，Esc 关闭。架构对比的模块选择使用 [ChoiceMenu](../src/ui/ChoiceMenu.tsx) 封装的 Kobalte Select。
 
 ### 分支布局
 

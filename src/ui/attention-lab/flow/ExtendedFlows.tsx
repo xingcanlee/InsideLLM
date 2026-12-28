@@ -2,6 +2,7 @@ import { For, Match, Show, Switch } from "solid-js"
 import type { Phase } from "../../../domain/model"
 import {
   CacheStack,
+  Inspectable,
   FlowWire,
   ModuleBox,
   OpCircle,
@@ -10,6 +11,8 @@ import {
   VectorBar,
   WeightBox,
   svgTextStyle,
+  sampleScores,
+  sampleWeights,
   tonePale,
   toneStroke,
   toneWash,
@@ -87,7 +90,7 @@ function CompactRightAttention(p: {
           y={139}
           w={scoreW}
           h={22}
-          values={[0.32, 0.9, 0.46, 0.14, 0.68]}
+          values={sampleScores}
           tone="orange"
           stacked={isPrefill() ? 3 : 2}
           inspect={{
@@ -113,7 +116,7 @@ function CompactRightAttention(p: {
           fill="var(--color-ink)"
           style={svgTextStyle(12.5, 700)}
         >
-          注意力权重
+          权重示意
         </text>
         <SvgMath
           x={scoreX - 10}
@@ -129,13 +132,13 @@ function CompactRightAttention(p: {
           y={250}
           w={scoreW}
           h={22}
-          values={[0.06, 0.94, 0.18, 0.04, 0.36]}
+          values={sampleWeights(!!p.sinkIntoSoftmax)}
           tone="blue"
           stacked={isPrefill() ? 3 : 2}
           inspect={{
             id: "ext-weights",
             title: "归一化注意力权重",
-            shape: "概率分布和为 1",
+            shape: p.sinkIntoSoftmax ? "含 Sink 后总和为 1" : "每行和为 1",
             detail: p.sinkIntoSoftmax
               ? "窗口词元与可学习 Sink 共享同一分母，Sink 吸收多余概率但不贡献 Value。"
               : "经 Softmax 转为概率分布，对选中 Value 条目加权聚合。",
@@ -610,7 +613,7 @@ export function ExtendedFlowContent(p: {
             y={104}
             w={226}
             h={186}
-            title="滑窗 KEY 环形缓存"
+            title={s().swaShared ? "滑窗 K 读取示意" : "滑窗 KEY 环形缓存"}
             tone="orange"
             badgeText={`定长 W = ${s().window}`}
             rows={SWA_SLOTS.map((lbl, i) => ({
@@ -618,7 +621,11 @@ export function ExtendedFlowContent(p: {
               dim: i === 0,
               highlighted: i === 3,
             }))}
-            footerTex={`W \\times ${s().kvHeads} \\times ${s().headDim}`}
+            footerTex={
+              s().swaShared
+                ? `\\text{共享缓存 } W \\times ${s().archKvPerToken}`
+                : `W \\times ${s().kvHeads} \\times ${s().headDim}`
+            }
             inspect={{
               id: "swa-kcache",
               title: "定长滑窗 Key 缓存",
@@ -633,7 +640,7 @@ export function ExtendedFlowContent(p: {
             y={326}
             w={226}
             h={186}
-            title="滑窗 VALUE 环形缓存"
+            title={s().swaShared ? "滑窗 V 读取示意" : "滑窗 VALUE 环形缓存"}
             tone="teal"
             badgeText={`定长 W = ${s().window}`}
             rows={SWA_SLOTS.map((lbl, i) => ({
@@ -641,7 +648,11 @@ export function ExtendedFlowContent(p: {
               dim: i === 0,
               highlighted: i === 3,
             }))}
-            footerTex={`W \\times ${s().kvHeads} \\times ${s().headDim}`}
+            footerTex={
+              s().swaShared
+                ? `\\text{共享缓存 } W \\times ${s().archKvPerToken}`
+                : `W \\times ${s().kvHeads} \\times ${s().headDim}`
+            }
           />
         </Reveal>
 
@@ -684,6 +695,117 @@ export function ExtendedFlowContent(p: {
         />
       </Match>
 
+      {/* The paired slot recomputes scores with a new query, keeping both KV banks. */}
+      <Match when={s().arch === "dsa" && s().steps[st()]?.id === "loop"}>
+        <InputNode spec={s()} phase={p.phase} labelTex="h^{(2)}_t" onInspect={p.onInspect} />
+        <FlowWire d="M 130 298 H 164 V 146 H 208" tone="blue" />
+        <ModuleBox
+          x={212}
+          y={116}
+          w={166}
+          h={60}
+          title="第二轮查询"
+          subtitle="复用投影权重"
+          tone="blue"
+          inspect={{
+            id: "pass-q",
+            title: "第二轮查询",
+            shapeTex: `${s().qHeads}\\times ${s().headDim}`,
+            detail: "用第二轮隐状态重新投影查询，与两组 KV 分别打分。",
+          }}
+          onInspect={p.onInspect}
+        />
+        <FlowWire d="M 382 146 H 430" tone="blue" />
+        <VectorBar x={434} y={135} w={88} segments={5} tone="blue" topTex="Q_2" />
+        <FlowWire d="M 130 298 H 164 V 440 H 208" tone="teal" />
+        <ModuleBox
+          x={212}
+          y={408}
+          w={166}
+          h={64}
+          title="第二轮 KV 投影"
+          subtitle="独立写入滑窗"
+          tone="teal"
+          inspect={{
+            id: "pass-window",
+            title: "第二轮滑窗 KV",
+            shape: `至多 ${s().loopWindow} 个位置`,
+            detail: "当前词也在窗口内。写入本轮 KV 时保留首轮的缓存。",
+          }}
+          onInspect={p.onInspect}
+        />
+        <FlowWire d="M 382 440 H 432" tone="teal" />
+        <ModuleBox
+          x={212}
+          y={232}
+          w={166}
+          h={64}
+          title="首轮位置快照"
+          subtitle={s().indexSource === null ? "本层首次选出" : `复用 L${s().indexSource} 的索引`}
+          tone="orange"
+          inspect={{
+            id: "saved",
+            title: "首轮 Top-K",
+            shape: `至多 ${s().topK} 个位置`,
+            detail: "读取配对的首轮执行槽保存的索引，第二轮跳过索引器。",
+          }}
+          onInspect={p.onInspect}
+        />
+        <FlowWire d="M 382 264 H 432" tone="orange" dashed />
+        <ModuleBox
+          x={436}
+          y={232}
+          w={190}
+          h={64}
+          title="首轮稀疏 KV"
+          subtitle={`至多 ${s().topK} 个位置`}
+          tone="orange"
+        />
+        <ModuleBox
+          x={436}
+          y={408}
+          w={190}
+          h={64}
+          title="第二轮局部 KV"
+          subtitle={`窗口 ${s().loopWindow}`}
+          tone="teal"
+        />
+        <FlowWire d="M 630 264 H 656 V 334 H 700" tone="orange" />
+        <FlowWire d="M 630 440 H 656 V 370 H 700" tone="teal" />
+        <ModuleBox
+          x={704}
+          y={314}
+          w={158}
+          h={76}
+          title="联合读取"
+          subtitle="两组 KV"
+          tone="blue"
+          active
+          inspect={{
+            id: "banks",
+            title: "联合读取",
+            shape: `每次查询至多 ${s().topK + s().loopWindow} 个位置`,
+            detail: "两次访问即使位置相同，KV 也来自不同的隐状态，分别参与联合归一化。",
+          }}
+          onInspect={p.onInspect}
+        />
+        <FlowWire d="M 784 310 V 150 H 874" tone="orange" arrow={false} />
+        <CompactRightAttention
+          spec={s()}
+          phase={p.phase}
+          showScores
+          showOutput
+          scoreDimTex="H_q\times(K+W)"
+          scoreFormulaTex="[S_{2,1};S_{2,2}]"
+          qWireStartX={526}
+          qWireY={146}
+          kWireX={874}
+          kWireY={150}
+          vWireX={864}
+          vWireY={352}
+          onInspect={p.onInspect}
+        />
+      </Match>
       {/* 8. DSA */}
       <Match when={s().arch === "dsa"}>
         <InputNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
@@ -730,8 +852,8 @@ export function ExtendedFlowContent(p: {
             tailSegments={1}
             tailTone="orange"
             tone="teal"
-            topTex="c_t^{KV},\; k_t^R"
-            bottomTex={`1 \\times (${s().kvRank}+${s().ropeDim})`}
+            topTex={s().noPE ? "c_t^{KV}, k_t^{\\text{NoPE}}" : "c_t^{KV}, k_t^R"}
+            bottomTex={`1 \\times (${s().kvRank}+${s().keyWidth})`}
           />
           <FlowWire d="M 372 392 L 484 392" tone="teal" />
 
@@ -750,11 +872,11 @@ export function ExtendedFlowContent(p: {
               dim: st() >= 2 && i !== 1 && i !== 4 && i !== 5,
               highlighted: st() >= 2 && (i === 1 || i === 4 || i === 5),
             }))}
-            footerTex={`T \\times (${s().kvRank} + ${s().ropeDim})`}
+            footerTex={`T \\times (${s().kvRank} + ${s().keyWidth})`}
             inspect={{
               id: "dsa-kv",
-              title: "MLA 持久潜变量缓存",
-              shape: `每词 ${s().kvRank}+${s().ropeDim} 维`,
+              title: s().noPE ? "MLA 潜变量与共享键（NoPE）" : "MLA 持久潜变量缓存",
+              shape: `每词 ${s().kvRank}+${s().keyWidth} 维`,
               detail: "未命中位置仍保存在显存中，但解码主注意力完全跳过读取，直接节省 HBM 带宽。",
             }}
             onInspect={p.onInspect}
@@ -762,7 +884,9 @@ export function ExtendedFlowContent(p: {
         </Reveal>
 
         <Reveal show={st() >= 1}>
-          <FlowWire d="M 272 158 L 272 224 L 484 224" tone="orange" dashed />
+          <Show when={s().indexSource === null}>
+            <FlowWire d="M 272 158 L 272 224 L 484 224" tone="orange" dashed />
+          </Show>
           <g>
             <rect
               x={488}
@@ -790,7 +914,7 @@ export function ExtendedFlowContent(p: {
               fill={toneStroke("orange")}
               style={svgTextStyle(11.5, 700)}
             >
-              LIGHTNING INDEXER（轻量索引器）
+              {s().indexSource === null ? "LIGHTNING INDEXER（轻量索引器）" : `索引来源 L${s().indexSource}`}
             </text>
             <SvgMath
               x={601}
@@ -815,7 +939,7 @@ export function ExtendedFlowContent(p: {
               fill="var(--color-soft)"
               style={svgTextStyle(10.5, 500)}
             >
-              独立低维索引头全量快速打分
+              {s().indexSource === null ? "低维索引打分示意" : "源层打分示意 · 本层复用位置"}
             </text>
           </g>
 
@@ -825,7 +949,7 @@ export function ExtendedFlowContent(p: {
             y={188}
             w={118}
             h={80}
-            title={`挑选 Top-${s().topK}`}
+            title={`上限 ${s().topK} 位置`}
             subtitle="多主头共享索引"
             tone="orange"
             drillLabel="展开索引打分"
@@ -856,7 +980,7 @@ export function ExtendedFlowContent(p: {
             w={118}
             h={56}
             title="稀疏 Gather"
-            subtitle={`仅读 ${s().topK} 槽潜变量`}
+            subtitle={`至多 ${s().topK} 个位置`}
             tone="teal"
           />
           <FlowWire d="M 872 340 L 884 340 L 884 150 L 896 150" tone="orange" arrow={false} />
@@ -868,7 +992,11 @@ export function ExtendedFlowContent(p: {
           showScores={st() >= 2}
           showOutput={st() >= 3}
           scoreDimTex={`H_q \\times ${s().topK}`}
-          scoreFormulaTex="\frac{q_{\mathrm{abs}} C_{\mathrm{topK}}^\top + S^R}{\sqrt{d_k}}"
+          scoreFormulaTex={
+            s().noPE
+              ? "\\frac{q_{\\mathrm{abs}} C_{\\mathrm{topK}}^\\top + S^S}{\\sqrt{d_k}}"
+              : "\\frac{q_{\\mathrm{abs}} C_{\\mathrm{topK}}^\\top + S^R}{\\sqrt{d_k}}"
+          }
           qWireStartX={492}
           qWireY={146}
           kWireX={884}
@@ -956,14 +1084,14 @@ export function ExtendedFlowContent(p: {
             y={366}
             w={242}
             h={144}
-            title="近距局部窗口（必选）"
+            title={s().qsa ? "未完成块的可见位置" : "当前局部块的可见位置"}
             tone="blue"
             rows={[
               { labelTex: "c_{t-2}^{\\mathrm{Win}}" },
               { labelTex: "c_{t-1}^{\\mathrm{Win}}" },
               { labelTex: "c_t^{\\mathrm{Win}}" },
             ]}
-            footerTex={`W = ${s().window}`}
+            footerTex={`W \\le ${s().window}`}
           />
         </Reveal>
 
@@ -995,8 +1123,8 @@ export function ExtendedFlowContent(p: {
             y={320}
             w={136}
             h={56}
-            title="加载命中块 + 滑窗"
-            subtitle={`总计 ${s().topBlocks * s().blockSize + s().window} 词`}
+            title="读取所选位置"
+            subtitle={`至多 ${s().topBlocks * s().blockSize + s().window} 词`}
             tone="slate"
           />
           <FlowWire d="M 864 338 L 884 338 L 884 150 L 896 150" tone="orange" arrow={false} />
@@ -1030,13 +1158,13 @@ export function ExtendedFlowContent(p: {
             y={270}
             w={82}
             h={56}
-            title="Conv1D"
-            subtitle="局部短卷积"
+            title="QKV 投影"
+            subtitle="短卷积 + SiLU"
             tone="slate"
             inspect={{
               id: "delta-conv",
               title: "因果短卷积 + SiLU",
-              shape: "核宽 4 · 通道独立",
+              shape: `核宽 ${s().convKernel} · 通道独立`,
               detail: "在进入递归状态前补充局部 n-gram 交互特征，弥补纯线性递归的近距建模短板。",
             }}
             onInspect={p.onInspect}
@@ -1045,7 +1173,7 @@ export function ExtendedFlowContent(p: {
           <FlowWire d="M 242 298 L 266 298 L 266 132 L 292 132" tone="blue" />
           <FlowWire d="M 242 298 L 266 298 L 266 238 L 292 238" tone="orange" />
           <FlowWire d="M 242 298 L 266 298 L 266 344 L 292 344" tone="teal" />
-          <FlowWire d="M 242 298 L 266 298 L 266 446 L 292 446" tone="orange" />
+          <FlowWire d="M 142 298 V 446 H 292" tone="orange" />
 
           <VectorBar
             x={296}
@@ -1069,7 +1197,7 @@ export function ExtendedFlowContent(p: {
             w={104}
             tone="teal"
             topTex="v_t\;\text{(新值)}"
-            bottomTex={`1 \\times ${s().headDim}`}
+            bottomTex={`1 \\times ${s().vHeadDim}`}
           />
           <ModuleBox
             x={296}
@@ -1084,16 +1212,14 @@ export function ExtendedFlowContent(p: {
 
         <Reveal show={st() >= 1}>
           {/* Fixed-Size 2D Recurrent State Matrix S_t (NOT a growing token KV cache!) */}
-          <g
-            onMouseEnter={() =>
-              p.onInspect({
-                id: "delta-state",
-                title: "定长递归状态矩阵 S_t",
-                shapeTex: `H \\times ${s().headDim} \\times ${s().headDim}`,
-                detail: "所有历史上下文都折叠在这张固定尺寸矩阵中，显存占用恒定 O(1)，完全不随序列长度膨胀。",
-              })
-            }
-            onMouseLeave={() => p.onInspect(null)}
+          <Inspectable
+            onInspect={p.onInspect}
+            inspect={{
+              id: "delta-state",
+              title: "定长递归状态矩阵 S_t",
+              shapeTex: `${s().stateHeads} \\times ${s().headDim} \\times ${s().vHeadDim}`,
+              detail: "递归状态按步更新，存储大小不随上下文长度增长。",
+            }}
           >
             <rect
               x={490}
@@ -1127,7 +1253,7 @@ export function ExtendedFlowContent(p: {
               x={617}
               y={205}
               w={230}
-              tex={`S_t \\in \\mathbb{R}^{${s().headDim} \\times ${s().headDim}}\\text{（无生长 KV 缓存）}`}
+              tex={`S_t \\in \\mathbb{R}^{${s().stateHeads} \\times ${s().headDim} \\times ${s().vHeadDim}}`}
               color="var(--color-soft)"
               size={11}
             />
@@ -1158,7 +1284,7 @@ export function ExtendedFlowContent(p: {
             <text x={617} y={394} text-anchor="middle" fill="var(--color-body)" style={svgTextStyle(11, 600)}>
               原地覆盖更新 · 4K 与 1M 显存相同
             </text>
-          </g>
+          </Inspectable>
 
           {/* Recurrent loop S_{t-1} -> S_t along top of matrix */}
           <FlowWire d="M 690 162 V 134 H 544 V 160" tone="teal" dashed />
@@ -1183,14 +1309,14 @@ export function ExtendedFlowContent(p: {
             w={254}
             h={84}
             title="衰减遗忘 + Delta 精准擦写"
-            subtitleTex="S_t = \alpha_t S_{t-1} + \beta_t (v_t - S_{t-1}^\top k_t)k_t^\top"
+            subtitleTex="S_t = \hat S_t + \beta_t k_t (v_t - \hat S_t^\top k_t)^\top"
             tone="orange"
             drillLabel="展开 GDN vs KDA 衰减对比"
             onClick={() => p.onDrill("delta-decay")}
             inspect={{
               id: "delta-rule",
               title: "Gated Delta Rule 更新律",
-              shapeTex: "\\Delta = v_t - S_{t-1}^\\top k_t",
+              shapeTex: "\\Delta = v_t - \\hat S_t^\\top k_t",
               detail: "先按遗忘门 α 衰减旧状态，再用 k 读出旧值并写入增量误差，避免记忆互相污染。",
             }}
             onInspect={p.onInspect}

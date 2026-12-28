@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { entries, models } from "../src/domain/catalog"
 import { compareColumns, specifications, layerFacts } from "../src/domain/comparison"
+import { comparisonTargets } from "../src/domain/compareLayers"
 import { operatorColumn } from "../src/domain/operatorColumn"
 import { parseRoute, href } from "../src/domain/navigation"
 
@@ -19,6 +20,25 @@ describe("comparison routes", () => {
       { id: "kimi-k31-pro", layer: 3 },
     ])
   })
+  it("opens on the GLM loop while respecting explicit zero layers and modules", () => {
+    const base = "#/compare?models=glm51,glm52,glm53,glm54&view=layers"
+    expect(href(parseRoute(models, base))).toBe(base + "&layers=26,26,26,26")
+    const zeros = base + "&layers=0,0,0,0"
+    expect(href(parseRoute(models, zeros))).toBe(zeros)
+    expect(href(parseRoute(models, base + "&step=ffn"))).toBe(zeros + "&step=ffn")
+    expect(href(parseRoute(models, "#/compare?models=glm51,glm52&view=layers"))).toContain("layers=3,3")
+  })
+  it("only offers memory for models with reachable memory layers, even when none is selected yet", () => {
+    const query = (ids: string) => "#/compare?models=" + ids + "&view=layers&layers=0,0&step=memory"
+    expect(href(parseRoute(models, query("dsv4,glm54")))).toBe(
+      "#/compare?models=dsv4,glm54&view=layers&layers=0,0",
+    )
+    for (const id of ["dsv41", "qwen4-moe", "hy41-flash"]) {
+      const link = query("dsv4," + id)
+      expect(href(parseRoute(models, link))).toBe(link)
+    }
+    expect(href(parseRoute(models, "#/compare?step=ffn"))).toBe("#/compare")
+  })
   it("discards bad IDs and duplicates without shifting layers and caps at four", () => {
     const route = parseRoute(
       models,
@@ -30,6 +50,36 @@ describe("comparison routes", () => {
 })
 
 describe("architecture comparison", () => {
+  it("offers real transitions without reporting identical models as different", () => {
+    const picks = (...ids: string[]) => comparisonTargets(ids.map((id) => get(id).m))
+    expect(picks("glm51", "glm54")).toMatchObject([
+      { layer: 26, step: "attn", different: true },
+      { layer: 3, step: "attn", different: true },
+      { layer: 3, step: "ffn", different: false },
+      { layer: 0, step: "attn", different: false },
+    ])
+    expect(picks("qwen35-27b", "qwen36-27b", "qwen38-27b")).toMatchObject([
+      { layer: 3, step: "attn", different: false },
+      { layer: 0, step: "attn", different: false },
+    ])
+    expect(picks("dsv4", "dsv41")).toContainEqual(
+      expect.objectContaining({ layer: 1, step: "memory", different: true }),
+    )
+  })
+  it("only synchronizes equivalent physical indices, with no duplicate targets", () => {
+    for (const [i, a] of models.entries())
+      for (const b of models.slice(i + 1)) {
+        const targets = comparisonTargets([a, b])
+        expect(targets.every((t) => a.layers[t.layer] && b.layers[t.layer])).toBe(true)
+        expect(new Set(targets.map((t) => t.step + t.layer)).size).toBe(targets.length)
+        for (const t of targets.filter((t) => t.different)) {
+          const rows = compareColumns([a, b].map((m) => layerFacts(get(m.id), m.layers[t.layer]))).flatMap(
+            (g) => g.rows,
+          )
+          expect(rows.some((r) => r.different)).toBe(true)
+        }
+      }
+  })
   it("keeps unknown formats distinct and ignores release identifiers", () => {
     const rows = compare("glm52", "glm53")
     expect(rows.find((r) => r.name === "量化格式")?.cells.map((c) => c.text)).toEqual(["未声明", "FP8"])
@@ -51,6 +101,30 @@ describe("architecture comparison", () => {
         if (cell.href) expect(href(parseRoute(models, cell.href))).toBe(cell.href)
       }
     }
+  })
+  it("uses layer-specific heads, budgets and pinned cross-layer references", () => {
+    const facts = (id: string, index: number) => {
+      const e = get(id)
+      return layerFacts(e, e.m.layers[index]).物理层结构
+    }
+    expect(facts("qwen35-27b", 0).头数.text).toBe("16 Q/K · 48 V")
+    expect(facts("dsv41", 26).候选池来源.href).toBe("#/dsv41/layer/20/attn")
+    expect(facts("dsv41", 26).索引来源.href).toBe("#/dsv41/layer/24/attn")
+    expect(facts("glm54", 26).循环局部窗口.text).toBe("128")
+    expect(facts("dsv4", 0).索引预算.text).toBe("—")
+    expect(facts("minimax-m31-flash", 0).索引预算.text).toBe("16 块 × 128")
+    for (const e of entries)
+      for (const layer of e.m.layers) {
+        const row = facts(e.m.id, layer.index)
+        for (const cell of Object.values(row)) {
+          if (cell.href) expect(href(parseRoute(models, cell.href))).toBe(cell.href)
+        }
+      }
+  })
+  it("matches the tensor panel's expert group output axes", () => {
+    const rows = Object.values(operatorColumn(get("dsv4"), 6, "ffn"))[0]
+    expect(rows.down.shape).toBe("6 \\times 4096")
+    expect(rows.gate.note).toContain("单专家")
   })
   it("aligns dependency nodes by id, including missing modules and cross-layer sources", () => {
     const a = get("dsv41")

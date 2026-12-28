@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web"
-import { For, Show } from "solid-js"
+import { createMemo, For, Show } from "solid-js"
 import { Formula } from "../../Formula"
 import type { NodeInspectInfo } from "./spec"
 
@@ -144,15 +144,69 @@ export function SvgMath(p: {
 export function Reveal(p: { show: boolean; dim?: boolean; children: JSX.Element }) {
   return (
     <g
+      data-flow-focus={p.show && !p.dim ? "" : undefined}
+      class="motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out"
       style={{
         opacity: p.show ? (p.dim ? 0.38 : 1) : 0,
-        transition: "opacity 220ms ease-out",
+        visibility: p.show ? "visible" : "hidden",
         "pointer-events": p.show ? "auto" : "none",
       }}
     >
       {p.children}
     </g>
   )
+}
+
+// Keep pointer, touch and keyboard activation identical for all inspectable SVG marks.
+export function Inspectable(p: {
+  children: JSX.Element
+  opacity?: number
+  inspect?: NodeInspectInfo
+  onInspect?: (info: NodeInspectInfo | null, pin?: boolean) => void
+  onClick?: () => void
+  action?: string
+}) {
+  const enabled = () => !!(p.onClick || (p.inspect && p.onInspect))
+  const preview = (show: boolean) => {
+    if (p.inspect) p.onInspect?.(show ? p.inspect : null)
+  }
+  const activate = () => {
+    if (p.onClick) p.onClick()
+    else if (p.inspect) p.onInspect?.(p.inspect, true)
+  }
+  return (
+    <g
+      opacity={p.opacity}
+      class={
+        enabled() ? "group cursor-pointer focus-visible:outline-2 focus-visible:outline-primary" : undefined
+      }
+      role={enabled() ? "button" : undefined}
+      tabindex={enabled() ? 0 : -1}
+      data-inspect-id={p.inspect?.id}
+      aria-label={enabled() ? (p.action ?? `检视 ${p.inspect?.title}`) : undefined}
+      onClick={activate}
+      onMouseEnter={() => preview(true)}
+      onMouseLeave={() => preview(false)}
+      onFocus={() => preview(true)}
+      onBlur={() => preview(false)}
+      onKeyDown={(e) => {
+        if (enabled() && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault()
+          activate()
+        }
+      }}
+    >
+      {p.children}
+    </g>
+  )
+}
+
+// Illustrative scores are normalized exactly, including an optional zero-logit sink.
+export const sampleScores = [0.32, 0.9, 0.46, 0.14, 0.68]
+export function sampleWeights(sink: boolean) {
+  const terms = sampleScores.map(Math.exp)
+  const denominator = terms.reduce((a, b) => a + b, sink ? 1 : 0)
+  return terms.map((v) => v / denominator)
 }
 
 export function VectorBar(p: {
@@ -186,24 +240,12 @@ export function VectorBar(p: {
   const stackCount = () => p.stacked ?? 0
   const segW = () => p.w / totalSegs()
   const autoSeed = () => p.seed ?? Math.round(p.x * 13 + p.y * 37 + p.w * 7)
-  const mainValues = () => p.values ?? seededActivations(autoSeed(), segs())
-  const tailValues = () => (tail() > 0 ? seededActivations(autoSeed() + 911, tail()) : [])
+  const mainValues = createMemo(() => p.values ?? seededActivations(autoSeed(), segs()))
+  const tailValues = createMemo(() => (tail() > 0 ? seededActivations(autoSeed() + 911, tail()) : []))
   const clipId = () => `clip-${Math.round(p.x)}-${Math.round(p.y)}-${Math.round(p.w)}-${p.tone}-${autoSeed()}`
 
   return (
-    <g
-      opacity={p.dim ? 0.35 : 1}
-      class={p.inspect ? "cursor-pointer" : undefined}
-      onClick={() => {
-        if (p.inspect) p.onInspect?.(p.inspect, true)
-      }}
-      onMouseEnter={() => {
-        if (p.inspect) p.onInspect?.(p.inspect)
-      }}
-      onMouseLeave={() => {
-        if (p.inspect) p.onInspect?.(null)
-      }}
-    >
+    <Inspectable inspect={p.inspect} onInspect={p.onInspect} opacity={p.dim ? 0.35 : 1}>
       <Show when={stackCount() > 0}>
         <For
           each={Array.from({ length: Math.min(3, stackCount()) }, (_, i) => Math.min(3, stackCount()) - i)}
@@ -229,11 +271,11 @@ export function VectorBar(p: {
       <g clip-path={`url(#${clipId()})`}>
         <For each={Array.from({ length: totalSegs() }, (_, i) => i)}>
           {(i) => {
-            const isTail = i >= segs()
-            const fill = isTail
-              ? segmentFill(tailValues()[i - segs()] ?? 0.5, p.tailTone ?? "orange")
-              : segmentFill(mainValues()[i] ?? 0.5, p.tone)
-            return <rect x={p.x + i * segW()} y={p.y} width={segW() + 0.5} height={h()} fill={fill} />
+            const fill = () =>
+              i >= segs()
+                ? segmentFill(tailValues()[i - segs()] ?? 0.5, p.tailTone ?? "orange")
+                : segmentFill(mainValues()[i] ?? 0.5, p.tone)
+            return <rect x={p.x + i * segW()} y={p.y} width={segW() + 0.5} height={h()} fill={fill()} />
           }}
         </For>
         <For each={Array.from({ length: Math.max(0, totalSegs() - 1) }, (_, i) => i + 1)}>
@@ -326,7 +368,7 @@ export function VectorBar(p: {
           </text>
         )}
       </Show>
-    </g>
+    </Inspectable>
   )
 }
 
@@ -348,19 +390,7 @@ export function WeightBox(p: {
   const h = () => p.h ?? 44
   const stackCount = () => p.stacked ?? 0
   return (
-    <g
-      class={p.onClick || p.inspect ? "group cursor-pointer" : undefined}
-      onClick={() => {
-        if (p.onClick) p.onClick()
-        else if (p.inspect) p.onInspect?.(p.inspect, true)
-      }}
-      onMouseEnter={() => {
-        if (p.inspect) p.onInspect?.(p.inspect)
-      }}
-      onMouseLeave={() => {
-        if (p.inspect) p.onInspect?.(null)
-      }}
-    >
+    <Inspectable inspect={p.inspect} onInspect={p.onInspect} onClick={p.onClick}>
       <Show when={stackCount() > 0}>
         <For
           each={Array.from({ length: Math.min(3, stackCount()) }, (_, i) => Math.min(3, stackCount()) - i)}
@@ -431,7 +461,7 @@ export function WeightBox(p: {
           />
         )}
       </Show>
-    </g>
+    </Inspectable>
   )
 }
 
@@ -457,8 +487,7 @@ export function CacheStack(p: {
   const stackCount = () => p.stacked ?? 0
   const rowCount = () => Math.max(1, p.rows.length)
   const padTop = 32
-  const padBottom = p.footerTex ? 30 : 12
-  const availH = () => Math.max(24, p.h - padTop - padBottom)
+  const availH = () => Math.max(24, p.h - padTop - (p.footerTex ? 30 : 12))
   const rowGap = 5
   const rowH = () => Math.min(20, Math.max(12, (availH() - (rowCount() - 1) * rowGap) / rowCount()))
   const labelW = () => (p.rows.some((r) => r.label || r.labelTex) ? 54 : 0)
@@ -466,19 +495,7 @@ export function CacheStack(p: {
   const barW = () => p.w - 24 - labelW()
 
   return (
-    <g
-      class={p.onClick || p.inspect ? "group cursor-pointer" : undefined}
-      onClick={() => {
-        if (p.onClick) p.onClick()
-        else if (p.inspect) p.onInspect?.(p.inspect, true)
-      }}
-      onMouseEnter={() => {
-        if (p.inspect) p.onInspect?.(p.inspect)
-      }}
-      onMouseLeave={() => {
-        if (p.inspect) p.onInspect?.(null)
-      }}
-    >
+    <Inspectable inspect={p.inspect} onInspect={p.onInspect} onClick={p.onClick}>
       <Show when={stackCount() > 0}>
         <For
           each={Array.from({ length: Math.min(2, stackCount()) }, (_, i) => Math.min(2, stackCount()) - i)}
@@ -552,12 +569,13 @@ export function CacheStack(p: {
         )}
       </Show>
 
-      <For each={p.rows}>
-        {(row, idx) => {
-          const ry = () => p.y + padTop + idx() * (rowH() + rowGap)
+      <For each={Array.from({ length: p.rows.length }, (_, i) => i)}>
+        {(i) => {
+          const row = () => p.rows[i]
+          const ry = () => p.y + padTop + i * (rowH() + rowGap)
           return (
             <g>
-              <Show when={row.labelTex}>
+              <Show when={row().labelTex}>
                 {(t) => (
                   <SvgMath
                     x={barX() - 6}
@@ -565,18 +583,18 @@ export function CacheStack(p: {
                     w={labelW()}
                     align="right"
                     tex={t()}
-                    color={row.dim ? "var(--color-faint)" : "var(--color-body)"}
+                    color={row().dim ? "var(--color-faint)" : "var(--color-body)"}
                     size={11}
                   />
                 )}
               </Show>
-              <Show when={!row.labelTex && row.label}>
+              <Show when={!row().labelTex && row().label}>
                 {(lbl) => (
                   <text
                     x={barX() - 7}
                     y={ry() + rowH() / 2 + 4}
                     text-anchor="end"
-                    fill={row.dim ? "var(--color-faint)" : "var(--color-soft)"}
+                    fill={row().dim ? "var(--color-faint)" : "var(--color-soft)"}
                     style={svgTextStyle(11, 500)}
                   >
                     {lbl()}
@@ -591,11 +609,11 @@ export function CacheStack(p: {
                 segments={p.tailSegments ? 5 : 6}
                 tailSegments={p.tailSegments}
                 tailTone={p.tailTone}
-                values={row.values}
-                seed={(p.seed ?? Math.round(p.x + p.y)) * 19 + idx() * 43 + 7}
+                values={row().values}
+                seed={(p.seed ?? Math.round(p.x + p.y)) * 19 + i * 43 + 7}
                 tone={p.tone}
-                highlight={row.highlighted}
-                dim={row.dim}
+                highlight={row().highlighted}
+                dim={row().dim}
               />
             </g>
           )
@@ -627,7 +645,7 @@ export function CacheStack(p: {
           </text>
         )}
       </Show>
-    </g>
+    </Inspectable>
   )
 }
 
@@ -694,27 +712,11 @@ export function ModuleBox(p: {
   const hasSub = () => Boolean(p.subtitle || p.subtitleTex)
   const clipId = () => `mod-clip-${Math.round(p.x)}-${Math.round(p.y)}-${Math.round(p.w)}-${Math.round(p.h)}`
   return (
-    <g
-      class={isClickable() || p.inspect ? "group cursor-pointer" : undefined}
-      onClick={() => {
-        if (p.onClick) p.onClick()
-        else if (p.inspect) p.onInspect?.(p.inspect, true)
-      }}
-      onMouseEnter={() => {
-        if (p.inspect) p.onInspect?.(p.inspect)
-      }}
-      onMouseLeave={() => {
-        if (p.inspect) p.onInspect?.(null)
-      }}
-      role={isClickable() ? "button" : undefined}
-      tabindex={isClickable() ? 0 : undefined}
-      aria-label={isClickable() ? `展开 ${p.title ?? p.drillLabel ?? "模块"} 内部结构` : undefined}
-      onKeyDown={(e) => {
-        if (isClickable() && (e.key === "Enter" || e.key === " ")) {
-          e.preventDefault()
-          p.onClick?.()
-        }
-      }}
+    <Inspectable
+      inspect={p.inspect}
+      onInspect={p.onInspect}
+      onClick={p.onClick}
+      action={p.onClick ? `展开 ${p.title ?? p.drillLabel ?? "模块"} 内部结构` : undefined}
     >
       <clipPath id={clipId()}>
         <rect x={p.x + 1} y={p.y + 1} width={p.w - 2} height={p.h - 2} rx="5" />
@@ -836,7 +838,7 @@ export function ModuleBox(p: {
           </div>
         </foreignObject>
       </Show>
-    </g>
+    </Inspectable>
   )
 }
 

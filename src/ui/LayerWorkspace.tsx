@@ -1,4 +1,5 @@
-import { createEffect, createSignal, Show, onCleanup } from "solid-js"
+import { maskedMemoryFormula } from "../domain/mechanisms/formulas"
+import { createEffect, createSignal, Show, onCleanup, untrack } from "solid-js"
 import { inLoop } from "../domain/model"
 import type { View } from "../controller"
 import { Icon } from "../visuals"
@@ -29,10 +30,14 @@ function ModuleBody(p: View) {
     <div
       ref={body}
       onScroll={() => (offset = body.scrollTop)}
-      class="moduleBody min-w-0 sm:-mr-3.5 sm:scroll-surface sm:scroll-stable sm:overflow-y-auto sm:overscroll-contain sm:[overflow-anchor:none] xl:-mr-5 xl:pr-1"
+      class="moduleBody min-w-0 sm:-mr-3.5 sm:scroll-surface sm:scroll-stable sm:overflow-y-auto sm:overscroll-contain sm:[overflow-anchor:none] xl:-mr-5 xl:pr-1 max-sm:[&_:is(a,button,summary,input)]:scroll-mt-14"
     >
       <Show when={p.c.step()} keyed>
-        {(_step) => <ModuleContent {...p} />}
+        {(_step) => {
+          // New contexts create new Step objects, so the keyed block owns this snapshot.
+          const ctx = untrack(p.c.context)
+          return <ModuleContent c={p.c} ctx={ctx} />
+        }}
       </Show>
     </div>
   )
@@ -58,7 +63,7 @@ function ModuleContent(p: View) {
           <Formula
             tex={
               c.step().id === "memory" && !p.ctx.l.ple && !c.route.mask
-                ? "g_j=0 \\implies x'_j=x_j"
+                ? maskedMemoryFormula(!!p.ctx.m.hy4)
                 : c.step().id === "attn" && inLoop(p.ctx.m, p.ctx.l) && !c.route.path
                   ? "y_1=\\operatorname{Attn}(Q_1,K_1[\\mathcal I],V_1[\\mathcal I])"
                   : c.step().formula
@@ -160,7 +165,7 @@ export function LayerWorkspace(p: View) {
           )}
           style={{ "--pane": size() + "%" }}
         >
-          <div class="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 max-sm:sticky max-sm:top-0 max-sm:z-10">
+          <div class="flex items-center gap-1 rounded-lg border border-line bg-paper px-1.5 py-1 whitespace-nowrap max-sm:sticky max-sm:top-0 max-sm:z-10 @max-[410px]:gap-0 @max-[410px]:px-1 @max-[410px]:[&>button]:w-7 @max-[410px]:[&>div>button]:px-1.5 @max-[345px]:[&>div>button]:px-0.5">
             <button
               class={iconButton}
               disabled={index() === 0}
@@ -172,7 +177,8 @@ export function LayerWorkspace(p: View) {
               <Icon name="back" />
             </button>
             <span class="px-1 text-caption font-medium text-soft tabular-nums">
-              模块 {index() + 1} / {p.ctx.steps.length}
+              <span class="@max-[345px]:sr-only">模块 </span>
+              {index() + 1} / {p.ctx.steps.length}
             </span>
             <button
               class={iconButton}
@@ -190,8 +196,13 @@ export function LayerWorkspace(p: View) {
                   原理推演
                 </button>
               )}
-              <button class={cn(button, "openGraph text-primary")} onClick={() => c.update({ op: "root" })}>
-                <Icon name="graph" />
+              <button
+                class={cn(button, "openGraph text-primary")}
+                onClick={() => c.update({ op: c.route.sourceOp || "root" })}
+              >
+                <span class="@max-[345px]:hidden">
+                  <Icon name="graph" />
+                </span>
                 算子图
               </button>
             </div>

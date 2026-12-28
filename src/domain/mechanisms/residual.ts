@@ -1,5 +1,5 @@
 import type { Rows, Step } from "../steps.ts"
-import { dimension, label, attnRes, residualPlan, type Model, type Layer } from "../model.ts"
+import { dimension, label, attnRes, residualPlan, usesOffsetNorm, type Model, type Layer } from "../model.ts"
 
 export function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write"): Step {
   const plan = residualPlan(m)
@@ -99,7 +99,7 @@ export function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "wr
       ? `使用${src}提供的 pre 合并四条残差流，经 RMSNorm 送入 ${block}。`
       : `用当前子层的 post 分配 ${block} 输出，与 comb 混合后的残差相加。${delayed ? "当前 pre 交给" + next + "。" : ""}`
     : read
-      ? `对输入做均方根归一化，再进入 ${block}。旁路保留原始输入。`
+      ? `对输入做均方根归一化，${usesOffsetNorm(m) ? "用 1 + γ 缩放后" : ""}再进入 ${block}。旁路保留原始输入。`
       : `将 ${block} 输出逐元素加回输入。`
   return {
     id,
@@ -111,7 +111,7 @@ export function residual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "wr
     body,
     rows,
     formula:
-      read && m.swigluOai
+      read && usesOffsetNorm(m)
         ? "h=(1+\\gamma)\\odot x/\\mathrm{rms}(x)"
         : multi
           ? read

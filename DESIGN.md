@@ -109,7 +109,7 @@ InsideLLM 是一个面向研究者与工程师的本地交互式大模型架构�
 
 1. **公式符号联动（[src/ui/FormulaLegend.tsx](src/ui/FormulaLegend.tsx)）**：
    - 在模块公式面板（`.equationPanel`）下方提供紧凑的语义 HTML 符号对照条（不额外引入 `<math>` 节点，保持主公式唯一）；
-   - 关键符号直接绑定状态：点击 `g_j` 切换 Engram 门控（公式、路径图与勾选框同步翻转），点击 `y_j` 轮换 mHC 高亮残差流，点击 `SWA`/`Top-K` 切换稀疏分支，点击 `w_e`/`S(h)` 在路由与共享专家间切换。
+   - 关键符号直接绑定状态：点击 `g_j` 切换 Engram 门控（公式、路径图与示例选择同步更新），点击 `y_j` 轮换 mHC 高亮残差流，点击 `SWA`/`Top-K` 切换稀疏分支，点击 `w_e`/`S(h)` 在路由与共享专家间切换。
 2. **分步推演同步公式与点击固定检视（[src/ui/attention-lab/flow/ArchitectureFlowView.tsx](src/ui/attention-lab/flow/ArchitectureFlowView.tsx)）**：
    - 全部 10 种注意力机制的每一步推演均配置精确的 `formulaTex`（[src/ui/attention-lab/flow/spec.ts](src/ui/attention-lab/flow/spec.ts)），切换步骤时同步更新底栏说明、SVG 聚光与抽屉中的 MathML 公式高亮，支持 `←` / `→` 键盘逐步推演；
    - 悬停图元即时预览张量形状与作用，**点击任意张量/权重/缓存图元可固定说明**（`Esc` 或按钮返回步骤说明）；
@@ -133,6 +133,7 @@ InsideLLM 是一个面向研究者与工程师的本地交互式大模型架构�
 - **设计 Token 单一真源**：[src/styles/theme.css](src/styles/theme.css)
 - **语义配色映射**：[src/ui/tokens.ts](src/ui/tokens.ts)
 - **共享 UI 组合类**：[src/ui/styles.ts](src/ui/styles.ts)（`wrap`、`canvasFrame`、`panel`、`button`、`primaryButton`、`segmented`、`paragraph`、`sectionHeading`、`sectionLabel`、`insetSurface`）
+- **折叠行**：[Disclosure](src/ui/Disclosure.tsx) 复用原生展开语义、线性箭头与次级计数。只有嵌套的源码列表使用细线表示从属关系。
 - **SVG 图元原语**：管线 A [src/ui/Glyphs.tsx](src/ui/Glyphs.tsx) & [src/styles/diagram.css](src/styles/diagram.css)；管线 B [src/ui/attention-lab/flow/FlowPrimitives.tsx](src/ui/attention-lab/flow/FlowPrimitives.tsx)
 
 ### 每次视觉/交互改版必检项

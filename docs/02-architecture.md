@@ -21,7 +21,7 @@
 | 技术 | 选择与边界 |
 | --- | --- |
 | [Solid 2](https://docs.solidjs.com/getting-started/manual-setup/) + Vite + TypeScript | 细粒度更新，`@solidjs/web` 提供 render 和 JSX 类型，`@solidjs/vite-plugin` 编译。无 SSR 和全栈路由需求。 |
-| [Tailwind CSS 4](https://tailwindcss.com/docs/installation/framework-guides/solidjs) + [Kobalte](https://kobalte.dev/docs/core/overview/introduction/) | Tailwind 负责布局和样式，原生控件优先。模型选择使用 Kobalte Popover，融合条件使用 Kobalte Select。[Base UI](https://base-ui.com/react/overview/quick-start) 面向 React，首版不引入第二套运行时。 |
+| [Tailwind CSS 4](https://tailwindcss.com/docs/installation/framework-guides/solidjs) + [Kobalte](https://kobalte.dev/docs/core/overview/introduction/) | Tailwind 负责布局和样式，原生控件优先。模型选择使用 Kobalte Popover，对比模块使用 Kobalte Select。[Base UI](https://base-ui.com/react/overview/quick-start) 面向 React，首版不引入第二套运行时。 |
 | [ELK.js](https://github.com/kieler/elkjs) + [D3 Zoom](https://d3js.org/d3-zoom) | 构建时复用机制布局，新增拓扑可用 ELK 分层绘制。浏览器使用 D3 Zoom 平移、缩放与定位。Solid 持有 SVG 节点。固定构图的小图直接计算坐标。 |
 | Node + Zod | 复核配置、编译模型、校验静态文件。首版数据量由结构和机制数决定，没有通用 Python 后端、WASM 解析器或数据库依赖。 |
 
@@ -55,7 +55,7 @@
 
 ### 样式维护
 
-在 [Vite](../vite.config.ts) 中启用 `@tailwindcss/vite`。[主题入口](../src/styles/theme.css) 使用 [`@theme`](https://tailwindcss.com/docs/theme) 定义字体、颜色与机制变量，显式扫描页面和组件源码。布局、响应式和交互状态写在 Solid 组件上，以[完整类名](https://tailwindcss.com/docs/detecting-classes-in-source-files)切换，避免动态拼接类名。重复使用的按钮、面板和弹窗样式由[共享样式](../src/ui/styles.ts)组合。[模型菜单](../src/ui/ModelPicker.tsx)支持按系列、版本和机制检索，融合条件沿用 [Kobalte Select](https://kobalte.dev/docs/core/components/select/) 的键盘导航和状态属性。SVG 连线、图元状态和 MathML 的后代选择器集中在[绘图样式](../src/styles/diagram.css)。
+在 [Vite](../vite.config.ts) 中启用 `@tailwindcss/vite`。[主题入口](../src/styles/theme.css) 使用 [`@theme`](https://tailwindcss.com/docs/theme) 定义字体、颜色与机制变量，显式扫描页面和组件源码。布局、响应式和交互状态写在 Solid 组件上，以[完整类名](https://tailwindcss.com/docs/detecting-classes-in-source-files)切换，避免动态拼接类名。重复使用的按钮、面板和弹窗样式由[共享样式](../src/ui/styles.ts)组合。[模型菜单](../src/ui/ModelPicker.tsx)支持按系列、版本和机制检索，对比模块选择沿用 [Kobalte Select](https://kobalte.dev/docs/core/components/select/) 的键盘导航和状态属性。SVG 连线、图元状态和 MathML 的后代选择器集中在[绘图样式](../src/styles/diagram.css)。
 
 ## 从模型事实到页面
 
@@ -64,7 +64,7 @@ flowchart LR
   A[固定配置与源码记录] --> B[模型适配器]
   B --> C[层计划和逻辑图]
   C --> D[形状与依赖校验]
-  C --> E[实现映射与条件规则]
+  C --> E[实现映射与融合边界]
   D --> F[静态模型索引]
   E --> F
   F --> G[Solid 结构卡片]
@@ -84,7 +84,7 @@ flowchart LR
 | [层数据](../src/domain/model.ts) · [步骤](../src/domain/steps.ts) | 区分稠密、MoE、单流、多流和草稿阶段，生成检查器内容与参数口径 |
 | [V4.1 计算语义](../src/domain/mechanisms/flash.ts) · [算子公式](../src/domain/mechanisms/formulas.ts) · [源码定位](../src/domain/mechanisms/sources.ts) | 从配置推导共享计划、分组输出和草稿上下文，算子图按端口表达依赖，源码按模块和阶段定位 |
 | [层说明](../src/domain/overview.ts) · [全景](../src/ui/Overview.tsx) · [注意力路径](../src/ui/FlashPath.tsx) | 搜索、图例、悬停说明与层图都使用相同的来源层号。详情页的投影节点可进入对应算子 |
-| [算子图](../src/domain/graph.ts) · [条件](../src/domain/fusion.ts) | 按场景构造算子，检查上游端口与形状，独立计算硬件条件 |
+| [算子图](../src/domain/graph.ts) · [融合边界](../src/domain/fusion.ts) | 按场景构造算子，检查上游端口与形状，根据相邻模块与记忆层确定融合边界 |
 | [控制器](../src/controller.ts) · [路由](../src/domain/navigation.ts) | Solid 2 的 createStore 草稿写入、createMemo 派生模型、层、阶段和选择，双参数 createEffect 同步 URL 和标题 |
 | [页面](../src/explorer.tsx) · [小图](../src/visuals.tsx) · [组件](../src/ui) | Show keyed 按上下文切换，For、Repeat 更新列表与专家网格，细粒度刷新避免整页重绘 |
 | [模型全景](../src/ui/Architecture.tsx) · [层图](../src/ui/LayerFigure.tsx) · [投影](../src/ui/Projections.tsx) | 静态配置派生 SVG，D3 Zoom 负责平移和缩放。窄屏重排分支，画布与详情共用模块标识 |
@@ -122,7 +122,7 @@ type Mapping = {
 - B、S、T 等命名轴由符号表解析，支持受限的整数、乘积和整除，禁止执行字符串表达式。逐边核对轴、dtype 和转换。无法证明的维度保留未知原因。将时间循环表示为缓存读写与前后步，当前步 DAG 不引入回边。
 - 层表引用可复用模板和实例绑定。分片 `manifest.json` 记录 schemaVersion、模型 revision、来源版本、文件名和摘要。`layers.json` 保存 40 个实例，`graphs/<template>.<hash>.json` 保存局部图。`targets/ascend.<hash>.json` 等按需取用。共享缓存指向生产者，只在持有处记账。
 - 逻辑节点与实现节点允许多对多。实现可新增量化、转置、通信或分块。映射跨越卡片时通过端口保留输入输出，未映射节点仍可选择。通用逻辑图不被融合操作改写。
-- 条件支持 all、any、not 和有类型比较。`false` 优先阻断 all，`true` 优先满足 any，信息不足返回 unknown。按程序顺序评估互斥分支，优先分支未知时不得直接选后续分支。分开显示 eligible、blocked、unknown、unmapped，每项列出条件值和来源。
+- 实现页与算子图共用融合边界。只依据静态配置标出结构阻断，依赖设备和运行时的信息随源码展示。多个实现分支按源码优先顺序说明，保留回退路径。
 - 逻辑参数按唯一 weight ID 去重。每 token 参与参数、权重占用字节、KV 状态分别计算。打包矩阵保留区间映射。仅具备配置时先展示逻辑维度，不能精确确定的分片、scale、padding 保留未知。
 
 ### 数据加载与更新
@@ -146,5 +146,7 @@ type Mapping = {
 ## 循环层和混合注意力
 
 [GLM-5.4 配置](https://huggingface.co/zai-org/GLM-5.4/blob/e123c583d8cea643b7fec941d9b4b925a4ca4c2b/config.json)按物理层编号。L0 至 L25 执行一次，L26 至 L53 共用权重执行两轮，L54 至 L77 执行一次。全景和链接保留 78 个物理层编号。循环区的注意力算子图同时展示两次调用，第二轮的输入来自再次进入该层的隐状态。两轮共享首轮选取的位置，第二轮用新查询合并首轮稀疏 KV 与本轮局部 KV 的分数。每轮在循环入口计算门值，在出口调节更新量。参见 [SGLang 实现说明](https://www.sglang.io/blog/glm-5.4-day0-support)。
+
+实现页引用 [SGLang PR #60922](https://github.com/sgl-project/sglang/pull/60922) 的固定提交，收录时该 PR 尚未合并。可以从 [循环层入口](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/models/glm_loop.py#L626-L666) 追到 [首轮位置的保存和复用](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/models/glm_loop.py#L253-L287) 和 [两组 KV 的联合归一化](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/layers/attention/dsa/dsa_loop.py#L1988-L2030)。[来源清单](sources.json) 记录了每个引用文件的 SHA-256。
 
 [Kimi-K2.6](https://huggingface.co/moonshotai/Kimi-K2.6/blob/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/config.json) 走标准 MLA 分支。[Kimi-K3](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/config.json) 与 [Kimi-K3.1-Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享键，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。潜空间路由专家与全宽共享专家分别统计 Gate、Up 和 Down 权重。LatentMoE 的投影参数合计和单 Token 激活数还各计入一次外层降维与升维矩阵 `P_d` 和 `P_u`，不含路由器和归一化权重。Kimi-K3.1-Pro 的 Indexer 使用带偏置的 LayerNorm 归一化键，索引 Q 和 K 均不做旋转。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。

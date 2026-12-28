@@ -131,7 +131,9 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
     flash: v
       ? { groups: v.o_groups, rank: v.o_lora_rank, limit: v.swiglu_limit, score: v.scoring_func }
       : undefined,
-    router: glm || lite ? ("sigmoid" as const) : undefined,
+    router: multi ? multi.scoring_func : ("sigmoid" as const),
+    routerGroups: c.model_type === "deepseek_v32" ? { count: c.n_group, keep: c.topk_group } : undefined,
+    ffn: multi ? { expertLimit: multi.swiglu_limit } : undefined,
     loop: gl
       ? {
           start: gl.loop_prelude_layers,
@@ -140,15 +142,6 @@ export function deepseek(c: DeepSeekConfig, check: Check) {
           window: gl.loop_swa_window,
         }
       : undefined,
-    implementation: gl
-      ? "https://www.sglang.io/blog/glm-5.4-day0-support#inside-the-second-pass"
-      : c.model_type === "kimi_k2"
-        ? "model_executor/models/deepseek_v2.py"
-        : lite
-          ? "model_executor/models/glm4_moe_lite.py#L100-L224"
-          : glm
-            ? "models/deepseek_v32/attention.py#L165-L250"
-            : undefined,
     width: "head_dim" in c ? c.head_dim : c.qk_nope_head_dim + c.qk_rope_head_dim,
     qRank: c.q_lora_rank,
     kvRank: mla?.kv_lora_rank ?? 0,

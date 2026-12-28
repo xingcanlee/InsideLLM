@@ -27,7 +27,7 @@ pnpm dev
 
 从顶部打开[模型架构矩阵](https://xingcanlee.github.io/InsideLLM/#/compare)，按系列、机制、格式检索，点击模型名进入全景。勾选 2 至 4 个版本开始对比，第一列是基准。只选一个版本可查看完整规格。全景顶部的「模型规格」也可直接进入。
 
-- [GLM-5.1 至 5.4 仅看差异](https://xingcanlee.github.io/InsideLLM/#/compare?models=glm51,glm52,glm53,glm54&view=specs&diff=1) 可区分索引复用、量化变化与循环执行。点击 Loop 跳到 L26，后退恢复对比。
+- [GLM-5.1 至 5.4 仅看差异](https://xingcanlee.github.io/InsideLLM/#/compare?models=glm51,glm52,glm53,glm54&view=specs&diff=1) 可区分索引复用、量化变化与循环执行。[层与算子](https://xingcanlee.github.io/InsideLLM/#/compare?models=glm51,glm52,glm53,glm54&view=layers&layers=26,26,26,26)默认定位 L26 循环起点。「同步定位」可对齐各列的物理层，也可在每列单独选层。
 - [四种长上下文架构](https://xingcanlee.github.io/InsideLLM/#/compare?models=dsv41,kimi-k31-pro,glm54,hy41-flash&view=specs) 展示注意力层序、压缩、KV 与索引来源、专家路由和残差。勾选「配置字段」查看固定版本的字段路径。
 - [Kimi 和混元的 LatentMoE](https://xingcanlee.github.io/InsideLLM/#/compare?models=kimi-k31-pro,hy41-flash&view=layers&layers=1,1&step=ffn) 可独立选层，按逻辑节点比较维度和上游输入。点击算子进入对应的计算图。右上角复制链接可保留组合、基准、层号、模块和差异筛选。
 
@@ -94,20 +94,22 @@ pnpm dev
 
 [DeepSeek 第 14 层](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14)可点开 Engram、mHC、CSA2 和 MoE。对照 [L24 重算 Top-K](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/24/attn?op=index-score) 和 [L26 全复用](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/26/attn?op=topk) 可追踪 L20 提供的 KV、索引键和候选块。在 [mHC 读出算子图](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/read?op=root)中，选中 Weighted sum，通过右侧上游输入追溯 L13 FFN 的系数，或沿下游进入 [RMSNorm](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/read?op=norm) 查看均方根缩放与增益。[DSpark 第二阶段](https://xingcanlee.github.io/InsideLLM/#/dsv41/dspark/2)可切换查看缓存构建与草稿生成路径。
 
-[Qwen3-8B 第 0 层](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。Prefill 和 Decode 仅在 DSpark 分支切换。Engram、位置相关的注意力和 MoE 在机制页提供示例位置，改变它可以观察查表列对应的上下文、可见位置或路由示意。复制链接会记录选择和融合假设，接收方须能打开同一站点或文件。
+[Qwen3-8B 第 0 层](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0)展示 Q、K、V 投影和 SwiGLU 分支。点击 [GQA 的 KV 组 3](https://xingcanlee.github.io/InsideLLM/#/qwen3-8b/layer/0/attn?group=3)可查到 Q12 至 Q15 共用 K3 和 V3。Prefill 和 Decode 仅在 DSpark 分支切换。在 Engram、位置相关的注意力和 MoE 中，可以切换关键场景。当前位置从 0 开始，上下文长度包含当前 Token，两者只读。以 [L16 的 CSA2](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/16/attn?token=1025&path=1) 为例，点「首次滑动」可看位置 0 移出窗口，点「超出 Top-K」可看 513 个槽中最多选取 512 个。切到张量页可核对当前打分形状上限。在专家网格用方向键查看相邻专家。复制链接会记录选择，接收方须能打开同一站点或文件。
 
 - [L26 的 Top-K 从哪里来](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/26/attn?path=1&op=topk)　直接读取 L24 的索引，L20 提供 KV，候选块通过 L24 间接影响 L26。
-- [13 → 14 能否融合](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/memory?tab=2&device=A5)　打开判断条件，比较跨层与层内的 Mega-mHC，再从「实现」页进入算子图。
+- [13 → 14 能否融合](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/memory?tab=2)　查看 Engram 为什么阻断跨层融合，再查看[同层 FFN](https://xingcanlee.github.io/InsideLLM/#/dsv41/layer/14/ffn?tab=2) 的专家直写与回退路径。
 - [DSpark 草稿头](https://xingcanlee.github.io/InsideLLM/#/dsv41/dspark/2/head)　对照 Prefill 写缓存与 Decode 草稿生成，点阶段 0 可追到 37、38、39 的输入。
 
 ## 数据边界
 
-结构和维度来自[模型版本清单](models/index.json)与[实现基线](docs/sources.json)。逻辑图按机制展开，省略并行通信、内核细节和部分变换。哈希颜色、稀疏命中、路由 ID 都是确定性示例，参数计数只覆盖标注的逻辑矩阵。当前只对 V4.1 主干的 Engram Gate 和 Mega-mHC 提供条件判定，未覆盖路径会明确提示。没有真实推理、Profiling、视觉塔展开或自动发布。
+在[实现页](http://127.0.0.1:5173/#/dsv4/layer/6/attn?tab=2&sourceOp=topk)按框架查看核心入口，展开可见相关执行分支。标有“通用算子”的链接只说明该算子的实现，整模适配和实际运行路径需要另行验证。维护者可用 `pnpm sources:check` 校验锁定源码，用 `pnpm sources:diff` 只读比较上游，详见[框架源码维护](docs/framework-sources.md)。
+
+结构和维度来自[模型版本清单](models/index.json)与[实现基线](docs/sources.json)。逻辑图按机制展开，省略并行通信、内核细节和部分变换。哈希颜色、稀疏命中、路由 ID 都是确定性示例，参数计数只覆盖标注的逻辑矩阵。V4.1 主干依据固定源码展示 Engram Gate 分支与 Mega-mHC 融合边界。静态条件无法证明设备实际执行了融合。没有真实推理、Profiling 或视觉塔展开。
 
 ## 开发与校验
 
 ```sh
-pnpm generate          # 按需下载固定配置并生成目录与布局
+pnpm generate          # 按需下载固定配置，生成目录、源码索引与布局
 pnpm format            # Prettier 格式化
 pnpm format:check      # Prettier 格式校验
 pnpm lint              # Oxlint 静态检查

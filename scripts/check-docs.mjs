@@ -12,12 +12,27 @@ const files = [
 ]
 const { sources, examples, version } = JSON.parse(await readFile("docs/sources.json", "utf8"))
 assert.equal(version, 1)
-for (const key of ["model", "vllm", "ascend"]) {
+for (const key of ["model", "vllm", "ascend", "sglang"]) {
   assert.match(sources[key].revision, /^[a-f0-9]{40}$/)
   assert.equal(new URL(sources[key].url).protocol, "https:")
 }
 for (const file of ["config.json", "inference/model.py"]) {
   assert.match(sources.model.sha256[file], /^[a-f0-9]{64}$/)
+}
+
+assert.equal(sources.sglang.url, "https://github.com/sgl-project/sglang")
+assert(Number.isSafeInteger(sources.sglang.pull) && sources.sglang.pull > 0)
+assert.match(sources.ascend.verifiedVllm, /^[a-f0-9]{40}$/)
+for (const [backend, root] of [
+  ["vllm", "vllm/"],
+  ["ascend", "vllm_ascend/"],
+  ["sglang", "python/sglang/srt/"],
+]) {
+  for (const [path, hash] of Object.entries(sources[backend].sha256)) {
+    assert(path.startsWith(root) || (backend === "ascend" && path.startsWith("tests/")))
+    assert.match(path, /^[a-zA-Z0-9_/]+\.py$/)
+    assert.match(hash, /^[a-f0-9]{64}$/)
+  }
 }
 
 const facts = await loadFacts()
@@ -72,11 +87,9 @@ for (const { layer, kv, index, filtered, engram: hasEngram } of examples.layers)
   }
   assert.equal(filtered, index !== null && index > 20)
 }
-for (const { from, to, guards, expected } of examples.megaMhc) {
+for (const { from, to, blocked } of examples.megaMhc) {
   assert([from, to].every((i) => Number.isInteger(i) && i >= 0 && i < 40))
   assert(to === from || to === from + 1)
-  assert(["pass", "fail", "unknown"].includes(guards))
-  const blocked = (from !== to && engram.has(to)) || guards === "fail"
-  assert.equal(expected, blocked ? "blocked" : guards === "pass" ? "eligible" : "unknown")
+  assert.equal(blocked, from !== to && engram.has(to))
 }
 console.log(files.length, "documents,", count, "references, source pins and examples OK")

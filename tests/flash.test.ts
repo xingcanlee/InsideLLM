@@ -6,6 +6,7 @@ import type { Layer, Phase } from "../src/domain/model"
 import { metrics } from "../src/domain/metrics"
 import { describeLayer, overviewBands } from "../src/domain/overview"
 import { href, parseRoute } from "../src/domain/navigation"
+import anchors from "../src/generated/anchors.json"
 import { sourcePath } from "../src/domain/mechanisms/sources"
 import { nodeFormula } from "../src/domain/mechanisms/formulas"
 import layoutData from "../src/generated/layouts.json"
@@ -118,7 +119,9 @@ describe("V4.1 semantic contract", () => {
       new Set(["attn", "ffn", "head", "taps"].map((id) => sourcePath(id as StepId, true, "decode", "vllm")))
         .size,
     ).toBe(4)
-    expect(sourcePath("attn", true, "prefill", "ascend")).toContain("390")
+    expect(sourcePath("attn", true, "prefill", "ascend")).toBe(
+      anchors.ascend["DeepseekV41DSparkModel.precompute_and_store_context_kv"].split("/").at(-1),
+    )
   })
   it("keeps channel weights, router clamp and delayed mHC boundary explicit", () => {
     const l = m.layers[14]

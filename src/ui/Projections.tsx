@@ -1,6 +1,6 @@
 import { activationGate } from "../domain/mechanisms/ffn"
 import type { JSX } from "@solidjs/web"
-import { denseName, moeName, attnRes, range } from "../domain/model"
+import { denseName, moeName, attnRes, range, usesOffsetNorm } from "../domain/model"
 import type { View } from "../controller"
 import { Wire, Matrix, Area, Add, MathLabel } from "./Glyphs"
 
@@ -90,7 +90,7 @@ function Normalize(p: View & { ffn: boolean }) {
         tex={
           attnRes(p.ctx.m, p.ctx.l, p.ffn).blocks > 0
             ? "\\operatorname{Norm}(B^\\top p)"
-            : p.ctx.m.swigluOai
+            : usesOffsetNorm(p.ctx.m)
               ? "(1+\\gamma)\\odot x/\\mathrm{rms}(x)"
               : "\\gamma\\odot x/\\mathrm{rms}(x)"
         }

@@ -11,6 +11,40 @@ const read = async (path: string) => JSON.parse(await readFile(path, "utf8"))
 const raw = await loadFacts()
 const models = raw.map(compile)
 const sources = (await read("docs/sources.json")).sources
+// The build consumes only the reviewed symbol lock. Upstream access is opt-in.
+const lock = await read("docs/source-symbols.json")
+const anchors: Record<string, Record<string, string>> = {}
+for (const [backend, root] of Object.entries({
+  vllm: "vllm",
+  ascend: "vllm_ascend",
+  sglang: "python/sglang/srt",
+})) {
+  const pin = sources[backend],
+    index = lock[backend]
+  if (index.revision !== pin.revision) throw Error(backend + " symbol revision mismatch")
+  const paths: Record<string, string> = {}
+  for (const id of Object.keys(index.symbols)) {
+    const {
+      file,
+      symbol,
+      lines: [start, end],
+      sha256,
+    } = index.symbols[id]
+    if (
+      !/^[a-zA-Z0-9_/]+\.py$/.test(file) ||
+      !symbol ||
+      !/^[a-f0-9]{64}$/.test(sha256) ||
+      !/^[a-f0-9]{64}$/.test(pin.sha256[root + "/" + file]) ||
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 1 ||
+      end < start
+    )
+      throw Error(`Invalid source symbol ${backend}/${id}`)
+    paths[id] = `${file}#L${start}-L${end}`
+  }
+  anchors[backend] = paths
+}
 const baseline = models.find((m) => m.id === "dsv41")
 if (
   !baseline ||
@@ -95,6 +129,11 @@ const result = {
   layerTypes,
   vllm: sources.vllm.revision,
   ascend: sources.ascend.revision,
+  sglang: {
+    url: sources.sglang.url,
+    revision: sources.sglang.revision,
+    pull: sources.sglang.pull,
+  },
 }
 await mkdir("src/generated", { recursive: true })
 async function save(name: string, data: unknown) {
@@ -103,6 +142,7 @@ async function save(name: string, data: unknown) {
   if ((await readFile(file, "utf8").catch(() => "")) !== json) await writeFile(file, json)
 }
 // Operator layouts are shared by topology and loaded with the graph dialog.
+await save("anchors", anchors)
 await save("catalog", result)
 await save("layouts", layouts)
 console.log(

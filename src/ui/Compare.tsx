@@ -1,21 +1,24 @@
-import { createMemo, createSignal, For, Show, lazy } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import type { Controller } from "../controller"
-import { sorted, groups, contextLabel, type Entry } from "../domain/catalog"
-import { type Comparison, modules } from "../domain/compareRoute"
-import { hf, pressed } from "../domain/model"
+import { entryById, filterModels, contextLabel, type Entry } from "../domain/catalog"
+import { compareHref, comparisonModules, type Comparison, type modules } from "../domain/compareRoute"
+import { hf, inLoop, pressed } from "../domain/model"
+import { comparisonTargets } from "../domain/compareLayers"
 import { compareColumns, specifications, layerFacts } from "../domain/comparison"
 import { operatorColumn } from "../domain/operatorColumn"
 import { parameters } from "../domain/parameters"
 import { Icon } from "../visuals"
+import { createCatalogFilters } from "./catalogFilters"
+import { FamilyFilter } from "./FamilyFilter"
+import { Disclosure } from "./Disclosure"
 import { ChoiceMenu } from "./ChoiceMenu"
 import { cn, badge, button, inputStyle, panel, primaryButton, segmented, segmentedItem, wrap } from "./styles"
 import { accentColor, isSpecialResidual, layerStripColor } from "./tokens"
 import "./compare.css"
 
 import { Rows, SourcePath } from "./CompareRows"
-const OperatorDiff = lazy(() => import("./OperatorDiff"), { export: "OperatorDiff" })
-const all = new Map(sorted.map((e) => [e.m.id, e]))
-const initial: Comparison = { items: [], mode: "matrix", diff: false, step: "attn" }
+import { OperatorDiff, OperatorLinks } from "./OperatorDiff"
+const initial: Comparison = { items: [], mode: "matrix", explicitLayers: false, diff: false, step: "attn" }
 type Props = { state: Comparison; entries: Entry[]; update: (patch: Partial<Comparison>) => void }
 
 const presets = [
@@ -26,7 +29,7 @@ const presets = [
 
 export function Compare(p: { c: Controller }) {
   const state = () => p.c.route.comparison ?? initial
-  const entries = createMemo(() => state().items.map((i) => all.get(i.id)!))
+  const entries = createMemo(() => state().items.map((i) => entryById.get(i.id)!))
   const edit = (patch: Partial<Comparison>) =>
     p.c.compare({ ...state(), ...patch }, !!patch.mode && patch.mode !== state().mode)
   const matrix = () => state().mode === "matrix"
@@ -37,9 +40,7 @@ export function Compare(p: { c: Controller }) {
       items: items.some((v) => v.id === id) ? items.filter((v) => v.id !== id) : [...items, { id, layer: 0 }],
     })
   }
-  const [query, search] = createSignal("")
-  const [family, filter] = createSignal("")
-  const [sort, order] = createSignal("default")
+  const { filters, update, reset } = createCatalogFilters("matrix")
   return (
     <main class={cn(wrap, "comparison pb-8")}>
       <div class="flex flex-wrap items-center justify-between gap-3 py-4 max-sm:py-3">
@@ -94,7 +95,7 @@ export function Compare(p: { c: Controller }) {
           <div class="flex items-center gap-1.5 text-caption text-soft max-sm:w-full max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[&_button]:shrink-0">
             <span class="mr-0.5 max-sm:hidden">快速对比</span>
             {presets
-              .filter((v) => v.ids.every((id) => all.has(id)))
+              .filter((v) => v.ids.every((id) => entryById.has(id)))
               .map((v) => (
                 <button
                   class="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2.5 py-1 text-caption font-medium text-body hover:border-line-strong hover:bg-surface-hover hover:text-ink"
@@ -114,7 +115,10 @@ export function Compare(p: { c: Controller }) {
       <Show
         when={matrix()}
         fallback={
-          <Show when={singleSpec()} fallback={<Detail state={state()} entries={entries()} update={edit} />}>
+          <Show
+            when={singleSpec()}
+            fallback={<Detail c={p.c} state={state()} entries={entries()} update={edit} />}
+          >
             <SingleSpecs entry={entries()[0]} />
           </Show>
         }
@@ -122,46 +126,27 @@ export function Compare(p: { c: Controller }) {
         <div class={cn(panel, "overflow-hidden")}>
           <div class="flex flex-wrap items-center gap-2.5 border-b border-line bg-paper p-3">
             <div class="relative min-w-0 flex-1 basis-48 max-sm:basis-32 sm:max-w-72">
-              <svg
-                aria-hidden="true"
-                width="14"
-                height="14"
-                viewBox="0 0 20 20"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-faint"
-              >
-                <circle cx="8.5" cy="8.5" r="5.5" />
-                <path d="M13 13l4.5 4.5" stroke-linecap="round" />
-              </svg>
+              <span class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-soft">
+                <Icon name="search" />
+              </span>
               <input
                 type="search"
-                value={query()}
+                value={filters().query}
                 aria-label="搜索矩阵"
                 placeholder="搜索模型、机制或格式"
                 class={cn(inputStyle, "w-full pl-8")}
-                onInput={(ev) => search(ev.currentTarget.value)}
+                onInput={(ev) => update({ query: ev.currentTarget.value })}
               />
             </div>
-            <div class={cn(segmented, "gap-0.5 max-sm:order-last max-sm:w-full max-sm:overflow-x-auto")}>
-              {["", ...groups].map((f) => (
-                <button
-                  class={cn(
-                    segmentedItem,
-                    "shrink-0 py-1.5 whitespace-nowrap max-xs:px-2 max-xs:text-[11px]",
-                  )}
-                  aria-pressed={pressed(family() === f)}
-                  onClick={() => filter(f)}
-                >
-                  {f || "全部"}
-                </button>
-              ))}
-            </div>
+            <FamilyFilter
+              variant="matrix"
+              value={filters().family}
+              onSelect={(family) => update({ family })}
+            />
             <ChoiceMenu
               label="矩阵排序"
-              value={sort()}
-              onSelect={order}
+              value={filters().sort}
+              onSelect={(sort) => update({ sort })}
               class="ml-auto shrink-0"
               triggerClass="h-[34px] min-w-[126px] text-caption max-sm:min-w-[108px]"
               popupClass="w-[144px]"
@@ -211,13 +196,10 @@ export function Compare(p: { c: Controller }) {
           <Matrix
             selected={state().items.map((v) => v.id)}
             toggle={toggle}
-            query={query()}
-            family={family()}
-            sort={sort()}
-            reset={() => {
-              search("")
-              filter("")
-            }}
+            query={filters().query}
+            family={filters().family}
+            sort={filters().sort}
+            reset={reset}
           />
         </div>
       </Show>
@@ -389,10 +371,7 @@ function Matrix(p: {
   reset: () => void
 }) {
   const results = createMemo(() => {
-    const tokens = p.query.trim().toLowerCase().split(/\s+/)
-    const items = sorted.filter(
-      (e) => (!p.family || e.family === p.family) && tokens.every((t) => e.text.includes(t)),
-    )
+    const items = filterModels(p.query, p.family)
     const score = (e: Entry) =>
       p.sort === "layers" ? e.m.layers.length : p.sort === "context" ? e.m.context : e.m.dim
     return p.sort === "default" ? items : items.sort((a, b) => score(b) - score(a))
@@ -424,11 +403,13 @@ function Matrix(p: {
             each={results()}
             fallback={
               <tr>
-                <td colspan="9" class="py-10 text-center text-soft">
-                  没有匹配的模型{" "}
-                  <button class={cn(button, "ml-2")} onClick={p.reset}>
-                    清除筛选
-                  </button>
+                <td colspan="9" class="py-10 text-soft">
+                  <span class="sticky left-3.5 inline-block">
+                    没有匹配的模型{" "}
+                    <button class={cn(button, "ml-2")} onClick={p.reset}>
+                      清除筛选
+                    </button>
+                  </span>
                 </td>
               </tr>
             }
@@ -466,7 +447,7 @@ function Matrix(p: {
                   <td class="numCol font-mono whitespace-nowrap tabular-nums">
                     {m.layers.length}
                     {m.loop && (
-                      <small class="block font-sans text-[11px] font-medium text-soft">
+                      <small class="block font-sans text-caption font-medium text-soft">
                         {e.executions} 次
                       </small>
                     )}
@@ -521,25 +502,111 @@ function Matrix(p: {
   )
 }
 
-function Detail(p: Props) {
+function Detail(p: Props & { c: Controller }) {
   let scrollEl: HTMLDivElement | undefined
   const [sources, setSources] = createSignal(false)
+  createEffect(
+    () => [compareHref(p.state), p.c.comparisonOrigin()] as const,
+    ([hash, origin]) => {
+      if (!origin || origin.hash !== hash) return
+      setSources(origin.sources)
+      const frame = requestAnimationFrame(() => scrollEl?.scrollTo(origin.left, origin.top))
+      return () => cancelAnimationFrame(frame)
+    },
+  )
   const layers = () => p.state.mode === "layers"
   const current = (i: number) => p.state.items[i]?.layer ?? 0
+  const targets = createMemo(() => (layers() ? comparisonTargets(p.entries.map((e) => e.m)) : []))
+  const moduleChoices = createMemo(() =>
+    comparisonModules(p.entries.map((e) => e.m)).map(([id, label]) => ({ id, label })),
+  )
+  const choices = createMemo(() => {
+    const points = targets().map((t) => ({
+      ...t,
+      id: t.step + "-" + t.layer,
+      label: "L" + t.layer,
+      detail: t.label,
+    }))
+    const active = points.find(
+      (t) => t.step === p.state.step && p.state.items.every((v) => v.layer === t.layer),
+    )
+    return {
+      value: active?.id ?? "custom",
+      options: active ? points : [{ id: "custom", label: "自选层" }, ...points],
+      points,
+    }
+  })
+  function align(id: string) {
+    const target = choices().points.find((t) => t.id === id)
+    if (!target) return
+    p.update({ items: p.state.items.map((v) => ({ id: v.id, layer: target.layer })), step: target.step })
+    requestAnimationFrame(revealLayer)
+  }
+  createEffect(layers, (active) => {
+    // Only auto-align on entry. Clearing a restored scroll position must not realign the table.
+    if (!active || untrack(p.c.comparisonOrigin)) return
+    const frame = requestAnimationFrame(revealLayer)
+    return () => cancelAnimationFrame(frame)
+  })
+  function revealLayer() {
+    if (!scrollEl) return
+    const row = p.state.step === "ffn" ? "前馈" : p.state.step === "memory" ? "记忆" : ""
+    const section = row ? scrollEl.querySelector(`[data-field="${row}"]`) : null
+    const header = scrollEl.querySelector("thead th")
+    const top =
+      section && header
+        ? scrollEl.scrollTop + section.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+        : 0
+    // A narrow viewport can hide the only changed model (e.g. GLM-5.4).
+    const changed = section?.querySelector(".changed") ?? scrollEl.querySelector(".changed")
+    const left = changed
+      ? scrollEl.scrollLeft +
+        changed.getBoundingClientRect().right -
+        scrollEl.getBoundingClientRect().left -
+        scrollEl.clientWidth
+      : 0
+    scrollEl.scrollTo(Math.max(0, Math.ceil(left)), Math.max(0, top))
+  }
   const columns = createMemo(() =>
     p.entries.map((e, i) => (layers() ? layerFacts(e, e.m.layers[current(i)]) : specifications(e))),
   )
   const shown = createMemo(() => compareColumns(columns()).flatMap((g) => g.rows))
   const count = () => shown().filter((r) => r.different).length
+  const hasSources = () =>
+    shown().some((r) => (!p.state.diff || r.different) && r.cells.some((c) => c.source))
   const opColumns = createMemo(() =>
     layers() ? p.entries.map((e, i) => operatorColumn(e, current(i), p.state.step)) : [],
   )
-  const opCount = createMemo(
-    () =>
-      compareColumns(opColumns())
-        .flatMap((g) => g.rows)
-        .filter((r) => r.different).length,
-  )
+  const operators = createMemo(() => compareColumns(opColumns()).flatMap((g) => g.rows))
+  const opCount = () => operators().filter((r) => r.different).length
+  function showOperators() {
+    if (!scrollEl) return
+    const target = scrollEl.querySelector<HTMLElement>("[data-operator-group]")
+    const header = scrollEl.querySelector("thead th")
+    if (target && header) {
+      scrollEl.scrollTop += target.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+      target.focus({ preventScroll: true })
+    }
+  }
+  // Sticky headers can cover the next keyboard target even after native
+  // scrolling. Reveal just that control, keeping the other axis in place.
+  function revealFocused(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement) || !target.matches(":focus-visible") || !target.closest("td,th"))
+      return
+    requestAnimationFrame(() => {
+      if (!scrollEl || document.activeElement !== target) return
+      const origin = scrollEl.getBoundingClientRect()
+      const fixed = scrollEl.querySelector("thead th")!.getBoundingClientRect()
+      const item = target.getBoundingClientRect()
+      const right = origin.left + scrollEl.clientWidth - 4
+      const bottom = origin.top + scrollEl.clientHeight - 4
+      if (item.left < fixed.right + 4) scrollEl.scrollLeft += item.left - fixed.right - 4
+      else if (item.right > right) scrollEl.scrollLeft += item.right - right
+      if (target.closest("thead")) return
+      if (item.top < fixed.bottom + 4) scrollEl.scrollTop += item.top - fixed.bottom - 4
+      else if (item.bottom > bottom) scrollEl.scrollTop += item.bottom - bottom
+    })
+  }
   function base(id: string) {
     const items = p.state.items
     p.update({ items: [items.find((v) => v.id === id)!, ...items.filter((v) => v.id !== id)] })
@@ -552,9 +619,9 @@ function Detail(p: Props) {
   }
   return (
     <div class={cn(panel, "overflow-hidden")}>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-paper px-4 py-2.5 text-caption text-soft max-sm:gap-2.5">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line bg-paper px-4 py-2.5 text-caption text-soft max-sm:gap-2.5 max-sm:px-2.5">
         <Show when={p.entries.length > 1} fallback={<b class="font-semibold text-ink">文本主干</b>}>
-          <span aria-live="polite">
+          <span aria-live="polite" class="whitespace-nowrap">
             <Show
               when={layers()}
               fallback={
@@ -563,8 +630,8 @@ function Detail(p: Props) {
                 </>
               }
             >
-              与基准相比，层结构有 <b class="font-semibold text-ink">{count()}</b> 项差异，算子依赖有{" "}
-              <b class="font-semibold text-ink">{opCount()}</b> 项差异
+              所选层差异 · 结构 <b class="font-semibold text-ink">{count()}</b> · 算子{" "}
+              <b class="font-semibold text-ink">{opCount()}</b>
             </Show>
           </span>
           <label class="font-medium text-body">
@@ -578,20 +645,42 @@ function Detail(p: Props) {
           </label>
         </Show>
         <Show when={layers()}>
-          <div class="flex items-center gap-2 sm:ml-auto">
-            <span class="font-medium text-soft">比较模块</span>
+          <div class="ml-auto flex max-w-full flex-wrap items-center gap-2 max-sm:w-full max-sm:gap-1.5">
+            <Show when={targets().length > 1}>
+              <span class="font-medium text-soft max-sm:hidden">同步定位</span>
+              <ChoiceMenu
+                label="同步定位"
+                value={choices().value}
+                onSelect={align}
+                class="inline-flex min-w-0 max-sm:flex-1"
+                triggerClass="h-8 w-full text-caption max-sm:gap-1 max-sm:px-1.5 sm:w-44"
+                popupClass="w-52"
+                choices={choices().options}
+              />
+            </Show>
+            <span class="ml-2 font-medium text-soft max-md:hidden">比较模块</span>
             <ChoiceMenu
               label="比较模块"
               value={p.state.step}
-              onSelect={(id) => p.update({ step: id as keyof typeof modules })}
+              onSelect={(id) => {
+                p.update({ step: id as keyof typeof modules })
+                requestAnimationFrame(showOperators)
+              }}
               class="inline-flex"
-              triggerClass="h-8 min-w-[104px] text-caption"
+              triggerClass="h-8 min-w-[104px] text-caption max-sm:min-w-20 max-sm:px-1.5"
               popupClass="w-[136px]"
-              choices={Object.entries(modules).map(([id, name]) => ({ id, label: name }))}
+              choices={moduleChoices()}
             />
+            <button
+              class="font-medium text-primary hover:underline"
+              onClick={showOperators}
+              aria-label="查看算子"
+            >
+              <span class="max-[360px]:hidden">查看</span>算子 ↓
+            </button>
           </div>
         </Show>
-        <Show when={!layers()}>
+        <Show when={!layers() && hasSources()}>
           <label class="font-medium text-body">
             <input
               type="checkbox"
@@ -605,14 +694,50 @@ function Detail(p: Props) {
       </div>
       <div
         ref={scrollEl}
+        onFocusIn={(e) => revealFocused(e.target)}
+        onClick={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return
+          const link =
+            event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[href^="#/"]')
+          if (!link || link.target) return
+          const model = link.hash.split("/")[1]
+          if (!p.state.items.some((item) => item.id === model)) return
+          p.c.setComparisonOrigin({
+            hash: compareHref(p.state),
+            model,
+            left: event.currentTarget.scrollLeft,
+            top: event.currentTarget.scrollTop,
+            sources: sources(),
+          })
+        }}
         class="compareScroll detailScroll scroll-surface"
         tabindex="0"
         aria-label="滚动查看架构差异"
       >
-        <table aria-label="架构差异" class="compareTable" style={{ "--models": p.entries.length }}>
+        <table
+          aria-label="架构差异"
+          class="compareTable"
+          data-layers={layers() || undefined}
+          style={{ "--models": p.entries.length }}
+        >
           <thead>
             <tr>
-              <th scope="col">{layers() ? "主干层" : "对比项"}</th>
+              <th scope="col">
+                {layers() ? "主干层" : "对比项"}
+                <Show when={layers() && p.entries.length > 1}>
+                  <span class="mt-1 hidden text-caption font-normal text-soft max-[521px]:block">
+                    左右滑动
+                  </span>
+                </Show>
+              </th>
               <For each={p.entries}>
                 {(e, i) => (
                   <th scope="col" data-column={e.m.id}>
@@ -620,12 +745,12 @@ function Detail(p: Props) {
                       <a href={"#/" + e.m.id}>{e.label} ↗</a>
                       {p.entries.length > 1 &&
                         (i() === 0 ? (
-                          <span class="rounded-md border border-primary-border bg-primary-soft px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          <span class="rounded-md border border-primary-border bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary">
                             基准
                           </span>
                         ) : (
                           <button
-                            class={cn(button, "px-2 py-0.5 text-[11px] text-soft hover:text-ink")}
+                            class={cn(button, "px-2 py-0.5 text-caption text-soft hover:text-ink")}
                             onClick={() => base(e.m.id)}
                           >
                             设为基准
@@ -640,7 +765,7 @@ function Detail(p: Props) {
                         class="mt-2 w-full"
                         sameWidth
                         searchable={e.m.layers.length > 20}
-                        triggerClass="h-8 w-full text-caption"
+                        triggerClass="h-auto w-full text-caption max-sm:gap-1 max-sm:px-1.5 [&>span]:text-left [&>span]:text-balance [&>span]:break-keep [&>span]:whitespace-normal"
                         choices={e.m.layers.map((l) => ({
                           id: String(l.index),
                           label: "L" + l.index,
@@ -648,7 +773,8 @@ function Detail(p: Props) {
                             l.attention +
                             " · " +
                             (l.experts ? "MoE" : "Dense") +
-                            (l.memory ? " · Engram" : ""),
+                            (inLoop(e.m, l) ? " · 循环" : "") +
+                            (l.ple ? " · PLE" : l.memory ? " · Engram" : ""),
                         }))}
                       />
                     </Show>
@@ -674,8 +800,10 @@ function Detail(p: Props) {
           <Show when={count() === 0 && p.entries.length > 1}>
             <tbody>
               <tr>
-                <td colspan={p.entries.length + 1} class="py-8 text-center text-soft">
-                  当前{layers() ? "层结构" : "规格"}字段未发现差异。权重内容和训练方式未参与比较。
+                <td colspan={p.entries.length + 1} class="py-8 text-soft">
+                  <span class="sticky left-3.5 inline-block max-w-[calc(100vw-72px)]">
+                    当前{layers() ? "层结构" : "规格"}字段未发现差异。权重内容和训练方式未参与比较。
+                  </span>
                 </td>
               </tr>
             </tbody>
@@ -686,10 +814,12 @@ function Detail(p: Props) {
             fallback={
               <tbody>
                 <tr>
-                  <th scope="row">估算口径</th>
+                  <th scope="row" class="align-top">
+                    <span class="inline-flex min-h-9 items-center pointer-coarse:min-h-10">估算口径</span>
+                  </th>
                   <For each={p.entries}>
                     {(e) => (
-                      <td>
+                      <td class="align-top">
                         <Breakdown e={e} />
                       </td>
                     )}
@@ -707,7 +837,7 @@ function Detail(p: Props) {
                             </a>
                           )}
                         </Show>
-                        <small class="block font-mono text-faint" title={e.m.sha256}>
+                        <small class="block font-mono text-caption text-faint" title={e.m.sha256}>
                           SHA-256 · {e.m.sha256.slice(0, 12)}
                         </small>
                       </td>
@@ -717,14 +847,27 @@ function Detail(p: Props) {
               </tbody>
             }
           >
-            <OperatorDiff entries={p.entries} state={p.state} />
+            <OperatorLinks
+              entries={p.entries}
+              state={p.state}
+              onSelect={(id, layer) => {
+                choose(id, layer)
+                requestAnimationFrame(showOperators)
+              }}
+            />
+            <OperatorDiff
+              columns={opColumns()}
+              diff={p.state.diff}
+              count={operators().length}
+              differences={opCount()}
+            />
           </Show>
         </table>
       </div>
       <p class="border-t border-line bg-surface-subtle px-4 py-2.5 text-caption leading-5 text-soft">
         — 表示该结构不适用或未建模。
         {layers()
-          ? "执行位置从 0 开始。算子按逻辑节点 ID 对齐，比较输出维度、依赖和重复次数。"
+          ? "执行位置从 0 开始。按 Decode 逻辑节点 ID 对齐，比较输出维度、依赖和重复次数。未比较后端实现与实际运行性能。"
           : "未声明表示配置未提供可识别的字段。上下文取配置上限。参数按文本主干主要矩阵估算，含记忆表，不含视觉塔和草稿分支，B 表示十亿。"}
       </p>
     </div>
@@ -758,18 +901,23 @@ function LayerStrip(p: { e: Entry }) {
 function Breakdown(p: { e: Entry }) {
   const result = parameters(p.e.m)
   return (
-    <details class="text-caption leading-5 text-soft">
-      <summary class="font-medium text-ink transition-colors hover:text-primary">参数分项与计算范围</summary>
-      <p class="my-2">{result.scope}</p>
-      <div class="mb-1 text-right text-[11px] text-faint">总量 / 每 Token 激活</div>
-      {result.parts.map((v) => (
-        <div class="flex flex-wrap justify-between gap-x-3 border-t border-line-subtle py-1.5">
-          <span class="text-body">{v.label}</span>
-          <span class="font-mono text-ink tabular-nums">
-            {v.total.toLocaleString("en-US")} / {v.active.toLocaleString("en-US")}
-          </span>
-        </div>
-      ))}
-    </details>
+    <Disclosure label="参数分项与计算范围" class="@container text-caption leading-5 text-soft">
+      <p class="mt-1 mb-2">{result.scope}</p>
+      <Show when={result.parts.length > 0}>
+        <div class="mb-1 hidden text-right @[18rem]:block">总量 / 每 Token 激活</div>
+        {result.parts.map((v) => (
+          <div class="flex flex-wrap justify-between gap-x-3 border-t border-line-subtle py-1.5">
+            <span class="text-body">{v.label}</span>
+            <div class="grid w-full grid-cols-[auto_1fr] gap-x-1 text-right @[18rem]:ml-auto @[18rem]:flex @[18rem]:w-auto">
+              <span class="text-left @[18rem]:hidden">总量</span>
+              <span class="font-mono text-ink">{v.total.toLocaleString("en-US")}</span>
+              <span class="text-left @[18rem]:hidden">激活</span>
+              <span class="hidden @[18rem]:inline">/</span>
+              <span class="font-mono text-ink">{v.active.toLocaleString("en-US")}</span>
+            </div>
+          </div>
+        ))}
+      </Show>
+    </Disclosure>
   )
 }

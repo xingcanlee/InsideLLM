@@ -128,10 +128,19 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       break
     }
     case "engram": {
+      const hash = (count: number) =>
+        add(
+          "hash",
+          "N-gram hash",
+          String(count),
+          {},
+          undefined,
+          String.raw`i_{n,j}=H_{n,j}(t_{p-n+1},\ldots,t_p)`,
+        )
       if (l.ple && m.gated) {
         const g = m.gated,
           h = x()
-        const ids = add("hash", "N-gram hash", String((g.max - 1) * g.heads))
+        const ids = hash((g.max - 1) * g.heads)
         const e = add("table", "Embedding", String(g.pleWidth), { ids })
         const gate = add(
           "gate",
@@ -157,18 +166,34 @@ export function graphFor(m: Model, l: Layer, step: Step, phase: Phase) {
       const h = x(),
         mem = m.memory!,
         n = mem.heads * (mem.max - 1)
-      const ids = add("hash", "N-gram hash", String(n))
+      const ids = hash(n)
       const lookup = add("table", "Embedding", n + " \\times " + mem.width, { ids })
-      const flat = add("flat", m.hy4 ? "Lookup RMSNorm" : "Flatten", String(n * mem.width), { lookup })
+      const flat = add(
+        "flat",
+        m.hy4 ? "Lookup RMSNorm" : "Flatten",
+        String(n * mem.width),
+        { lookup },
+        undefined,
+        m.hy4
+          ? String.raw`x=\operatorname{RMSNorm}(\operatorname{vec}(E))`
+          : String.raw`x=\operatorname{vec}(E)`,
+      )
       const kv = add("kv", "Wkv", String(5 * m.dim), { flat })
-      const key = add("key", "Split K", dimension(m), { kv })
+      const key = add(
+        "key",
+        "Split K",
+        dimension(m),
+        { kv },
+        undefined,
+        String.raw`K=\operatorname{Split}_{K}([K;V])`,
+      )
       const v = add(
         "value",
         m.hy4 ? "V RMSNorm" : "Shared V",
         d,
         { kv },
         undefined,
-        m.hy4 ? "v=\\operatorname{RMSNorm}(V)" : undefined,
+        m.hy4 ? "v=\\operatorname{RMSNorm}(V)" : String.raw`v=\operatorname{Split}_{V}([K;V])`,
       )
       const channel = add(
         "channel",

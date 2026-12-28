@@ -207,3 +207,16 @@ export function inputRole(op: Op, key: string, port: Port) {
   if (port.node.startsWith("mean")) return "层前残差均值"
   return roles[key]
 }
+
+const axes: Record<string, string> = {
+  N: "历史位置或缓存槽数",
+  H: "查询头数",
+  W: "窗口内有效位置数",
+  K: "可见键数",
+  B: "候选块数",
+  k: "每个索引头选中的块数",
+}
+
+export function shapeSymbols(shape: string) {
+  return [...new Set(shape.match(/\b[HKNWBk]\b/g))].map((key) => key + " 为" + axes[key]).join("，")
+}

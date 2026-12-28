@@ -3,17 +3,26 @@ import { computeBudget, formatBytes, formatContext } from "../../domain/attentio
 import type { LabLesson } from "../../domain/attention-lab/scenes"
 import { sharing } from "../../domain/mechanisms/flash"
 import { label, nameOf, pressed, type Layer, type Model } from "../../domain/model"
+import { Disclosure } from "../Disclosure"
 import { Formula } from "../Formula"
 import { badge, cn, inputStyle, segmented, segmentedItem } from "../styles"
 import { attentionColor } from "../tokens"
+import { estimateSpecKvBytes, type ArchSpec } from "./flow/spec"
 
-const PRESETS = [1, 8, 128, 4096, 131072, 1048576] as const
+const PRESETS = [1, 8, 128, 4096, 8192, 131072, 1048576]
 
 function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; contextLen: number }) {
   const attn = () => p.l.attention
   const isLinear = () => p.isRecurrent || attn() === "GDN" || attn() === "KDA"
   const isWindowOrHybrid = () =>
     !isLinear() && (attn() === "SWA" || attn() === "CSA" || attn() === "HCA" || attn() === "CSA2")
+  const slot = () => (p.contextLen - 1) % p.m.window
+  const visibleSlots = createMemo(() => {
+    if (!isWindowOrHybrid()) return []
+    const count = Math.min(p.m.window, 5)
+    const first = Math.min(Math.max(slot() - 2, 0), p.m.window - count)
+    return Array.from({ length: count }, (_, i) => first + i)
+  })
   const plan = createMemo(() => sharing(p.m, p.l))
   const consumers = createMemo(() =>
     p.m.layers.filter((t) => t.index > p.l.index && (t.kv === p.l.index || t.selection === p.l.index)),
@@ -30,7 +39,9 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
           {isLinear()
             ? "固定递归状态矩阵"
             : isWindowOrHybrid()
-              ? "环形窗口 + 长程缓存池"
+              ? attn() === "SWA"
+                ? "环形窗口"
+                : "环形窗口 + 长程缓存池"
               : "PagedAttention 分页块表"}
         </span>
       </div>
@@ -54,21 +65,21 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
                       />
                     ))}
                   </div>
-                  <span class="font-mono text-[10px] text-soft">h{h}</span>
+                  <span class="font-mono text-caption text-soft">h{h}</span>
                 </div>
               )}
             </For>
           </div>
           <div class="min-w-[180px] flex-1 space-y-1 text-body">
             <div>
-              每层仅维护固定张量 <Formula tex="H_v \times d_k \times d_v" />
+              递归状态 <Formula tex="H_v \times d_k \times d_v" />
               （当前模型{" "}
               <span class="font-mono text-ink">
                 {p.m.linear
                   ? `${p.m.linear.values} × ${p.m.linear.kWidth} × ${p.m.linear.vWidth}`
                   : `${p.m.heads} × ${p.m.width} × ${p.m.width}`}
               </span>
-              ）
+              ），另计短卷积历史
             </div>
             <p class="text-soft">
               无论上下文从 1 增长到 {formatContext(p.m.context)}，状态显存保持常数 <Formula tex="O(1)" />
@@ -85,25 +96,27 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
               环形滑窗写槽 <Formula tex="t \bmod W" />
             </span>
             <div class="flex flex-wrap items-center gap-1">
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((slot) => {
-                const win = Math.max(1, p.m.window || 4096)
-                const activeSlot = (p.contextLen - 1) % 8
-                return (
+              <For each={visibleSlots()}>
+                {(i) => (
                   <span
+                    aria-current={i === slot() ? "true" : undefined}
                     class={cn(
-                      "flex h-6 w-7 items-center justify-center rounded border font-mono text-[10px]",
-                      slot === activeSlot
+                      "flex h-7 min-w-7 items-center justify-center rounded border px-1 font-mono text-caption",
+                      i === slot()
                         ? "border-mech-linear bg-mech-linear font-bold text-primary-fg"
-                        : "border-mech-linear-pale bg-mech-linear-wash text-ink",
+                        : i < p.contextLen
+                          ? "border-mech-linear-pale bg-mech-linear-wash text-ink"
+                          : "border-line text-soft",
                     )}
-                    title={`Window size W=${win}`}
                   >
-                    {slot}
+                    {i}
                   </span>
-                )
-              })}
+                )}
+              </For>
             </div>
-            <span class="font-mono text-soft">W = {formatContext(p.m.window || 4096)}</span>
+            <span class="font-mono text-soft">
+              t = {p.contextLen - 1} · W = {p.m.window} · 写入槽 {slot()}
+            </span>
           </div>
 
           <Show when={attn() !== "SWA"}>
@@ -140,7 +153,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
             <div class="mb-1 font-medium text-ink">逻辑块（Logical Blocks）</div>
             <div class="flex gap-1">
               {["B0", "B1", "B2", "B3"].map((b) => (
-                <span class="flex-1 rounded border border-mech-attn-pale bg-mech-attn-wash py-1 text-center font-mono text-[11px] text-ink">
+                <span class="flex-1 rounded border border-mech-attn-pale bg-mech-attn-wash py-1 text-center font-mono text-caption text-ink">
                   {b}
                 </span>
               ))}
@@ -151,7 +164,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
           </span>
           <div class="rounded-lg border border-line bg-paper p-2">
             <div class="mb-1 font-medium text-ink">块映射表（Block Table）</div>
-            <div class="grid grid-cols-2 gap-1 font-mono text-[11px] text-body">
+            <div class="grid grid-cols-2 gap-1 font-mono text-caption text-body">
               <span>
                 <Formula tex="0 \to \#14" />
               </span>
@@ -176,7 +189,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
             <div class="flex gap-1">
               {["#03", "#07", "#14", "#29"].map((b) => (
                 <span
-                  class="flex-1 rounded border py-1 text-center font-mono text-[11px] text-ink"
+                  class="flex-1 rounded border py-1 text-center font-mono text-caption text-ink"
                   style={{
                     "border-color":
                       p.m.kvRank > 0 ? "var(--color-mech-linear-pale)" : "var(--color-mech-attn-pale)",
@@ -196,6 +209,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
 }
 
 export function MemoryPanel(p: {
+  example?: ArchSpec
   lesson: LabLesson
   contextLen: number
   kvGroups?: number | null
@@ -204,49 +218,135 @@ export function MemoryPanel(p: {
   const m = () => p.lesson.m
   const l = () => p.lesson.l
 
-  const presets = createMemo(() => {
-    const maxCtx = m().context
-    const filtered = PRESETS.filter((v) => v <= maxCtx)
-    if (!filtered.includes(maxCtx as (typeof PRESETS)[number])) {
-      return [...filtered, maxCtx]
-    }
-    return [...filtered]
-  })
+  const modelTitle = () => `${nameOf(m())} · ${label(l())} · ${l().attention}`
+  const presets = createMemo(() => [...PRESETS.filter((n) => n < m().context), m().context])
+  const budgetAt = (n: number) => computeBudget(p.lesson, n, p.kvGroups ?? undefined)
+  const currentBudget = createMemo(() => budgetAt(p.contextLen))
 
-  const currentBudget = createMemo(() => computeBudget(p.lesson, p.contextLen, p.kvGroups ?? undefined))
+  const indexNote = createMemo(() => {
+    const b = currentBudget()
+    const plan = sharing(m(), l())
+    if (plan.reuseTopK) return `直接复用 L${plan.index} 的 Top-K`
+    if (b.candidatePoolEntries) return `候选池上限 ${formatContext(b.candidatePoolEntries)} 项`
+    if (b.indexerScoredEntries) return "单步筛选需遍历的索引条目数"
+    if (l().attention === "CSA" || l().attention === "CSA2") return "尚无已完成的压缩槽"
+    if (l().attention === "QSA" || l().attention === "DSA") return "暂无可筛选的完整历史块"
+    return null
+  })
+  const readNote = createMemo(() => {
+    const b = currentBudget()
+    if (b.isRecurrent) return "递归矩阵与短卷积历史"
+    const a = l().attention
+    if (a === "QSA" || a === "MSA")
+      return `选中块至多 ${b.mainReadUpperBound - b.windowEntries} 个位置 + 当前块 ${b.windowEntries}`
+    if (b.windowEntries) {
+      const extra = b.mainReadUpperBound - b.windowEntries
+      return `局部窗口 ${b.windowEntries}` + (extra ? ` + 长程读取 ${extra}` : "")
+    }
+    return "单步最多参与主注意力打分的位置数"
+  })
 
   const scaleBars = createMemo(() => {
-    const maxCtx = m().context
-    const points = [
-      { key: "1", label: "1", ctx: 1, active: false },
-      { key: "4k", label: "4K", ctx: Math.min(4096, maxCtx), active: false },
-      { key: "cur", label: `当前 (${formatContext(p.contextLen)})`, ctx: p.contextLen, active: true },
-      { key: "max", label: `最大 (${formatContext(maxCtx)})`, ctx: maxCtx, active: false },
-    ]
-    const evaluated = points.map((pt) => ({
-      ...pt,
-      budget: computeBudget(p.lesson, pt.ctx, p.kvGroups ?? undefined),
+    const max = m().context
+    const spec = p.example
+    const lengths = [...new Set([1, Math.min(4096, max), p.contextLen, max])].sort((a, b) => a - b)
+    const rows = lengths.map((n) => ({
+      active: n === p.contextLen,
+      label: n % 1024 === 0 ? formatContext(n) : n.toLocaleString("en-US"),
+      bytes: spec
+        ? estimateSpecKvBytes(spec, n)
+        : n === p.contextLen
+          ? currentBudget().storageBytes
+          : budgetAt(n).storageBytes,
     }))
-    const peak = Math.max(1, ...evaluated.map((e) => e.budget.storageBytes))
-    return evaluated.map((e) => ({
-      ...e,
-      ratio: Math.max(3, Math.round((e.budget.storageBytes / peak) * 100)),
-    }))
+    const peak = Math.max(1, ...rows.map((row) => row.bytes))
+    return rows.map((row) => ({ ...row, width: (row.bytes / peak) * 100 }))
   })
 
-  return (
-    <section class="p-5 max-sm:p-3.5" aria-label="单层显存与访存预算">
-      <div class="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
-        <div>
-          <h3 class="text-subhead font-semibold tracking-[-0.014em] text-ink">单层显存与访存预算</h3>
-          <p class="mt-1 text-caption text-soft">
-            参照 {nameOf(m())} · {label(l())}（{l().attention}），按 BF16 等效字节估算单层主存储与单步 Decode
-            读宽
-          </p>
+  const layout = () => (
+    <PhysicalLayoutDiagram
+      m={m()}
+      l={l()}
+      isRecurrent={currentBudget().isRecurrent}
+      contextLen={p.contextLen}
+    />
+  )
+  const modelStats = () => (
+    <>
+      <p class="mb-4 text-caption text-soft">
+        单层主缓存或递归状态与单步 Decode 读取上限，不含索引存储、分页开销与临时张量。
+      </p>
+      <Show when={p.kvGroups != null}>
+        <p class="mb-4 text-caption text-primary">
+          模拟使用 {p.kvGroups} 个 KV 头，参照模型实际为 {m().kvHeads} 个。
+        </p>
+      </Show>
+      <div
+        class={cn(
+          "mb-6 grid grid-cols-1 divide-y divide-line-subtle sm:divide-x sm:divide-y-0",
+          indexNote() ? "sm:grid-cols-3" : "sm:grid-cols-2",
+        )}
+      >
+        <div class="pb-3 sm:pr-5 sm:pb-0">
+          <div class="text-caption text-soft">{currentBudget().reusesLongKV ? "本层新增存储" : "主存储"}</div>
+          <div class="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+            <span class="font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
+              {formatBytes(currentBudget().storageBytes)}
+            </span>
+            <Show
+              when={
+                !currentBudget().reusesLongKV &&
+                !currentBudget().isRecurrent &&
+                currentBudget().savingRatio > 1.05
+              }
+            >
+              <span class="font-mono text-caption font-semibold text-status-ok-fg">
+                MHA 基线为其 {currentBudget().savingRatio.toFixed(1)} 倍
+              </span>
+            </Show>
+          </div>
+          <div class="mt-1 text-caption text-balance text-soft">
+            {currentBudget().storageLabel} · {currentBudget().complexityLabel}
+          </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <div class={segmented}>
+        <Show when={indexNote()}>
+          <div class="py-3 sm:px-5 sm:py-0">
+            <div class="text-caption text-soft">本层索引打分</div>
+            <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
+              {currentBudget().indexerScoredEntries.toLocaleString("en-US")} 项
+            </div>
+            <div class="mt-1 text-caption text-soft">{indexNote()}</div>
+          </div>
+        </Show>
+        <div class="pt-3 sm:pt-0 sm:pl-5">
+          <div class="text-caption text-soft">主注意力读取上限</div>
+          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
+            {currentBudget().isRecurrent
+              ? "1 份固定状态"
+              : `${currentBudget().mainReadUpperBound.toLocaleString("en-US")} 个位置`}
+          </div>
+          <div class="mt-1 text-caption text-soft">{readNote()}</div>
+        </div>
+      </div>
+    </>
+  )
+  return (
+    <section class="p-5 max-sm:p-3.5" aria-label="单层显存与访存预算">
+      <div class="mb-4 space-y-2.5 border-b border-line-subtle pb-3">
+        <h3 class="text-subhead font-semibold text-ink">
+          {p.example ? `${p.example.title} · 示例单层` : modelTitle()} · BF16
+        </h3>
+        <div class="flex flex-wrap items-start gap-2 text-caption">
+          <span class="inline-flex min-h-8 items-center gap-1 text-body" aria-live="polite">
+            上下文 <b class="font-mono font-semibold text-ink">{p.contextLen.toLocaleString("en-US")}</b>{" "}
+            tokens
+          </span>
+          <div
+            role="group"
+            aria-label="上下文长度预设"
+            class={cn(segmented, "max-w-full flex-wrap max-sm:[&>button]:px-1.5")}
+          >
             <For each={presets()}>
               {(val) => (
                 <button
@@ -260,123 +360,113 @@ export function MemoryPanel(p: {
               )}
             </For>
           </div>
-          <label class="inline-flex items-center gap-1.5 text-caption text-soft">
-            <span>自定义</span>
+          <Disclosure
+            label="自定义"
+            compact
+            class="w-21 text-body sm:flex sm:w-44 sm:gap-2 sm:[&>summary]:shrink-0"
+          >
             <input
               type="number"
+              inputmode="numeric"
               min={1}
               max={m().context}
               value={p.contextLen}
               aria-label="自定义上下文长度"
-              class={cn(inputStyle, "h-8 w-24 px-2 text-right font-mono text-caption")}
+              class={cn(inputStyle, "h-8 w-21 px-2 text-right font-mono text-caption")}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return
+                e.preventDefault()
+                e.currentTarget.closest("details")?.querySelector("summary")?.focus()
+              }}
               onChange={(e) => {
-                const n = Math.round(e.currentTarget.valueAsNumber)
-                if (Number.isFinite(n) && n >= 1) {
-                  p.onChangeContext(Math.min(m().context, Math.max(1, n)))
-                } else {
-                  e.currentTarget.value = String(p.contextLen)
-                }
+                const input = e.currentTarget
+                const n = input.valueAsNumber
+                const next = Number.isInteger(n) && n >= 1 ? Math.min(n, m().context) : p.contextLen
+                input.value = String(next)
+                p.onChangeContext(next)
               }}
             />
-          </label>
+          </Disclosure>
         </div>
       </div>
 
-      {/* Hairline-divided KPI strip — zero nested boxed cards inside dialog */}
-      <div class="mb-6 grid grid-cols-1 divide-y divide-line-subtle sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        <div class="pb-3 sm:pr-5 sm:pb-0">
-          <div class="text-caption text-soft">主存储（BF16 等效）</div>
-          <div class="mt-1.5 flex items-baseline gap-2">
-            <span class="font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-              {formatBytes(currentBudget().storageBytes)}
+      <Show when={p.example} fallback={modelStats()}>
+        {(spec) => (
+          <div class="mb-4">
+            <span class="text-caption text-soft">
+              {spec().arch === "delta" ? "递归状态与短卷积历史" : "图中示例的主缓存"}
             </span>
-            <Show when={currentBudget().savingRatio > 1.05}>
-              <span class="font-mono text-caption font-semibold text-status-ok-fg">
-                较 MHA 省 {currentBudget().savingRatio.toFixed(1)}×
-              </span>
+            <div class="mt-1 font-mono text-display font-semibold text-ink">
+              {formatBytes(estimateSpecKvBytes(spec(), p.contextLen))}
+            </div>
+            <Show when={spec().arch !== "delta"}>
+              <p class="mt-1 text-caption text-soft">
+                {spec().arch === "csa2"
+                  ? `源层 L${spec().ownerLayer} 的滑窗与长程 KV，下游层复用长程 KV。`
+                  : spec().arch === "csa"
+                    ? `最多 ${spec().window} 个本地位置，每 ${spec().ratio} 个位置增加 1 个长程槽。`
+                    : spec().arch === "swa"
+                      ? `最多保留最近 ${spec().window} 个位置。`
+                      : `每个位置 ${spec().archKvPerToken.toLocaleString("en-US")} 个元素。`}
+              </p>
             </Show>
           </div>
-          <div class="mt-1 text-caption text-soft">
-            {currentBudget().storageLabel} · {currentBudget().complexityLabel}
+        )}
+      </Show>
+      <Show
+        when={!currentBudget().isRecurrent}
+        fallback={
+          <p class="mb-5 text-caption text-body">
+            状态大小固定。相同长度下，常规 MHA 缓存随上下文增长至{" "}
+            <b class="font-mono text-ink">
+              {formatBytes(
+                p.example ? p.example.mhaKvPerToken * 2 * p.contextLen : currentBudget().baselineBytes,
+              )}
+            </b>
+            。
+          </p>
+        }
+      >
+        <div class="mb-6 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-x-2 text-caption">
+            <span class="font-semibold text-ink">主存储随上下文变化</span>
+            <span class="font-mono text-soft">
+              {p.example ? "参照模型上限" : "模型上限"} {formatContext(m().context)}
+            </span>
           </div>
-        </div>
-
-        <div class="py-3 sm:px-5 sm:py-0">
-          <div class="text-caption text-soft">本层索引打分</div>
-          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-            {currentBudget().indexerScoredEntries > 0
-              ? `${formatContext(currentBudget().indexerScoredEntries)} 项`
-              : "0（无本层索引）"}
-          </div>
-          <div class="mt-1 text-caption text-soft">
-            {currentBudget().candidatePoolEntries > 0
-              ? `候选池上限 ${formatContext(currentBudget().candidatePoolEntries)} 项`
-              : currentBudget().indexerScoredEntries > 0
-                ? "单步筛选需遍历的索引条目数"
-                : currentBudget().isRecurrent
-                  ? "递归状态机无需索引筛选"
-                  : "直接读取全部或复用上游 Top-K"}
-          </div>
-        </div>
-
-        <div class="pt-3 sm:pt-0 sm:pl-5">
-          <div class="text-caption text-soft">主注意力读取上限</div>
-          <div class="mt-1.5 font-mono text-display font-semibold tracking-[-0.02em] text-ink tabular-nums">
-            {currentBudget().isRecurrent
-              ? "1 份固定状态"
-              : `${formatContext(currentBudget().mainReadUpperBound)} pos`}
-          </div>
-          <div class="mt-1 text-caption text-soft">
-            {currentBudget().windowEntries > 0 && currentBudget().longEntries > 0
-              ? `局部窗口 ${formatContext(currentBudget().windowEntries)} + 长程池 ${formatContext(currentBudget().longEntries)}`
-              : currentBudget().windowEntries > 0
-                ? `局部窗口上限 ${formatContext(currentBudget().windowEntries)}`
-                : `单步最多参与主注意力打分的槽数`}
-          </div>
-        </div>
-      </div>
-
-      <div class="mb-6 space-y-2.5">
-        <div class="flex items-center justify-between text-caption">
-          <span class="font-semibold text-ink">单层 BF16 等效存储随上下文变化</span>
-          <span class="font-mono text-soft">模型上限 {formatContext(m().context)}</span>
-        </div>
-        <div class="grid gap-2">
-          <For each={scaleBars()}>
-            {(row) => (
-              <div class="grid grid-cols-[108px_minmax(0,1fr)_84px] items-center gap-2.5 text-caption">
-                <span
-                  class={cn("truncate font-mono", row.active ? "font-semibold text-primary" : "text-soft")}
-                >
-                  {row.label}
-                </span>
-                <div class="h-2.5 overflow-hidden bg-surface-muted">
-                  <div
-                    class="h-full transition-[width] duration-200 ease-out"
-                    style={{
-                      width: `${row.ratio}%`,
-                      "background-color": row.active
-                        ? "var(--color-primary)"
-                        : attentionColor(currentBudget().isRecurrent ? "GDN" : l().attention),
-                      opacity: row.active ? 1 : 0.6,
-                    }}
-                  />
+          <div class="grid gap-2">
+            <For each={scaleBars()}>
+              {(row) => (
+                <div class="grid grid-cols-[112px_minmax(0,1fr)_74px] items-center gap-2.5 text-caption">
+                  <span class={cn("font-mono", row.active ? "font-semibold text-primary" : "text-soft")}>
+                    {row.active && "当前 "}
+                    {row.label}
+                  </span>
+                  <div class="h-2.5 overflow-hidden bg-surface-muted">
+                    <div
+                      class="h-full min-w-px motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out"
+                      style={{
+                        width: `${row.width}%`,
+                        "background-color": row.active
+                          ? "var(--color-primary)"
+                          : attentionColor(l().attention),
+                        opacity: row.active ? 1 : 0.6,
+                      }}
+                    />
+                  </div>
+                  <span class="text-right font-mono text-ink tabular-nums">{formatBytes(row.bytes)}</span>
                 </div>
-                <span class="text-right font-mono text-ink tabular-nums">
-                  {formatBytes(row.budget.storageBytes)}
-                </span>
-              </div>
-            )}
-          </For>
+              )}
+            </For>
+          </div>
         </div>
-      </div>
-
-      <PhysicalLayoutDiagram
-        m={m()}
-        l={l()}
-        isRecurrent={currentBudget().isRecurrent}
-        contextLen={p.contextLen}
-      />
+      </Show>
+      <Show when={p.example} fallback={layout()}>
+        <Disclosure class="border-t border-line-subtle" label="查看参照模型估算" meta={modelTitle()}>
+          {modelStats()}
+          {layout()}
+        </Disclosure>
+      </Show>
     </section>
   )
 }

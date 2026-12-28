@@ -24,7 +24,11 @@ export function CanvasFullscreenButton(p: { fullscreen?: boolean; onFullscreen: 
   )
 }
 
-export type CanvasControls = { reveal: (x: number, y: number, width: number, height: number) => void }
+export type CanvasControls = {
+  fit: () => void
+  reveal: (x: number, y: number, width: number, height: number) => void
+  focusBox: (x: number, y: number, width: number, height: number) => void
+}
 export function DiagramCanvas(p: {
   width: number
   height: number
@@ -109,6 +113,18 @@ export function DiagramCanvas(p: {
       return
     select(surface).call(behavior.translateTo, x + w / 2, y + h / 2)
   }
+  function focusBox(x: number, y: number, w: number, h: number) {
+    const { clientWidth: width, clientHeight: height } = surface
+    const k = Math.min((width - 24) / w, (height - 24) / h, Math.max(1.15, zoomTransform(surface).k))
+    if (k <= 0) return
+    select(surface).call(
+      behavior.transform,
+      zoomIdentity
+        .translate(width / 2, height / 2)
+        .scale(k)
+        .translate(-x - w / 2, -y - h / 2),
+    )
+  }
   function adjust(by: number) {
     select(surface).call(behavior.scaleBy, by)
   }
@@ -117,7 +133,7 @@ export function DiagramCanvas(p: {
     () => {
       const node = select(surface)
       node.call(behavior).on("dblclick.zoom", null)
-      p.controls?.({ reveal })
+      p.controls?.({ fit, reveal, focusBox })
       let frame = 0
       const observer = new ResizeObserver(() => {
         // A transform does not resize the canvas. Only row layout can change
@@ -163,7 +179,8 @@ export function DiagramCanvas(p: {
           p.contentHeight !== undefined || p.docked
             ? cn(
                 "gap-2 border-b border-line bg-paper/95 px-3 py-1.5 backdrop-blur-sm max-sm:px-1.5",
-                p.docked && "flex-wrap",
+                p.docked &&
+                  "flex-wrap max-[380px]:gap-1 max-[380px]:[&_.fullscreenToggle]:w-6 max-[380px]:[&_.zoomBar_button]:w-6 max-[380px]:[&_.zoomBar_span]:w-9",
               )
             : cn(
                 "rounded-xl border border-line bg-paper/90 p-0.5 shadow-sm backdrop-blur-md",

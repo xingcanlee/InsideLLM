@@ -46,6 +46,8 @@ const linear = {
   linear_num_value_heads: positive,
   linear_value_head_dim: positive,
   linear_conv_kernel_dim: positive,
+  output_gate_type: z.enum(["sigmoid", "silu", "swish"]).optional(),
+  linear_allow_neg_eigval: z.boolean().optional(),
 }
 const hybrid = { ...linear, ...routes, num_experts: positive, shared_expert_intermediate_size: positive }
 const schedule = z.array(z.union([z.literal(0), z.literal(1)]))
@@ -307,12 +309,17 @@ const config = z.discriminatedUnion("model_type", [
   base.extend({
     ...v4,
     model_type: z.literal("deepseek_v4"),
+    scoring_func: z.literal("sqrtsoftplus"),
+    norm_topk_prob: z.literal(true),
+    swiglu_limit: positive,
     num_hash_layers: positive,
     compress_ratios: z.array(z.union([z.literal(0), z.literal(4), z.literal(128)])),
   }),
   base.extend({
     ...ds,
     model_type: z.literal("deepseek_v32"),
+    scoring_func: z.literal("sigmoid"),
+    norm_topk_prob: z.literal(true),
     qk_nope_head_dim: positive,
     kv_lora_rank: positive,
     v_head_dim: positive,

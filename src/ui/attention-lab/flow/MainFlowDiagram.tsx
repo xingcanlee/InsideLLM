@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web"
 import { Match, Show, Switch } from "solid-js"
 import type { Phase } from "../../../domain/model"
-import { DiagramCanvas } from "../../DiagramCanvas"
+import { DiagramCanvas, type CanvasControls } from "../../DiagramCanvas"
 import {
   CacheStack,
   FlowDefs,
@@ -13,6 +13,8 @@ import {
   VectorBar,
   WeightBox,
   svgTextStyle,
+  sampleScores,
+  sampleWeights,
 } from "./FlowPrimitives"
 import { fmtComma, type ArchSpec, type DrillId, type NodeInspectInfo } from "./spec"
 import { ExtendedFlowContent } from "./ExtendedFlows"
@@ -85,13 +87,13 @@ function RightAttentionColumn(p: {
           y={139}
           w={scoreW}
           h={22}
-          values={[0.32, 0.9, 0.46, 0.14, 0.68]}
+          values={sampleScores}
           tone="orange"
           stacked={isPrefill() ? 3 : 2}
           inspect={{
             id: "scores",
             title: isPrefill() ? "因果注意力分数矩阵" : "单步注意力分数向量",
-            shapeTex: isPrefill() ? "N \\times L" : "1 \\times L",
+            shapeTex: p.scoreDimTex,
             detail: isPrefill()
               ? "Prefill 阶段对整段序列并行计算下三角因果点积，未来词元位置掩码为负无穷。"
               : "Decode 阶段仅用当前单步查询与历史缓存条目点积打分。",
@@ -112,7 +114,7 @@ function RightAttentionColumn(p: {
           fill="var(--color-ink)"
           style={svgTextStyle(12.5, 700)}
         >
-          注意力权重
+          权重示意
         </text>
         <SvgMath
           x={scoreX - 10}
@@ -128,16 +130,16 @@ function RightAttentionColumn(p: {
           y={250}
           w={scoreW}
           h={22}
-          values={[0.06, 0.94, 0.18, 0.04, 0.36]}
+          values={sampleWeights(s().arch === "csa" || s().arch === "csa2")}
           tone="blue"
           stacked={isPrefill() ? 3 : 2}
           inspect={{
             id: "weights",
             title: "归一化注意力权重",
-            shape: isPrefill() ? "每行和为 1" : "概率分布和为 1",
+            shape: s().arch === "csa" || s().arch === "csa2" ? "含 Sink 后总和为 1" : "每行和为 1",
             detail:
               s().arch === "csa" || s().arch === "csa2"
-                ? "稀疏长程槽、近距滑窗与可学习 Sink 共享同一 Softmax 分母。"
+                ? "长程槽、近距滑窗与可学习 Sink 共享同一 Softmax 分母。"
                 : "经 Softmax 将打分转换为概率分布，用于对历史 Value 加权聚合。",
           }}
           onInspect={p.onInspect}
@@ -152,7 +154,24 @@ function RightAttentionColumn(p: {
         <FlowWire d={`M ${mulValCx} ${mulValCy + 17} L ${mulValCx} 382`} tone="slate" />
 
         {/* Per-head output + Concat */}
-        <VectorBar x={scoreX + 18} y={384} w={scoreW - 36} h={17} segments={5} tone="teal" stacked={2} />
+        <VectorBar
+          x={scoreX + 18}
+          y={384}
+          w={scoreW - 36}
+          h={17}
+          segments={5}
+          tone="teal"
+          stacked={2}
+          inspect={{
+            id: "head-readout",
+            title: p.inverseRope ? "加权读出与逆旋转" : "逐头加权读出",
+            shapeTex: `${isPrefill() ? "N" : "1"} \\times ${s().qHeads} \\times ${s().vHeadDim}`,
+            detail: p.inverseRope
+              ? `按概率加权求和，再对 ${s().ropeDim} 维位置通道执行逆旋转。`
+              : "每个查询头分别加权汇总可见位置的 Value。",
+          }}
+          onInspect={p.onInspect}
+        />
         <SvgMath
           x={scoreX + 10}
           y={393}
@@ -163,7 +182,21 @@ function RightAttentionColumn(p: {
           size={11}
         />
 
-        <VectorBar x={scoreX + 10} y={408} w={scoreW - 20} h={17} segments={6} tone="blue" />
+        <VectorBar
+          x={scoreX + 10}
+          y={408}
+          w={scoreW - 20}
+          h={17}
+          segments={6}
+          tone="blue"
+          inspect={{
+            id: "joined-heads",
+            title: "多头拼接",
+            shapeTex: `${isPrefill() ? "N" : "1"} \\times ${fmtComma(s().qHeads * s().vHeadDim)}`,
+            detail: `将 ${s().qHeads} 个查询头的读出结果沿通道拼接，每个头输出 ${s().vHeadDim} 维。`,
+          }}
+          onInspect={p.onInspect}
+        />
         <text
           x={scoreX + scoreW - 4}
           y={420}
@@ -178,7 +211,7 @@ function RightAttentionColumn(p: {
           y={416}
           w={92}
           align="right"
-          tex={isPrefill() ? "N \\times (h \\cdot d_k)" : "1 \\times (h \\cdot d_k)"}
+          tex={`${isPrefill() ? "N" : "1"} \\times (h \\cdot d_v)`}
           color="var(--color-soft)"
           size={10.5}
         />
@@ -303,7 +336,136 @@ function InputTokenNode(p: {
   )
 }
 
+// The compressed attention variants have the same projection layout.
+// The shared long-range cache and the per-layer window diverge after this point.
+function CompressionProjections(p: {
+  spec: ArchSpec
+  phase: Phase
+  onInspect: (info: NodeInspectInfo | null, pin?: boolean) => void
+}) {
+  const s = () => p.spec
+  const shared = () => s().arch === "csa2"
+  const sequence = () => (p.phase === "prefill" ? "N" : "1")
+  const rows = (n: number) => `${sequence()} \\times ${fmtComma(n)}`
+  return (
+    <>
+      <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
+      <FlowWire d="M 130 298 L 146 298 L 146 382 L 164 382" tone="teal" />
+      <WeightBox
+        x={168}
+        y={124}
+        w={48}
+        h={44}
+        tex="W^{DQ}"
+        dimTex="d \times d_q"
+        tone="orange"
+        inspect={{
+          id: "q-down",
+          title: "查询降维投影",
+          shapeTex: `${fmtComma(s().dim)} \\to ${fmtComma(s().qRank)}`,
+          detail: "先将隐藏状态映射到低秩查询空间，供各查询头共用。",
+        }}
+        onInspect={p.onInspect}
+      />
+      <FlowWire d="M 218 146 L 236 146" tone="orange" />
+      <VectorBar
+        x={240}
+        y={135}
+        w={58}
+        segments={3}
+        tone="orange"
+        topTex={p.phase === "prefill" ? "C^Q" : "c_t^Q"}
+        bottomTex={rows(s().qRank)}
+        inspect={{
+          id: "q-latent",
+          title: "查询潜变量",
+          shapeTex: rows(s().qRank),
+          detail: "每个词元生成一个低秩向量，再投影到各查询头。",
+        }}
+        onInspect={p.onInspect}
+      />
+      <FlowWire d="M 300 146 L 318 146" tone="blue" />
+      <WeightBox
+        x={322}
+        y={124}
+        w={48}
+        h={44}
+        tex="W^{UQ}"
+        dimTex="d_q \times d_k"
+        tone="blue"
+        stacked={2}
+        stackLabel={`\\times ${s().qHeads}`}
+        inspect={{
+          id: "q-up",
+          title: "查询头投影",
+          shapeTex: `${fmtComma(s().qRank)} \\to ${s().qHeads} \\times ${s().headDim}`,
+          detail: "各头从同一潜变量中投影出独立的查询向量。",
+        }}
+        onInspect={p.onInspect}
+      />
+      <FlowWire d="M 380 146 L 398 146" tone="blue" />
+      <VectorBar
+        x={402}
+        y={135}
+        w={92}
+        segments={4}
+        tailSegments={1}
+        tailTone="orange"
+        tone="blue"
+        stacked={2}
+        topTex={p.phase === "prefill" ? "Q" : shared() ? "q_t^{(l)}\\text{ (本层独立)}" : "q_t"}
+        bottomTex={p.phase === "prefill" ? "N \\times H_q \\times d_k" : "H_q \\times d_k"}
+        inspect={{
+          id: "main-q",
+          title: "本层查询",
+          shapeTex: `${sequence()} \\times ${s().qHeads} \\times ${s().headDim}`,
+          detail: `各头的查询包含 ${s().ropeDim} 维旋转位置分量，用于与可见键打分。`,
+        }}
+        onInspect={p.onInspect}
+      />
+      <WeightBox
+        x={168}
+        y={360}
+        w={48}
+        h={44}
+        tex="W^{KV}"
+        tone="teal"
+        inspect={{
+          id: "kv-weight",
+          title: "共享 KV 投影",
+          shapeTex: `${fmtComma(s().dim)} \\to ${s().kvRank}`,
+          detail: "每个位置投影出一条由多个查询头共享的 KV 向量。",
+        }}
+        onInspect={p.onInspect}
+      />
+      <FlowWire d="M 218 382 L 240 382" tone="teal" />
+      <VectorBar
+        x={244}
+        y={371}
+        w={94}
+        segments={5}
+        tone="teal"
+        topTex={p.phase === "prefill" ? "C=H W^{KV}" : "c_t = h_t W^{KV}"}
+        bottomTex={rows(s().kvRank)}
+        inspect={{
+          id: "window-kv",
+          title: "当前 KV 向量",
+          shapeTex: rows(s().kvRank),
+          detail: shared()
+            ? `本层保留独立滑窗，长程缓存由 L${s().ownerLayer} 写入。`
+            : "本地滑窗按位置保留 KV，长程分支按步长形成压缩槽。",
+        }}
+        onInspect={p.onInspect}
+      />
+    </>
+  )
+}
+
+export const flowOriginY = 48
+
 export function MainFlowDiagram(p: {
+  controls: (c: CanvasControls) => void
+  onViewport: (width: number) => void
   spec: ArchSpec
   phase: Phase
   stage: number
@@ -323,7 +485,9 @@ export function MainFlowDiagram(p: {
   return (
     <DiagramCanvas
       width={1220}
-      originY={48}
+      originY={flowOriginY}
+      controls={p.controls}
+      onViewport={p.onViewport}
       height={
         s().arch === "csa" || s().arch === "csa2" ? 576 : isPrefill() && s().arch !== "rope" ? 510 : 550
       }
@@ -738,7 +902,7 @@ export function MainFlowDiagram(p: {
               tailTone="orange"
               tone="blue"
               stacked={2}
-              topTex="q_t = [q^C, q^R]"
+              topTex={s().noPE ? "q_t = [q^C, q^S]" : "q_t = [q^C, q^R]"}
               bottomTex={`H_q \\times ${s().headDim}`}
             />
 
@@ -752,8 +916,8 @@ export function MainFlowDiagram(p: {
               tailSegments={1}
               tailTone="orange"
               tone="teal"
-              topTex="c_t^{KV},\; k_t^R"
-              bottomTex={`1 \\times (${s().kvRank} + ${s().ropeDim})`}
+              topTex={s().noPE ? "c_t^{KV}, k_t^S" : "c_t^{KV}, k_t^R"}
+              bottomTex={`1 \\times (${s().kvRank} + ${s().keyWidth})`}
             />
           </Reveal>
 
@@ -774,13 +938,15 @@ export function MainFlowDiagram(p: {
                 label: tok,
                 highlighted: i === 5,
               }))}
-              footerTex={`T \\times (${s().kvRank} + ${s().ropeDim})`}
+              footerTex={`T \\times (${s().kvRank} + ${s().keyWidth})`}
               footerNote="单条低秩潜变量替代全部头 K / V"
               inspect={{
                 id: "mla-cache",
                 title: "MLA 共享低秩潜变量缓存",
-                shape: `每词 ${s().kvRank} + ${s().ropeDim} 维`,
-                detail: `彻底合并 Key/Value 缓存，${s().kvSavingText}。尾部 ${s().ropeDim} 维为解耦 RoPE 位置键。`,
+                shape: `每词 ${s().kvRank} + ${s().keyWidth} 维`,
+                detail: s().noPE
+                  ? `尾部 ${s().keyWidth} 维为共享键（NoPE），Q 和 K 均不做旋转。`
+                  : `彻底合并 Key/Value 缓存，${s().kvSavingText}。尾部 ${s().keyWidth} 维为解耦 RoPE 位置键。`,
               }}
               onInspect={p.onInspect}
             />
@@ -829,9 +995,11 @@ export function MainFlowDiagram(p: {
             dimOutput={isDim(4)}
             scoreDimTex={isPrefill() ? `H_q \\times N \\times N` : `H_q (${s().qHeads}) \\times T`}
             scoreFormulaTex={
-              isPrefill()
-                ? "\\frac{q^C(K^C)^\\top + S^R}{\\sqrt{d_k}}"
-                : "\\frac{q_{\\mathrm{abs}} C^\\top + S^R}{\\sqrt{d_k}}"
+              s().noPE
+                ? "\\frac{q^C(K^C)^\\top + S^S}{\\sqrt{d_k}}"
+                : isPrefill()
+                  ? "\\frac{q^C(K^C)^\\top + S^R}{\\sqrt{d_k}}"
+                  : "\\frac{q_{\\mathrm{abs}} C^\\top + S^R}{\\sqrt{d_k}}"
             }
             qWireStartX={500}
             qWireY={150}
@@ -848,57 +1016,7 @@ export function MainFlowDiagram(p: {
           <InputTokenNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
           <Reveal show={st() >= 0} dim={isDim(0)}>
-            <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
-            <FlowWire d="M 130 298 L 146 298 L 146 382 L 164 382" tone="teal" />
-
-            <WeightBox x={168} y={124} w={48} h={44} tex="W^{DQ}" dimTex="d \times d_q" tone="orange" />
-            <FlowWire d="M 218 146 L 236 146" tone="orange" />
-            <VectorBar
-              x={240}
-              y={135}
-              w={58}
-              segments={3}
-              tone="orange"
-              topTex="c_t^Q"
-              bottomTex={`1 \\times ${fmtComma(s().qRank)}`}
-            />
-            <FlowWire d="M 300 146 L 318 146" tone="blue" />
-            <WeightBox
-              x={322}
-              y={124}
-              w={48}
-              h={44}
-              tex="W^{UQ}"
-              dimTex="d_q \times d_k"
-              tone="blue"
-              stacked={2}
-              stackLabel={`\\times ${s().qHeads}`}
-            />
-            <FlowWire d="M 380 146 L 398 146" tone="blue" />
-            <VectorBar
-              x={402}
-              y={135}
-              w={92}
-              segments={4}
-              tailSegments={1}
-              tailTone="orange"
-              tone="blue"
-              stacked={2}
-              topTex="q_t = c_t^Q W^{UQ}"
-              bottomTex="H_q \times d_k"
-            />
-
-            <WeightBox x={168} y={360} w={48} h={44} tex="W^{KV}" tone="teal" />
-            <FlowWire d="M 218 382 L 240 382" tone="teal" />
-            <VectorBar
-              x={244}
-              y={371}
-              w={94}
-              segments={5}
-              tone="teal"
-              topTex="c_t = h_t W^{KV}"
-              bottomTex={`1 \\times ${s().kvRank}`}
-            />
+            <CompressionProjections spec={s()} phase={p.phase} onInspect={p.onInspect} />
           </Reveal>
 
           <Show when={st() === 0}>
@@ -924,16 +1042,18 @@ export function MainFlowDiagram(p: {
               y={206}
               w={128}
               h={72}
-              title="序列重叠压缩器"
+              title={s().hca ? "分层压缩器" : "序列重叠压缩器"}
               subtitle={`${s().ratio} 倍步长门控压缩`}
               tone="teal"
               drillLabel="展开重叠压缩"
-              onClick={() => p.onDrill("compressor")}
+              onClick={s().hca ? undefined : () => p.onDrill("compressor")}
               inspect={{
                 id: "csa-compressor",
-                title: "序列重叠压缩器",
+                title: s().hca ? "分层压缩器" : "序列重叠压缩器",
                 shape: `每 ${s().ratio} 词压为 1 条长程槽`,
-                detail: "点击展开查看 8 词重叠窗口（步长 4）与逐通道门控 Softmax 池化原理。",
+                detail: s().hca
+                  ? "完整分组形成长程槽，全部已完成槽参与注意力。"
+                  : "点击展开查看 8 词重叠窗口（步长 4）与逐通道门控 Softmax 池化原理。",
               }}
               onInspect={p.onInspect}
             />
@@ -950,15 +1070,15 @@ export function MainFlowDiagram(p: {
               tailSegments={2}
               tailTone="orange"
               rows={[
-                { labelTex: "c_1^{\\mathrm{Comp}}", dim: st() >= 2 },
-                { labelTex: "c_2^{\\mathrm{Comp}}", highlighted: st() >= 2 },
-                { labelTex: "c_3^{\\mathrm{Comp}}", dim: st() >= 2 },
+                { labelTex: "c_1^{\\mathrm{Comp}}", dim: !s().hca && st() >= 2 },
+                { labelTex: "c_2^{\\mathrm{Comp}}", highlighted: !s().hca && st() >= 2 },
+                { labelTex: "c_3^{\\mathrm{Comp}}", dim: !s().hca && st() >= 2 },
               ]}
               footerTex={`N_c \\times (${s().contentDim} + ${s().ropeDim})`}
               inspect={{
                 id: "csa-comp-cache",
                 title: "压缩长程 KV 缓存",
-                shape: `条目数缩减为 T / ${s().ratio}`,
+                shapeTex: String.raw`N_c=\lfloor T/${s().ratio}\rfloor`,
                 detail: `每条长程槽包含 ${s().contentDim} 维内容 + ${s().ropeDim} 维旋转位置分量，K/V 共享同一存储。`,
               }}
               onInspect={p.onInspect}
@@ -972,17 +1092,26 @@ export function MainFlowDiagram(p: {
               y={200}
               w={108}
               h={78}
-              title={`稀疏 Top-${s().topK}`}
-              subtitle="轻量索引器筛选"
+              title={s().hca ? "全部已完成槽" : `稀疏 Top-${s().topK}`}
+              subtitle={s().hca ? "无需索引器" : "轻量索引器筛选"}
               tone="orange"
               drillLabel="展开索引打分"
-              onClick={() => p.onDrill("indexer")}
-              inspect={{
-                id: "csa-indexer",
-                title: "Lightning Indexer 稀疏选择",
-                shape: `${s().indexHeads} 索引头 · 选 Top-${s().topK}`,
-                detail: "独立低维 ReLU 索引器快速打分，主注意力只读取最相关的 Top-K 长程槽。",
-              }}
+              onClick={s().hca ? undefined : () => p.onDrill("indexer")}
+              inspect={
+                s().hca
+                  ? {
+                      id: "hca-completed",
+                      title: "全部已完成槽",
+                      shapeTex: String.raw`N_c=\lfloor (t+1)/${s().ratio}\rfloor`,
+                      detail: "每个完成压缩的长程槽都参与本层注意力，无需执行 Top-K 筛选。",
+                    }
+                  : {
+                      id: "csa-indexer",
+                      title: "Lightning Indexer 稀疏选择",
+                      shape: `${s().indexHeads} 索引头 · 选 Top-${s().topK}`,
+                      detail: "独立低维 ReLU 索引器快速打分，主注意力只读取最相关的 Top-K 长程槽。",
+                    }
+              }
               onInspect={p.onInspect}
             />
           </Reveal>
@@ -1033,7 +1162,7 @@ export function MainFlowDiagram(p: {
               w={104}
               h={46}
               title="拼接 KV"
-              subtitleTex={`(K+W) \\times d_k`}
+              subtitleTex={s().hca ? `(N_c+W) \\times d_k` : `(K+W) \\times d_k`}
               tone="slate"
             />
 
@@ -1047,8 +1176,8 @@ export function MainFlowDiagram(p: {
             dimScores={isDim(4)}
             showOutput={st() >= 5}
             dimOutput={isDim(5)}
-            scoreDimTex={`H_q \\times ${s().topK + s().window}`}
-            scoreFormulaTex="\frac{Q_t (K^{\mathrm{CSA}})^\top}{\sqrt{d_k}}"
+            scoreDimTex={s().hca ? `H_q \\times (N_c+W)` : `H_q \\times ${s().topK + s().window}`}
+            scoreFormulaTex={String.raw`\frac{Q_t (K^{\mathrm{${s().hca ? "HCA" : "CSA"}}})^\top}{\sqrt{d_k}}`}
             qWireStartX={502}
             qWireY={146}
             kWireX={884}
@@ -1056,6 +1185,7 @@ export function MainFlowDiagram(p: {
             vWireX={872}
             vWireY={352}
             lowRankWo
+            inverseRope
             onInspect={p.onInspect}
           />
 
@@ -1076,57 +1206,7 @@ export function MainFlowDiagram(p: {
           <InputTokenNode spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
           <Reveal show={st() >= 0} dim={isDim(0)}>
-            <FlowWire d="M 130 298 L 146 298 L 146 146 L 164 146" tone="blue" />
-            <FlowWire d="M 130 298 L 146 298 L 146 382 L 164 382" tone="teal" />
-
-            <WeightBox x={168} y={124} w={48} h={44} tex="W^{DQ}" dimTex="d \times d_q" tone="orange" />
-            <FlowWire d="M 218 146 L 236 146" tone="orange" />
-            <VectorBar
-              x={240}
-              y={135}
-              w={58}
-              segments={3}
-              tone="orange"
-              topTex="c_t^Q"
-              bottomTex={`1 \\times ${fmtComma(s().qRank)}`}
-            />
-            <FlowWire d="M 300 146 L 318 146" tone="blue" />
-            <WeightBox
-              x={322}
-              y={124}
-              w={48}
-              h={44}
-              tex="W^{UQ}"
-              dimTex="d_q \times d_k"
-              tone="blue"
-              stacked={2}
-              stackLabel={`\\times ${s().qHeads}`}
-            />
-            <FlowWire d="M 380 146 L 398 146" tone="blue" />
-            <VectorBar
-              x={402}
-              y={135}
-              w={92}
-              segments={4}
-              tailSegments={1}
-              tailTone="orange"
-              tone="blue"
-              stacked={2}
-              topTex="q_t^{(l)}\text{ (本层独立)}"
-              bottomTex="H_q \times d_k"
-            />
-
-            <WeightBox x={168} y={360} w={48} h={44} tex="W^{KV}" tone="teal" />
-            <FlowWire d="M 218 382 L 240 382" tone="teal" />
-            <VectorBar
-              x={244}
-              y={371}
-              w={94}
-              segments={5}
-              tone="teal"
-              topTex="c_t\text{ (源层写一次)}"
-              bottomTex={`1 \\times ${s().kvRank}`}
-            />
+            <CompressionProjections spec={s()} phase={p.phase} onInspect={p.onInspect} />
 
             <FlowWire
               d="M 342 382 L 368 382 L 368 242 L 494 242"
@@ -1146,7 +1226,7 @@ export function MainFlowDiagram(p: {
               tone="teal"
               tailSegments={2}
               tailTone="orange"
-              badgeText="跨层只读"
+              badgeText="槽位示意"
               rows={[
                 { labelTex: "B_0\\;[\\#0..1]", dim: st() >= 1 },
                 { labelTex: "B_1\\;[\\#2..3]", highlighted: st() >= 1 },
@@ -1157,7 +1237,7 @@ export function MainFlowDiagram(p: {
                 id: "csa2-shared-kv",
                 title: `L${s().ownerLayer} 全局共享长程 KV 池`,
                 shape: "写入 1 份 · 多层只读共享",
-                detail: "大幅削减多层重复存储的全局 KV 显存，1M 上下文全局 KV 显存可控在 1GB 内。",
+                detail: `每 ${s().ratio} 个位置形成一个长程槽，同组下游层从源层读取。`,
               }}
               onInspect={p.onInspect}
             />
@@ -1170,20 +1250,26 @@ export function MainFlowDiagram(p: {
               y={192}
               w={120}
               h={84}
-              title={st() >= 2 ? `层级重筛 Top-${s().topK}` : "块级候选池"}
+              title={
+                s().reindexLayer === null
+                  ? `共享 Top-${s().topK}`
+                  : st() >= 2
+                    ? `重筛 Top-${s().topK}`
+                    : "块级候选池"
+              }
               subtitle={
-                st() >= 2
-                  ? `L${s().ownerLayer} / L${s().reindexLayer} / L${s().reuseLayer}`
+                st() >= 2 || s().reindexLayer === null
+                  ? s().badges[0].text
                   : `块最大分 (${fmtComma(s().candidatePoolSize)})`
               }
               tone="orange"
-              drillLabel="展开跨层与候选池"
+              drillLabel="展开跨层共享"
               onClick={() => p.onDrill("crosslayer")}
               inspect={{
                 id: "csa2-hierarchy",
-                title: "CSA2 层级稀疏候选池与复用",
-                shape: `候选池上限 ${fmtComma(s().candidatePoolSize)} 槽`,
-                detail: "点击展开 L20 源层、L24 重筛层、L26 零索引复用层的完整跨层数据流。",
+                title: "CSA2 跨层共享",
+                shape: s().badges[1].text,
+                detail: s().subtitle,
               }}
               onInspect={p.onInspect}
             />
@@ -1266,7 +1352,7 @@ export function MainFlowDiagram(p: {
               x={610}
               y={606}
               w={1040}
-              tex={`\\text{全局 KV：} L_{${s().ownerLayer}}\\text{ 写一次跨层复用 }(-75\\%) \\quad\\cdot\\quad W^O_a \\cdot W^O_b:\\; ${s().woDenseM.toFixed(1)}\\mathrm{M} \\to ${s().woFactorizedM.toFixed(1)}\\mathrm{M}\\;(-${s().woSavingPct}\\%)`}
+              tex={`\\text{全局 KV：} L_{${s().ownerLayer}}\\text{ 写入，同组复用 } \\quad\\cdot\\quad W^O_a \\cdot W^O_b:\\; ${s().woDenseM.toFixed(1)}\\mathrm{M} \\to ${s().woFactorizedM.toFixed(1)}\\mathrm{M}\\;(-${s().woSavingPct}\\%)`}
               color="var(--color-body)"
               size={12}
             />

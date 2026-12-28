@@ -14,13 +14,15 @@ export function ffnGraph(m: Model, l: Layer, h: Port, add: Add, ops: Op[]) {
   let weights: Port | undefined,
     hidden = h
   if (l.experts) {
+    const biased = m.router === "sigmoid" || m.router === "sqrtsoftplus"
+    const groups = m.routerGroups
     const scores = add(
       "router",
-      m.flash ? "Sqrt-Softplus" : m.router === "sigmoid" ? "Sigmoid router" : "Router",
+      m.router === "sqrtsoftplus" ? "Sqrt-Softplus" : m.router === "sigmoid" ? "Sigmoid router" : "Router",
       String(l.experts),
       { h },
       undefined,
-      m.flash
+      m.router === "sqrtsoftplus"
         ? flashMath.route
         : m.router === "sigmoid"
           ? "s=\\sigma(W_r h)"
@@ -32,11 +34,15 @@ export function ffnGraph(m: Model, l: Layer, h: Port, add: Add, ops: Op[]) {
       ? add("table", "Token lookup", String(l.top), { token: add("token", "Token ID", "1") })
       : add(
           "top",
-          m.flash || m.router === "sigmoid" ? "Biased Top-K" : "Select Top-K",
+          groups ? "Group + Top-K" : biased ? "Biased Top-K" : "Select Top-K",
           String(l.top),
           { scores },
           undefined,
-          m.flash || m.router === "sigmoid" ? flashMath.select : undefined,
+          groups
+            ? String.raw`\begin{gathered}u=s+b,\quad a_g=\sum_{i\in\operatorname{Top2}(u_g)}u_i\\G=\operatorname{TopK}_{${groups.keep}}(a)\\\mathcal I=\operatorname{TopK}_{${l.top}}(u|_G)\end{gathered}`
+            : biased
+              ? flashMath.select
+              : undefined,
         )
     weights = add(
       "weights",
@@ -44,7 +50,7 @@ export function ffnGraph(m: Model, l: Layer, h: Port, add: Add, ops: Op[]) {
       String(l.top),
       { scores, indices },
       undefined,
-      m.flash || m.router === "sigmoid"
+      biased
         ? String.raw`w_i=${m.scale}s_i/\sum_{j\in\mathcal I}s_j`
         : m.router === "softmax"
           ? String.raw`w_i=\frac{e^{s_i}}{\sum_{j\in\mathcal I}e^{s_j}}`
@@ -110,6 +116,12 @@ export function ffnGraph(m: Model, l: Layer, h: Port, add: Add, ops: Op[]) {
               : "Shared expert",
           d,
           { h },
+          undefined,
+          plan.gatedShared
+            ? String.raw`y_s=\sigma(g(h))\,S(h)`
+            : l.shared > 1
+              ? String.raw`y_s=\sum_{i=1}^{${l.shared}} S_i(h)`
+              : String.raw`y_s=W_d^{s}\big(a_s(h)\odot u_s(h)\big)`,
         ),
       })
   }
