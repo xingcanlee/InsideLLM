@@ -21,7 +21,7 @@ pnpm dev
 
 默认打开 [本地站点](http://127.0.0.1:5173/)。浏览器无需 Python、权重、网络推理服务或加速卡。`pnpm build` 生成可部署到 GitHub Pages 的 `dist/`。执行 `pnpm preview` 即可在本地查看构建结果。
 
-[GitHub Actions](.github/workflows/ci.yml) 会在拉取请求和推送到 `master` 时运行 `pnpm check`、生产构建和 Chromium 端到端测试。`master` 通过全部检查后，工作流会将本次测试过的 `dist/` 发布到 GitHub Pages。也可以在 Actions 页面选择 `master` 手动重新发布。
+[GitHub Actions](.github/workflows/ci.yml) 会在拉取请求和推送到 `master` 时运行 `pnpm check` 并构建一次静态站点。Chromium、Firefox 和 WebKit 并行对同一份构建运行全量端到端测试。某个浏览器失败时，其他浏览器会继续测试，失败截图和 trace 按浏览器保留 7 天。`master` 通过全部检查后，工作流会将本次测试过的 `dist/` 发布到 GitHub Pages。也可以在 Actions 页面选择 `master` 手动重新发布。
 
 ## 比较模型架构
 
@@ -117,6 +117,9 @@ pnpm check             # 生成、文档、格式、Lint、类型、Vitest
 pnpm build             # 生成 dist/ 静态站
 pnpm exec playwright install chromium firefox webkit
 pnpm test:e2e          # 自动启动 Vite 预览并用 Chromium 检查构建结果
+pnpm test:e2e --grep @smoke  # 核心交互
+pnpm test:e2e models --grep dsv41  # 按文件和用例名筛选
+pnpm test:e2e --last-failed  # 重跑上次失败的用例
 ENGINE=firefox APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 ENGINE=webkit APP_URL=http://127.0.0.1:5173/ pnpm test:e2e
 pnpm check:sources     # 绕过缓存，联网核对固定版本的配置
@@ -130,6 +133,10 @@ pnpm update:model glm54           # 校验后更新清单并写入缓存
 可通过 `HF_ENDPOINT` 指定镜像。`HF_TOKEN` 仅发送给官方 `https://huggingface.co`，请勿将凭据写入仓库。[技术设计](docs/02-architecture.md)说明了模型适配与样式分工。
 
 更新时可用 `--rev <40 位提交 SHA>` 指定版本。运行后检查 `git diff` 中的清单和文档链接，复核实现与图中语义，再执行 `pnpm check` 和 `pnpm build`。常规构建不会自动升级版本。
+
+[浏览器用例](scripts/e2e/)按场景隔离，默认本地 4 个并行进程，CI 使用 2 个。可用 `pnpm test:e2e --workers=1` 串行排查。失败时在 `test-results/` 保留截图和 trace，按终端提示运行 `pnpm exec playwright show-trace <trace.zip 路径>` 查看操作记录。
+
+E2E 使用系统中文字体替代远程字体样式表，Linux 建议安装 `fonts-noto-cjk`。构建内的 Inter 和 JetBrains Mono 仍从本地站点加载。每个用例都检查未捕获的页面异常和意外的外部请求。
 
 需要使用本机 Chrome 可指定 `CHROME_CHANNEL=chrome`。变更模型清单、图拓扑或布局参数后重跑 `pnpm generate`。其他前端修改通过 Vite 热更新。生成目录与工具缓存均不入库。
 

@@ -13,7 +13,7 @@ InsideLLM 是一个纯前端静态构建的**本地交互式大模型架构浏�
   ```sh
   export PATH="$PWD/.tools/bin:$PATH"
   ```
-- **零外部运行时依赖**：浏览器端只加载静态产物，**严禁在运行时发起任何第三方网络请求**（`scripts/check-app.mjs` 会严格拦截并报错；仅允许本地 origin 与已配置字体源）。
+- **零外部运行时依赖**：浏览器端只加载静态产物，**严禁在运行时发起任何第三方网络请求**（`scripts/e2e/fixtures.mjs` 会严格拦截并报错；仅允许本地 origin 与已配置字体源）。
 - **事实边界绝对不可篡改**：
   - 所有模型结构、层数、维度与跨层共享关系均由 [models/index.json](models/index.json) 锁定 commit 与 SHA-256，实现出处锁定在 [docs/sources.json](docs/sources.json)。
   - **严禁臆造或修改模型配置、维度、层号或源码行号**。示意图（哈希、稀疏命中、路由 ID）必须保持确定性且明确标注为示意。
@@ -72,7 +72,7 @@ InsideLLM 是一个纯前端静态构建的**本地交互式大模型架构浏�
 - 改动图中文字或占位时按 [DESIGN.md](DESIGN.md) 第 1.3–1.4 节检查。覆盖无条件记忆层与有条件记忆层切换，以及推演步骤与公式抽屉同步，保留无障碍名称和键盘操作。
 
 ### 保护 E2E DOM 与可访问性契约
-`scripts/check-app.mjs`、`scripts/check-compare.mjs` 和 `scripts/check-layout.mjs` 依赖大量稳定的语义属性与选择器。**重构 UI 时严禁随意删除或改名以下挂钩**（如确需变更，必须同步更新测试并说明原因）：
+`scripts/e2e/` 中的用例依赖大量稳定的语义属性与选择器。**重构 UI 时严禁随意删除或改名以下挂钩**（如确需变更，必须同步更新测试并说明原因）：
 - 路由与关键属性：`data-home-model`、`data-layer`、`data-step`、`data-choice`、`data-region`、`data-trace`、`data-role`、`data-highlight`、`data-dependency`、`data-op`、`data-field`、`data-selected`、`data-fullscreen`、`data-attention-lab`
 - 关键结构类名与无障碍名称：`.homePage`、`.paper`、`.board`、`.detail`、`.inspector`、`.hotspot`、`.modelName`、`.choicePopup`、`.choiceItem`、`.controls button` 的 `aria-label`、按钮精确文案（如 `进入模型全景`、`重置筛选`、`全部层`）
 - 溢出检测目标：`body`、`.picture`、`.context`、`.blockHead`、`.bar`、`.node`、`.phase`、`.draftChain`、`.spec dl`（在 390px 与 1280px 宽度下必须满足 `scrollWidth <= clientWidth + 2`）。
