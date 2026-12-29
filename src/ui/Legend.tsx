@@ -70,12 +70,12 @@ export function Legend(p: View) {
   ]
   let dialog!: HTMLDialogElement
   return (
-    <div class="legend relative flex shrink-0 items-center justify-center gap-3 border-t border-line bg-paper px-2 py-1.5 text-caption text-body max-sm:gap-x-2">
-      <div class="flex min-w-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 max-sm:gap-x-2">
+    <div class="legend relative flex shrink-0 items-center justify-center gap-2 border-t border-line bg-paper px-2 py-1.5 text-caption text-body">
+      <div class="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-1 max-sm:gap-x-1">
         <For each={names}>
           {(name) => (
             <button
-              class="flex items-center gap-1.5 rounded-md px-1.5 py-1 font-medium text-body hover:bg-surface-hover hover:text-ink aria-pressed:bg-primary-soft aria-pressed:text-primary"
+              class="flex items-center gap-1 rounded-md px-1.5 py-1 font-medium whitespace-nowrap text-body hover:bg-surface-hover hover:text-ink aria-pressed:bg-primary-soft aria-pressed:text-primary"
               title={terms[name]}
               aria-label={name}
               aria-pressed={p.c.highlight() === name ? "true" : "false"}
