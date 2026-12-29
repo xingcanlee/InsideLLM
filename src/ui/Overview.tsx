@@ -17,14 +17,18 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
     step = (end - start) / m.draft.length
   return (
     <g transform={`translate(${x} ${y})`}>
-      <Target name="DSpark 输入抽取" hint="查看 DS0 主干输入抽取" action={() => p.c.jump(m.draft[0], "taps")}>
+      <Target
+        name="DSpark 隐状态抽取"
+        hint="查看 DS0 主干隐状态抽取"
+        action={() => p.c.jump(m.draft[0], "taps")}
+      >
         <path class="tileOutline" fill="var(--wash)" stroke="var(--mark)" d="M-48 -20H48V20H-48Z" />
         <text class="mid" y="5" fill="var(--accent)">
           DSpark
         </text>
       </Target>
       <text x="-48" y="41" class="note">
-        层前输入
+        层输入
       </text>
       <text x="18" y="41" class="note">
         {m.spark!.targets.map((i) => "L" + i).join(" / ")}
@@ -62,7 +66,7 @@ function DraftBranch(p: MapView & { x: number; y: number }) {
         <Wire dashed d={`M${33 - step} 0H-29`} />
         <Target
           name="Markov 采样"
-          hint="查看末级草稿的采样与置信度"
+          hint="查看末级 Draft 阶段的采样与置信度"
           action={() => p.c.jump(m.draft.at(-1)!, "head")}
         >
           <rect class="hotspot" x="-32" y="-14" width="64" height="48" rx="5" />
@@ -266,7 +270,7 @@ function CedHeading(p: MapView & { band: Panorama["bands"][number] }) {
       </Target>
       {heading.decoder && (
         <text class="note" x={compact ? width - x - 26 : left - x} text-anchor={compact ? "end" : "start"}>
-          L{heading.first - 1} 输出 → L{heading.first} 共享长程 KV
+          L{heading.first - 1} 输出 → L{heading.first} 共享全局 KV
         </text>
       )}
     </g>

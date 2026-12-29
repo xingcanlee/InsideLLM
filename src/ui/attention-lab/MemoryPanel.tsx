@@ -37,11 +37,11 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
           style={{ color: attentionColor(isLinear() ? "GDN" : attn()) }}
         >
           {isLinear()
-            ? "固定递归状态矩阵"
+            ? "固定循环状态矩阵"
             : isWindowOrHybrid()
               ? attn() === "SWA"
                 ? "环形窗口"
-                : "环形窗口 + 长程缓存池"
+                : "局部滑窗 + 全局 KV 池"
               : "PagedAttention 分页块表"}
         </span>
       </div>
@@ -72,7 +72,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
           </div>
           <div class="min-w-[180px] flex-1 space-y-1 text-body">
             <div>
-              递归状态 <Formula tex="H_v \times d_k \times d_v" />
+              循环状态 <Formula tex="H_v \times d_k \times d_v" />
               （当前模型{" "}
               <span class="font-mono text-ink">
                 {p.m.linear
@@ -93,7 +93,7 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
         <div class="space-y-2.5 text-caption">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-medium text-ink">
-              环形滑窗写槽 <Formula tex="t \bmod W" />
+              Ring Buffer 写入 <Formula tex="t \bmod W" />
             </span>
             <div class="flex flex-wrap items-center gap-1">
               <For each={visibleSlots()}>
@@ -115,19 +115,19 @@ function PhysicalLayoutDiagram(p: { m: Model; l: Layer; isRecurrent: boolean; co
               </For>
             </div>
             <span class="font-mono text-soft">
-              t = {p.contextLen - 1} · W = {p.m.window} · 写入槽 {slot()}
+              t = {p.contextLen - 1} · W = {p.m.window} · 写入 Slot {slot()}
             </span>
           </div>
 
           <Show when={attn() !== "SWA"}>
             <div class="flex flex-wrap items-center gap-1.5 border-t border-line-subtle pt-2">
-              <span class="font-medium text-ink">长程 KV 归属：</span>
+              <span class="font-medium text-ink">全局 KV 来源：</span>
               <span class={badge}>
                 {plan().producer
-                  ? `生产者 · ${label(p.l)}（本层写入长程池）`
+                  ? `源层 · ${label(p.l)}（本层写入全局 KV）`
                   : plan().reuseKV
-                    ? `消费者 · 复用 L${p.l.kv} KV`
-                    : `独立长程池 · ${p.l.ratio ? `${p.l.ratio}:1 压缩` : "完整"}`}
+                    ? `复用层 · 复用 L${p.l.kv} KV`
+                    : `独立全局 KV 池 · ${p.l.ratio ? `${p.l.ratio}:1 压缩` : "完整"}`}
               </span>
               <Show when={plan().reuseTopK}>
                 <span class={badge}>复用 L{p.l.selection} Top-K</span>
@@ -223,7 +223,7 @@ export function MemoryPanel(p: {
     if (plan.reuseTopK) return `直接复用 L${plan.index} 的 Top-K`
     if (b.candidatePoolEntries) return `候选池上限 ${formatContext(b.candidatePoolEntries)} 项`
     if (b.indexerScoredEntries) return "单步筛选需遍历的索引条目数"
-    if (l().attention === "CSA" || l().attention === "CSA2") return "尚无已完成的压缩槽"
+    if (l().attention === "CSA" || l().attention === "CSA2") return "尚无完整的压缩条目"
     if (l().attention === "QSA" || l().attention === "DSA") return "暂无可筛选的完整历史块"
     return null
   })
@@ -235,7 +235,7 @@ export function MemoryPanel(p: {
       return `选中块至多 ${b.mainReadUpperBound - b.windowEntries} 个位置 + 当前块 ${b.windowEntries}`
     if (b.windowEntries) {
       const extra = b.mainReadUpperBound - b.windowEntries
-      return `局部窗口 ${b.windowEntries}` + (extra ? ` + 长程读取 ${extra}` : "")
+      return `局部滑窗 ${b.windowEntries}` + (extra ? ` + 全局读取 ${extra}` : "")
     }
     return "单步最多参与主注意力打分的位置数"
   })
@@ -268,11 +268,11 @@ export function MemoryPanel(p: {
   const modelStats = () => (
     <>
       <p class="mb-3 text-caption text-soft">
-        单层主缓存或递归状态与单步 Decode 读取上限，不含索引存储、分页开销与临时张量。
+        单层主缓存或循环状态与单步 Decode 读取上限，不含索引存储、分页开销与临时张量。
       </p>
       <Show when={p.kvGroups != null}>
         <p class="mb-4 text-caption text-primary">
-          模拟使用 {p.kvGroups} 个 KV 头，参照模型实际为 {m().kvHeads} 个。
+          模拟使用 {p.kvGroups} 个 KV 头，参考模型实际为 {m().kvHeads} 个。
         </p>
       </Show>
       <div class="mb-5 divide-y divide-line-subtle">
@@ -333,7 +333,7 @@ export function MemoryPanel(p: {
         <div class="flex flex-wrap items-center gap-2 text-caption">
           <span class="mr-auto inline-flex min-h-8 items-center gap-1 text-body" aria-live="polite">
             上下文 <b class="font-mono font-semibold text-ink">{p.contextLen.toLocaleString("en-US")}</b>{" "}
-            tokens
+            Token
           </span>
           <div
             role="group"
@@ -383,7 +383,7 @@ export function MemoryPanel(p: {
         {(spec) => (
           <div class="mb-4">
             <span class="text-caption text-soft">
-              {spec().arch === "delta" ? "递归状态与短卷积历史" : "图中示例的主缓存"}
+              {spec().arch === "delta" ? "循环状态与短卷积历史" : "图中示例的主缓存"}
             </span>
             <div class="mt-1 font-mono text-display font-semibold text-ink">
               {formatBytes(estimateSpecKvBytes(spec(), p.contextLen))}
@@ -391,9 +391,9 @@ export function MemoryPanel(p: {
             <Show when={spec().arch !== "delta"}>
               <p class="mt-1 text-caption text-soft">
                 {spec().arch === "csa2"
-                  ? `源层 L${spec().ownerLayer} 的滑窗与长程 KV，下游层复用长程 KV。`
+                  ? `源层 L${spec().ownerLayer} 的滑窗与全局 KV，下游层复用全局 KV。`
                   : spec().arch === "csa"
-                    ? `最多 ${spec().window} 个本地位置，每 ${spec().ratio} 个位置增加 1 个长程槽。`
+                    ? `最多 ${spec().window} 个局部位置，每 ${spec().ratio} 个位置增加 1 条压缩条目。`
                     : spec().arch === "swa"
                       ? `最多保留最近 ${spec().window} 个位置。`
                       : `每个位置 ${spec().archKvPerToken.toLocaleString("en-US")} 个元素。`}
@@ -420,7 +420,7 @@ export function MemoryPanel(p: {
           <div class="flex flex-wrap items-center justify-between gap-x-2 text-caption">
             <span class="font-semibold text-ink">主存储随上下文变化</span>
             <span class="font-mono text-soft">
-              {p.example ? "参照模型上限" : "模型上限"} {formatContext(m().context)}
+              {p.example ? "参考模型上限" : "模型上限"} {formatContext(m().context)}
             </span>
           </div>
           <div class="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 gap-y-2">
@@ -451,7 +451,7 @@ export function MemoryPanel(p: {
         </div>
       </Show>
       <Show when={p.example} fallback={layout()}>
-        <Disclosure class="border-t border-line-subtle" label="查看参照模型估算" meta={modelTitle()}>
+        <Disclosure class="border-t border-line-subtle" label="查看参考模型估算" meta={modelTitle()}>
           {modelStats()}
           {layout()}
         </Disclosure>

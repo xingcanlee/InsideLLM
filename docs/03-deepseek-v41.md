@@ -1,6 +1,6 @@
 # 03 · DeepSeek-V4.1-Flash 模型依据和实现映射
 
-因果编码器与解码器（Causal Encoder-Decoder，CED）将文本主干分成两段。点击[全景](https://xingcanlee.github.io/InsideLLM/#/dsv41)中的分段标题可高亮对应的层。悬停或聚焦 L26，可分别追踪共享长程 KV 的来源 L20 和 Top-K 的来源 L24。
+因果编码器与解码器（Causal Encoder-Decoder，CED）将文本主干分成两段。点击[全景](https://xingcanlee.github.io/InsideLLM/#/dsv41)中的分段标题可高亮对应的层。悬停或聚焦 L26，可分别追踪共享全局 KV 的来源 L20 和 Top-K 的来源 L24。
 
 ## 版本和证据
 
@@ -14,15 +14,15 @@
 
 ## CED 与解码器滑窗重放
 
-[论文图 3](https://arxiv.org/pdf/2609.19969#page=7)和[第 2.2 节](https://arxiv.org/pdf/2609.19969#page=9)将文本主干等分。本站从 0 编号，因果编码器为 L0–L19，解码器为 L20–L39。[适配器](../scripts/adapters/deepseek.ts)对三个 V4.1 Flash 版本分别校验层数、解码段的 1:1 比例、唯一长程 KV 源和候选池来源。分界由主干层数和论文定义推导，不能单凭候选池位置推断 CED。
+[论文图 3](https://arxiv.org/pdf/2609.19969#page=7)和[第 2.2 节](https://arxiv.org/pdf/2609.19969#page=9)将文本主干等分。本站从 0 编号，因果编码器为 L0–L19，解码器为 L20–L39。[适配器](../scripts/adapters/deepseek.ts)对三个 V4.1 Flash 版本分别校验层数、解码段的 1:1 比例、唯一全局 KV 源和候选池来源。分界由主干层数和论文定义推导，不能单凭候选池位置推断 CED。
 
-- **长程 KV**　L20 将编码器末层 L19 的输出逐位置投影为解码器共享的长程 KV。L19 自己读取的 2:1 压缩槽仍来自 L14。L20 生成新缓存，之后的层可复用或重算 Top-K。
+- **全局 KV**　L20 将编码器末层 L19 的输出逐位置投影为解码器共享的全局 KV。L19 自己读取的 2:1 压缩条目仍来自 L14。L20 生成新缓存，之后的层可复用或重算 Top-K。
 - **滑窗 KV**　各层用自己的隐藏状态生成窗口。按[第 3.2.2 节](https://arxiv.org/pdf/2609.19969#page=20)的 Decoder SWA Bounded Replay 策略，在没有前缀缓存命中的单轮 Prefill 中，编码器和长程投影覆盖全部 N 个位置，解码器只对最后 `min(N, sliding_window)` 个位置逐层计算。超出窗口时，重放得到的滑窗状态是近似值，供后续解码使用。每个 Decode 新位置经过全部 40 层。
 - **参数估算**　论文报告 Prefill 和 Decode 每 Token 约激活 8B 和 16B 参数。站内按完整 Decode 主干的主要矩阵估算激活量。
 
 ## 1. 生成层计划
 
-全景保留完整的物理层与共享关系。论文中的 Full、Reindex、Reuse 分别对应计算长程 KV 和 Top-K、仅重算 Top-K、同时复用长程 KV 和 Top-K。L20 还负责生成候选池。
+全景保留完整的物理层与共享关系。论文中的 Full、Reindex、Reuse 分别对应计算全局 KV 和 Top-K、仅重算 Top-K、同时复用全局 KV 和 Top-K。L20 还负责生成候选池。
 
 `text_config` 给出 40 个主干层。`compress_ratios` 有 43 项，先截取前 40 项，剩余项不能扩展主干。设 i 为层号。当 ratio 非零时，分别查找截至第 i 层最近一次计算长程 KV 和 Top-K 的层，找不到或 KV 压缩比不匹配则构建失败。来源等于本层时创建生产端口，禁止自引用。
 
@@ -30,13 +30,13 @@
 | --- | --- | --- | --- |
 | 0、1 | 0 | 无共享路径 | 仅 SWA，1 另有 Engram |
 | 2、8、14 | 2 | 本层 / 本层 | 计算 2:1 压缩 KV 和 Top-K，L14 另有 Engram |
-| 3–7、9–13、15–19 | 2 | 组内首层 / 组内首层 | 复用各组首层的长程 KV 和 Top-K |
-| 20 | 1 | 20 / 20 | 计算 1:1 长程 KV 和 Top-K，提供候选池和索引键 |
+| 3–7、9–13、15–19 | 2 | 组内首层 / 组内首层 | 复用各组首层的全局 KV 和 Top-K |
+| 20 | 1 | 20 / 20 | 计算 1:1 全局 KV 和 Top-K，提供候选池和索引 Key |
 | 21–23 | 1 | 20 / 20 | 直接使用 20 的 Top-K |
 | 24、28、32、36 | 1 | 20 / 本层 | 在 L20 的候选池内重算 Top-K |
-| 其余 25–39 | 1 | 20 / 本组首层 | 复用 L20 的长程 KV 和本组首层的 Top-K |
+| 其余 25–39 | 1 | 20 / 本组首层 | 复用 L20 的全局 KV 和本组首层的 Top-K |
 
-“计算 KV”会选中 L2、L8、L14 和 L20。“计算 Top-K”还会选中 L24、L28、L32 和 L36。后四层在 L20 的候选池内重算 Top-K，因此属于“复用 KV”，不属于“全复用”。L26 有两条直接的跨层读取边，其候选块来源需沿 L24 的上游追踪。L21 不做候选过滤。
+“计算 KV”会选中 L2、L8、L14 和 L20。“计算 Top-K”还会选中 L24、L28、L32 和 L36。后四层在 L20 的候选池内重算 Top-K，因此属于“复用 KV”，不属于“复用 KV+Top-K”。L26 有两条直接的跨层读取边，其候选块来源需沿 L24 的上游追踪。L21 不做候选过滤。
 
 ```mermaid
 flowchart LR
@@ -53,9 +53,9 @@ flowchart LR
 
 - 所有主干层保留 128 的本地窗口。Q 和窗口 KV 分别归一化。压缩器直接从子层 RMSNorm 输出分支，与窗口投影并行。ratio 为 1 时，各层仍可复用或重算 Top-K。
 - 计算和重算 Top-K 时均使用 `weights_proj` 把 5120 维输入映射到 32 个头权重，查询来自归一化后的 Q latent。[重算 Top-K 示意图](figures/reselect.png)中候选块限制打分范围，后续复用层直接读取选择结果。
-- 每个查询头的 `attn_sink` 在 Softmax 分母中增加一项。加权聚合并逆旋转后，每组 8 个头拼成 4096 维向量，`wo_a` 独立投影到 1024 维。8 组拼成 8192 维后通过 `wo_b` 输出 5120 维。两级权重合计 75,497,472 个逻辑参数，仅统计输出投影。
-- [参考实现](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/inference/model.py#L724-L789)先用旋转前 latent 生成索引相关结果，压缩 KV 再进行 RoPE、量化和缓存写入。把窗口与历史的 KV 及位置集合拼接后执行稀疏注意力。压缩槽尚为空时历史读取为空。
-- [Ascend Indexer](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/indexer.py#L156-L224) 与 [vLLM 分派示例](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/deepseek_v41/amd/rocm.py#L884-L903)用于区分计算 KV 和 Top-K、重算 Top-K 与全复用。CSA2 是本项目给这组路径的展示名，原始配置仍显示各字段。不同平台的函数名不强行统一。
+- 每个查询头的 `attn_sink` 在 Softmax 分母中增加一项。加权聚合后执行 Inverse RoPE，每组 8 个头拼成 4096 维向量，`wo_a` 独立投影到 1024 维。8 组拼成 8192 维后通过 `wo_b` 输出 5120 维。两级权重合计 75,497,472 个参数，仅统计输出投影。
+- [参考实现](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214/blob/1589ebaad349c28fa53ee02584ff0b48c1728522/inference/model.py#L724-L789)先用旋转前 Latent 生成索引相关结果，压缩 KV 再进行 RoPE、量化和缓存写入。把窗口与历史的 KV 及位置集合拼接后执行稀疏注意力。压缩条目尚为空时历史读取为空。
+- [Ascend Indexer](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/indexer.py#L156-L224) 与 [vLLM 分发示例](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/deepseek_v41/amd/rocm.py#L884-L903)用于区分计算 KV 和 Top-K、重算 Top-K 与复用 KV+Top-K。CSA2 是本项目给这组路径的展示名，原始配置仍显示各字段。不同平台的函数名不强行统一。
 
 ## 3. Engram
 
@@ -96,6 +96,6 @@ flowchart LR
 | 边界 | 基础条件之外的判断 |
 | --- | --- |
 | [Attention → FFN](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/model.py#L1317-L1353) | 通用 mega_mhc 与直接写专家缓冲分开。后者要求对应方法存在、无 SP/PCP、MLP TP=1、token 数大于零且返回有效结果，否则仍可执行普通 mega_mhc。 |
-| [FFN → 下一层 Attention](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/model.py#L1354-L1375) | 调用者需具备状态和下一层。下一层有 Engram 时须先物化残差，0 → 1 和 13 → 14 被阻断。14 → 15 仍取决于其余条件。打包 QKV 另有检查。 |
+| [FFN → 下一层 Attention](https://github.com/vllm-project/vllm-ascend/blob/24b8321c5c08f495538513a1e410ffbbaa7f6cf2/vllm_ascend/models/deepseek_v41/model.py#L1354-L1375) | 调用者需具备状态和下一层。下一层有 Engram 时须先写回残差，0 → 1 和 13 → 14 被阻断。14 → 15 仍取决于其余条件。打包 QKV 另有检查。 |
 
 实现页直接列出与当前步骤相邻的融合边界。结构允许时列出运行限制，Engram 阻断跨层融合时解释原因，算子图不绘制该边界的融合虚线。未标注的路径不能推断为不支持，静态结果也不能证明内核已执行。

@@ -62,7 +62,7 @@ function absorb() {
   return entry(
     "DeepseekMLAForwardMixin.forward_absorb_core",
     "conditional",
-    "吸收式 MLA 的常规分支将查询、潜变量和可选索引交给注意力后端。融合与并行路径可能使用其他分支。",
+    "Absorbed MLA 的常规分支将 Q、Latent 和可选索引交给注意力后端。融合与并行路径可能使用其他分支。",
   )
 }
 
@@ -81,7 +81,9 @@ function mla(l: Layer) {
       entry(
         "DeepseekMLAForwardMixin.forward_absorb_prepare",
         "conditional",
-        shared ? "吸收式 MLA 的多流分支读取传入的 Top-K 索引。" : "吸收式 MLA 的多流分支调用索引器。",
+        shared
+          ? "Absorbed MLA 的双 Stream (TBO) 分支读取传入的 Top-K 索引。"
+          : "Absorbed MLA 的双 Stream (TBO) 分支调用 Indexer。",
       ),
       code(
         anchors.sglang["DeepseekV2AttentionMLA.__init__.setup"],
@@ -100,10 +102,10 @@ function mqa(l: Layer) {
       "MQALayer.forward",
       "compute",
       shared
-        ? `V4.1 的长程 KV 来自 L${l.kv}，Top-K 位置来自 L${l.selection}。`
+        ? `V4.1 的全局 KV 来自 L${l.kv}，Top-K 位置来自 L${l.selection}。`
         : l.attention === "SWA"
-          ? "窗口层调用 MQA 前向，不使用长程压缩分支。"
-          : "准备查询与缓存，调用注意力后端，再进行输出投影。",
+          ? "滑窗层调用 MQA 前向，不使用压缩 KV 分支。"
+          : "准备 Q 与缓存，调用注意力后端，再进行输出投影。",
     ),
   ]
   if (l.attention === "SWA") return refs
@@ -115,7 +117,7 @@ function mqa(l: Layer) {
         shared
           ? l.kv === l.index
             ? "常规准备路径按本层绑定的压缩器和索引器计算来源数据。"
-            : "本层只生成索引，长程 KV 由其他层提供。"
+            : "本层只生成索引，全局 KV 由其他层提供。"
           : l.attention === "HCA"
             ? "常规准备路径仅执行 KV 压缩。"
             : "常规准备路径执行索引和 KV 压缩。",
@@ -157,8 +159,8 @@ function deepseekResidual(m: Model, l: Layer, id: ResidualStep) {
             "mhc._combine",
             "conditional",
             id === "read" && l.index === 0
-              ? "首层没有上游预混合系数，常规分支直接归一化第一个残差流。"
-              : "使用上游预混合系数合并残差流。若上一步已完成归一化或量化，可直接使用其结果。",
+              ? "首层没有上游 pre 读出系数，常规分支直接归一化第一个残差流。"
+              : "使用上游 pre 读出系数合并残差流。若上一步已完成归一化或量化，可直接使用其结果。",
           )
         : entry(
             "DeepseekV4DecoderLayerBase.hc_pre",
@@ -175,14 +177,14 @@ function deepseekResidual(m: Model, l: Layer, id: ResidualStep) {
         ? entry(
             "mhc.run_attn_post",
             "compute",
-            "处理注意力写回。接收到可融合的输出时，可同时完成归约与下游归一化。",
+            "处理注意力写回。接收到可融合的输出时，可同时完成 AllReduce 与下游归一化。",
           )
         : entry(
             "mhc.run_moe_post",
             "compute",
             "处理专家输出写回。按返回值和设备能力判断是否融合专家结果合并。",
           ),
-    entry("HcUpdate.post", "dispatch", "按预混合系数来源及子层类型选择写回函数。"),
+    entry("HcUpdate.post", "dispatch", "按 pre 读出系数来源及子层类型选择写回函数。"),
     layer,
   ]
 }
@@ -237,7 +239,7 @@ function hyFlashResidual(m: Model, l: Layer, id: ResidualStep) {
               ? "首层直接读出注意力输入并归一化。"
               : l.memory !== null
                 ? "由条件记忆更新残差后读出注意力输入。此前已写回上一层的前馈输出。"
-                : "先合入上一层的前馈输出，再读出注意力输入并归一化。",
+                : "先累加上一层的前馈输出，再读出注意力输入并归一化。",
           inject: "注意力输出与写回门传给 iHC 内核，写回与前馈读出共用一次调用。",
           mix: "从注意力写回后的多流残差读出前馈输入，并做输入归一化。",
         }[id],
@@ -293,7 +295,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
           ? routed(
               "Glm4MoeLiteSparseMoeBlock.forward_normal",
               "Glm4MoeLiteSparseMoeBlock.forward",
-              "常规单流路径计算路由、选中专家及共享分支。",
+              "单 Stream 路径计算路由、选中专家及共享分支。",
             )
           : [entry("Glm4MoeLiteMLP.forward", "compute")]
       return id === "attn" ? mla(l) : []
@@ -303,7 +305,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
           ? routed(
               "Glm4MoeSparseMoeBlock.forward_normal",
               "Glm4MoeSparseMoeBlock.forward",
-              "常规单流路径计算路由、选中专家及共享分支。",
+              "单 Stream 路径计算路由、选中专家及共享分支。",
             )
           : [entry("Glm4MoeMLP.forward", "compute")]
       return id === "attn" ? projected("Glm4MoeAttention.forward_core", "Glm4MoeAttention.forward") : []
@@ -386,7 +388,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
           "partial",
           l.attention === "MSA"
             ? "稀疏分支额外传入索引 Q、K，索引 V 由配置决定。"
-            : "全注意力分支只传入 Q、K、V 和批次元数据。",
+            : "全注意力分支只传入 Q、K、V 和 Batch 元数据。",
         ),
       ]
     case "kimi_linear":
@@ -395,7 +397,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
           ? routed(
               "KimiK3MoE._forward_unfused",
               "KimiK3MoE.forward",
-              "展示非融合分支，融合投影或分片执行时另行分派。",
+              "展示非融合分支，融合投影或分片执行时另行 Dispatch。",
             )
           : [entry("KimiK3MLP.forward", "compute")]
       if (id !== "attn") return []
@@ -417,7 +419,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
           ? routed(
               "HYV3MoEFused._forward_single_stream",
               "HYV3MoEFused.forward",
-              "单流路径计算路由和专家结果，图捕获时可改走双流。",
+              "单 Stream 路径计算路由和专家结果，CUDA Graph 捕获时可改走双 Stream (TBO)。",
             )
           : [entry("HYV3FeedForward.forward", "compute")]
       return id === "attn" ? [entry("HYV3Attention.forward", "compute")] : []
@@ -430,7 +432,7 @@ export function sglangSources(m: Model, l: Layer, id: StepId): Implementation[] 
             entry(
               "HYV4Attention.forward_absorb_core",
               "dispatch",
-              "吸收式 MLA 将筛选出的 Top-K 索引传给父类处理。",
+              "Absorbed MLA 将筛选出的 Top-K 索引传给父类处理。",
             ),
             absorb(),
           ]

@@ -74,12 +74,12 @@ export function ImplementationPanel(p: View & { sources: Implementation[]; relat
       </div>
       <Show when={!m.loop && p.sources.some((source) => source.kind === "code")}>
         <p class="mb-3 text-caption leading-relaxed text-soft">
-          源码链接固定到所示提交。实际执行路径取决于后端和运行配置。
+          源码链接锁定至所示 commit。实际执行路径取决于后端和运行配置。
         </p>
       </Show>
       {m.spec.quantization && !m.checkpoint && (
         <div class="mb-3 text-caption leading-relaxed text-soft">
-          <span title={m.spec.sources.quantization}>检查点量化 · {m.spec.quantization}</span>
+          <span title={m.spec.sources.quantization}>Checkpoint 量化 · {m.spec.quantization}</span>
           {m.spec.expertQuantization && <span>，专家 {m.spec.expertQuantization}</span>}
           {m.spec.scale && <span>，缩放格式 {m.spec.scale}</span>}
           <p>具体权重是否量化取决于配置的适用范围与排除项。</p>

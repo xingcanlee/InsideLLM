@@ -68,14 +68,14 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
             aria-pressed={pressed(mode() === "overlap")}
             onClick={() => setMode("overlap")}
           >
-            2. 8 词重叠窗口（步长 4）
+            2. 8-Token 重叠窗口（步长 4）
           </button>
         </div>
 
         <Show when={mode() === "overlap"}>
           <div class="flex items-center gap-1.5 text-caption text-soft">
-            <span class="max-sm:sr-only">聚焦压缩槽</span>
-            <div class={segmented} role="group" aria-label="聚焦压缩槽位">
+            <span class="max-sm:sr-only">聚焦压缩条目</span>
+            <div class={segmented} role="group" aria-label="聚焦压缩条目">
               {([0, 1, 2] as const).map((sIdx) => (
                 <button
                   type="button"
@@ -83,7 +83,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   aria-pressed={pressed(focusSlot() === sIdx)}
                   onClick={() => setFocusSlot(sIdx)}
                 >
-                  {sIdx === 0 ? "槽 1 (1..4)" : sIdx === 1 ? "槽 2 (1..8)" : "槽 3 (5..12)"}
+                  {sIdx === 0 ? "条目 1 (1..4)" : sIdx === 1 ? "条目 2 (1..8)" : "条目 3 (5..12)"}
                 </button>
               ))}
             </div>
@@ -113,7 +113,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                 fill="var(--color-mech-draft)"
                 style={svgTextStyle(13, 700)}
               >
-                连续 4 个输入词元
+                连续 4 个输入 Token
               </text>
               <For each={TWELVE_TOKENS.slice(0, 4)}>
                 {(tok, idx) => (
@@ -175,7 +175,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                 fill="var(--color-mech-linear)"
                 style={svgTextStyle(13, 700)}
               >
-                候选特征向量
+                逐 Token KV 向量
               </text>
               <For each={[0, 1, 2, 3]}>
                 {(i) => (
@@ -220,7 +220,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                 w={196}
                 h={72}
                 titleTex="\text{门控打分 } Z_1 + B"
-                subtitle="逐通道 Softmax（替代简单均权）"
+                subtitle="逐通道 Softmax（替代平均池化）"
                 tone="orange"
               />
               <FlowWire
@@ -296,7 +296,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                 fill="var(--color-mech-draft)"
                 style={svgTextStyle(12, 700)}
               >
-                12 个输入词元
+                12 个输入 Token
               </text>
               <For each={TWELVE_TOKENS}>
                 {(tok, idx) => {
@@ -346,10 +346,10 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                 fill="var(--color-mech-draft)"
                 style={svgTextStyle(11, 700)}
               >
-                最新未满组词元
+                尾部未满组
               </text>
               <FlowWire d="M 142 480 L 182 480" tone="orange" />
-              <ModuleBox x={186} y={464} w={252} h={32} title="未满 4 词：暂留近距滑窗" tone="orange" />
+              <ModuleBox x={186} y={464} w={252} h={32} title="不足 4 Token：暂留局部滑窗" tone="orange" />
 
               <g
                 class="cursor-pointer"
@@ -372,7 +372,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="C_1\;(\text{本组})"
-                  subtitle="词元 1 至 4"
+                  subtitle="Token 1–4"
                   tone="blue"
                 />
                 <SvgMath x={491} y={110} w={24} tex="\odot" color="var(--color-soft)" size={14} />
@@ -382,7 +382,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="S_1\;(\text{门控})"
-                  subtitle="独立 4 词 Softmax"
+                  subtitle="4 Token Softmax"
                   tone="teal"
                 />
                 <FlowWire d="M 634 110 L 672 110" tone="blue" />
@@ -421,7 +421,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="C_1\;(\text{前组})"
-                  subtitle="重叠词元 1 至 4"
+                  subtitle="重叠 Token 1–4"
                   tone="orange"
                 />
                 <SvgMath x={491} y={212} w={24} tex="\odot" color="var(--color-soft)" size={14} />
@@ -431,7 +431,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="S_1\;(\text{前组})"
-                  subtitle="联合 8 词 Softmax"
+                  subtitle="8 Token Softmax"
                   tone="teal"
                 />
                 <FlowWire d="M 634 212 L 672 212" tone="orange" />
@@ -452,7 +452,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="C_2\;(\text{本组})"
-                  subtitle="词元 5 至 8"
+                  subtitle="Token 5–8"
                   tone="blue"
                 />
                 <SvgMath x={491} y={272} w={24} tex="\odot" color="var(--color-soft)" size={14} />
@@ -462,7 +462,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="S_2\;(\text{本组})"
-                  subtitle="联合 8 词 Softmax"
+                  subtitle="8 Token Softmax"
                   tone="teal"
                 />
                 <FlowWire d="M 634 272 L 672 272" tone="blue" />
@@ -505,7 +505,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="C_2\;(\text{前组})"
-                  subtitle="重叠词元 5 至 8"
+                  subtitle="重叠 Token 5–8"
                   tone="orange"
                 />
                 <SvgMath x={491} y={364} w={24} tex="\odot" color="var(--color-soft)" size={14} />
@@ -515,7 +515,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="S_2\;(\text{前组})"
-                  subtitle="联合 8 词 Softmax"
+                  subtitle="8 Token Softmax"
                   tone="teal"
                 />
                 <FlowWire d="M 634 364 L 672 364" tone="orange" />
@@ -536,7 +536,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="C_3\;(\text{本组})"
-                  subtitle="词元 9 至 12"
+                  subtitle="Token 9–12"
                   tone="blue"
                 />
                 <SvgMath x={491} y={424} w={24} tex="\odot" color="var(--color-soft)" size={14} />
@@ -546,7 +546,7 @@ function CompressorDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boo
                   w={118}
                   h={44}
                   titleTex="S_3\;(\text{本组})"
-                  subtitle="联合 8 词 Softmax"
+                  subtitle="8 Token Softmax"
                   tone="teal"
                 />
                 <FlowWire d="M 634 424 L 672 424" tone="blue" />
@@ -606,7 +606,7 @@ function AbsorbDrill(p: {
             aria-pressed={pressed(absorbed())}
             onClick={() => p.onPhaseChange("decode")}
           >
-            Decode · 矩阵吸收（直读潜变量）
+            Decode · 矩阵吸收（直读 Latent）
           </button>
         </div>
       </div>
@@ -657,7 +657,7 @@ function AbsorbDrill(p: {
                   w={132}
                   h={26}
                   tone="teal"
-                  topTex="C\;\text{(紧凑缓存)}"
+                  topTex="C\;\text{(低秩缓存)}"
                   bottomTex={p.dims.latentRows.tex}
                 />
                 <FlowWire d="M 200 261 L 260 261" tone="teal" />
@@ -693,7 +693,7 @@ function AbsorbDrill(p: {
                   w={184}
                   h={54}
                   titleTex={p.spec.noPE ? "+S^S" : "+S^R"}
-                  subtitle={p.spec.noPE ? "共享键单独打分" : "解耦位置键单独打分"}
+                  subtitle={p.spec.noPE ? "共享 Key 单独打分" : "解耦 RoPE Key 单独打分"}
                   tone="orange"
                 />
               </g>
@@ -716,7 +716,7 @@ function AbsorbDrill(p: {
                 x={270}
                 y={112}
                 w={340}
-                tex="\text{将上投影 }(U^K)^\top\text{ 提前吸收至单步查询侧}"
+                tex="\text{将上投影 }(U^K)^\top\text{ 提前吸收至单步 Q 侧}"
                 color={toneStroke("blue")}
                 size={11.5}
               />
@@ -773,7 +773,7 @@ function AbsorbDrill(p: {
                 w={184}
                 h={54}
                 titleTex={p.spec.noPE ? "+S^S" : "+S^R"}
-                subtitle={p.spec.noPE ? "共享键单独打分" : "位置旋转随 j 变化，单独计算"}
+                subtitle={p.spec.noPE ? "共享 Key 单独打分" : "RoPE 随 j 变化，单独计算"}
                 tone="orange"
               />
             </g>
@@ -792,7 +792,7 @@ function AbsorbDrill(p: {
             x={560}
             y={363}
             w={860}
-            tex="\text{Value 吸收同理：}\;(A C) U^V = A (C U^V)\quad\Longrightarrow\quad\text{先在低秩潜空间加权聚合 }AC\text{，再统一乘 }U^V\text{ 与 }W^O"
+            tex="\text{Value 吸收同理：}\;(A C) U^V = A (C U^V)\quad\Longrightarrow\quad\text{先在低秩 Latent 空间加权聚合 }AC\text{，再统一乘 }U^V\text{ 与 }W^O"
             color="var(--color-body)"
             size={13}
           />
@@ -808,7 +808,7 @@ function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolea
   const [scores, setScores] = createSignal(initialScores)
   const [focus, setFocus] = createSignal(0)
   const selected = createMemo(() => topKIndices(scores(), 2))
-  const unit = () => (p.spec.arch === "csa" ? "压缩槽" : p.spec.indexPool ? "历史组" : "位置")
+  const unit = () => (p.spec.arch === "csa" ? "压缩条目" : p.spec.indexPool ? "历史组" : "位置")
   const hits = () =>
     selected()
       .map((i) => "#" + (i + 1))
@@ -866,7 +866,7 @@ function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolea
           fitContent
           width={1120}
           height={460}
-          label="Lightning Indexer 稀疏打分与 Top-K 收集"
+          label="Lightning Indexer 稀疏打分与 Top-K 读取"
           viewKey="drill-indexer"
           padding={16}
           maxFit={p.fullscreen ? 2.4 : 1.65}
@@ -874,7 +874,7 @@ function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolea
         >
           <FlowDefs />
           <text x={520} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14.5, 700)}>
-            点击柱形选择打分项，调整分数后重新计算 Top-2
+            点击柱条选中条目，调整分数后重新计算 Top-2
           </text>
 
           <VectorBar
@@ -901,7 +901,7 @@ function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolea
             w={128}
             h={24}
             tone="teal"
-            topTex="K^I\;\text{(索引键)}"
+            topTex="K^I\;\text{(索引 Key)}"
             bottomTex={p.dims.indexKeys.tex}
           />
           <FlowWire d="M 188 188 L 256 188 L 256 126" tone="teal" />
@@ -1015,11 +1015,11 @@ function IndexerDrill(p: { dims: Dimensions; spec: ArchSpec; fullscreen?: boolea
             y={366}
             w={336}
             h={52}
-            title={`示例收集 ${hits()} · ${unit()}`}
+            title={`示例命中 ${hits()} · ${unit()}`}
             subtitle={
               p.spec.indexPool
                 ? `历史组展开后合并当前组，最多 ${p.spec.topK} 个位置`
-                : `主图预算上限为 ${p.spec.topK} 个${unit()}`
+                : `主图 Top-K 上限为 ${p.spec.topK} 个${unit()}`
             }
             tone="blue"
           />
@@ -1049,7 +1049,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           {[
             { id: "all" as const, label: "共享总览" },
             { id: "owner" as const, label: `L${s().ownerLayer} 源层·写 KV` },
-            { id: "reindex" as const, label: `L${s().reindexLayer} 重筛层` },
+            { id: "reindex" as const, label: `L${s().reindexLayer} Reindex 层` },
             { id: "reuse" as const, label: `L${s().reuseLayer} 复用层` },
           ]
             .filter(
@@ -1093,7 +1093,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             stroke-width="1.8"
           />
           <text x={154} y={60} text-anchor="middle" fill={toneStroke("teal")} style={svgTextStyle(13, 700)}>
-            共享长程 KV · 槽位与权重示意
+            共享全局 KV · 条目与权重示意
           </text>
           <text x={154} y={79} text-anchor="middle" fill="var(--color-soft)" style={svgTextStyle(11, 500)}>
             {`仅源层 L${s().ownerLayer} 写入 · 下游只读`}
@@ -1155,7 +1155,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               stroke-width="1.6"
             />
             <text x={356} y={58} fill={toneStroke("teal")} style={svgTextStyle(13.5, 700)}>
-              {`L${s().ownerLayer} · 源层（${reindex() ? "全量打分并发布候选池" : "计算长程 KV 和 Top-K"}）`}
+              {`L${s().ownerLayer} · 源层（${reindex() ? "全量打分并生成候选池" : "计算全局 KV 和 Top-K"}）`}
             </text>
             <FlowWire d="M 336 92 L 274 92" tone="teal" label="写入 KV" labelX={305} labelY={84} />
             <ModuleBox
@@ -1164,7 +1164,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={196}
               h={56}
               title="全量索引扫描"
-              subtitle={reindex() ? "计算全部历史块最大分" : "对全部已完成的长程槽打分"}
+              subtitle={reindex() ? "按块取 Max 得分" : "对全部已完成条目打分"}
               tone="teal"
             />
             <FlowWire d="M 558 100 L 606 100" tone="orange" />
@@ -1174,7 +1174,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={220}
               h={56}
               title={reindex() ? `块级候选池（上限 ${fmtComma(s().candidatePoolSize)}）` : "共享 Top-K 索引"}
-              subtitle={reindex() ? "保留高分块 B1 与 B2 全部槽位" : "直接传递给下游层"}
+              subtitle={reindex() ? "保留高分块 B1 与 B2 全部条目" : "直接传递给下游层"}
               tone="orange"
             />
             <FlowWire d="M 832 100 L 882 100" tone="blue" />
@@ -1184,7 +1184,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={214}
               h={56}
               title={`本层 Top-${s().topK} 主注意力`}
-              subtitle="槽 #2 占 70% · 槽 #4 占 30%"
+              subtitle="条目 #2 占 70% · 条目 #4 占 30%"
               tone="blue"
             />
           </g>
@@ -1209,7 +1209,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                 stroke-width="1.6"
               />
               <text x={356} y={210} fill={toneStroke("blue")} style={svgTextStyle(13.5, 700)}>
-                {`L${s().reindexLayer} · Reindex 重筛层（仅扫描候选池，跳过绝大部分历史）`}
+                {`L${s().reindexLayer} · Reindex 层（仅扫描候选池，跳过大部分历史）`}
               </text>
               <FlowWire d="M 274 244 L 356 244" tone="teal" dashed label="读 KV" labelX={305} labelY={236} />
               <ModuleBox
@@ -1227,8 +1227,8 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                 y={224}
                 w={200}
                 h={56}
-                title={`新胜出 Top-${s().topK}`}
-                subtitle="借块邻居入池翻盘（#3、#5）"
+                title={`Reindex Top-${s().topK}`}
+                subtitle="从同块候选中新选出（#3、#5）"
                 tone="orange"
               />
               <FlowWire d="M 832 252 L 882 252" tone="blue" />
@@ -1238,7 +1238,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                 w={214}
                 h={56}
                 title={`L${s().reindexLayer} 主 Q 注意力`}
-                subtitle="槽 #3 占 88% · 槽 #5 占 12%"
+                subtitle="条目 #3 占 88% · 条目 #5 占 12%"
                 tone="blue"
               />
             </g>
@@ -1284,7 +1284,7 @@ function CrossLayerDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
               w={214}
               h={54}
               title={`L${s().reuseLayer} 独立主 Q 注意力`}
-              subtitle={reindex() ? "槽 #3 占 10% · 槽 #5 占 90%" : "槽 #2 占 10% · 槽 #4 占 90%"}
+              subtitle={reindex() ? "条目 #3 占 10% · 条目 #5 占 90%" : "条目 #2 占 10% · 条目 #4 占 90%"}
               tone="orange"
             />
           </g>
@@ -1349,7 +1349,7 @@ function GroupingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
         >
           <FlowDefs />
           <text x={center} y={32} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(14, 700)}>
-            示例 · 每组 {queryCount / kvCount()} 个查询头 · KV 缓存较 MHA 节省{" "}
+            示例 · 每组 {queryCount / kvCount()} 个 Q 头 · KV 缓存较 MHA 节省{" "}
             {(1 - kvCount() / queryCount) * 100}%
           </text>
 
@@ -1422,40 +1422,40 @@ function GroupingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
 const DRILL_TITLES: Record<DrillId, { title: string; subtitle: string }> = {
   compressor: {
-    title: "序列重叠压缩器 · 门控池化与重叠窗口",
-    subtitle: "每 4 个词元前进一步，结合前组 4 词与本组 4 词联合门控池化，避免切块边界割裂语义",
+    title: "重叠压缩器 · 门控池化与重叠窗口",
+    subtitle: "以步长 4 滑动，结合前组 4 Token 与本组 4 Token 联合门控池化，避免切块边界割裂语义",
   },
   indexer: {
-    title: "轻量稀疏索引器 · Top-K 槽位筛选",
-    subtitle: "独立低维 ReLU 索引头对长程压缩槽打分，主注意力仅读取命中条目",
+    title: "轻量稀疏 Indexer · Top-K 筛选",
+    subtitle: "独立低维 ReLU 索引头对压缩条目打分，主注意力仅读取命中条目",
   },
   absorb: {
     title: "MLA 矩阵吸收 · Prefill 展开与 Decode 吸收对比",
-    subtitle: "解码阶段将上投影矩阵吸收到查询侧，直读紧凑潜变量而不展开多头 KV",
+    subtitle: "Decode 阶段将上投影矩阵吸收到 Q 侧，直读低秩 Latent 而不展开多头 KV",
   },
   crosslayer: {
-    title: "CSA2 跨层共享 KV 与层级候选池",
-    subtitle: "源层写一次全局压缩 KV 并发布块级候选池，下游层重筛或零索引直接复用",
+    title: "CSA2 跨层共享 KV 与块级候选池",
+    subtitle: "源层写一次全局 KV 并生成块级候选池，下游层 Reindex 或零索引直接复用",
   },
   grouping: {
     title: "GQA 头分组共享 KV",
-    subtitle: "多个独立查询头共享同一份 KV 缓存，在保持多视角表达力的同时成倍降低显存带宽",
+    subtitle: "多个独立 Q 头共享同一份 KV 缓存，在保留多头表达能力的同时成倍降低显存带宽",
   },
   "rope-geom": {
     title: "RoPE 二维平面旋转几何",
-    subtitle: "同时平移查询与键的绝对位置，观察相对夹角与点积保持严格不变",
+    subtitle: "同时平移 Q 与 K 的绝对位置，观察相对夹角与点积保持严格不变",
   },
   "swa-ring": {
-    title: "SWA 环形缓冲覆写与 Attention Sink",
-    subtitle: "定长物理槽位循环覆写最旧词元，可学习 Sink 在分母端吸收多余概率",
+    title: "SWA Ring Buffer 覆写与 Attention Sink",
+    subtitle: "定长 Slot 循环覆写最旧 Token，可学习 Sink 在 Softmax 分母中吸收多余权重",
   },
   "block-cmp": {
     title: "MSA 与 QSA 块级稀疏对比",
-    subtitle: "比较块内取最大分（MSA）与单块压缩代表键（QSA）两种粗筛策略",
+    subtitle: "比较块内取最大值（MSA）与单块压缩索引 Key（QSA）两种块级筛选策略",
   },
   "delta-decay": {
     title: "GDN 标量衰减与 KDA 逐通道衰减",
-    subtitle: "比较全矩阵统一遗忘与按特征通道精细控制记忆保留率的差异",
+    subtitle: "比较全矩阵统一衰减与按通道控制历史保留率的差异",
   },
 }
 

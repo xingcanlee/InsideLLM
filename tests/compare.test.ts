@@ -88,7 +88,7 @@ describe("architecture comparison", () => {
   })
   it("counts changed fields against the selected baseline and includes execution changes", () => {
     const rows = compare("glm51", "glm52", "glm53", "glm54")
-    expect(rows.find((r) => r.name === "主干执行次数")?.changes).toEqual([false, false, false, true])
+    expect(rows.find((r) => r.name === "前向执行层数")?.changes).toEqual([false, false, false, true])
     expect(rows.find((r) => r.name === "上下文上限")?.changes).toEqual([false, true, true, true])
     expect(rows.find((r) => r.name === "复用索引的层数")?.cells.at(-1)?.text).toBe("57")
     const glm = get("glm54")
@@ -114,8 +114,8 @@ describe("architecture comparison", () => {
     expect(facts("dsv41", 26).候选池来源.href).toBe("#/dsv41/layer/20/attn")
     expect(facts("dsv41", 26).索引来源.href).toBe("#/dsv41/layer/24/attn")
     expect(facts("glm54", 26).循环局部窗口.text).toBe("128")
-    expect(facts("dsv4", 0).索引预算.text).toBe("—")
-    expect(facts("minimax-m31-flash", 0).索引预算.text).toBe("16 块 × 128")
+    expect(facts("dsv4", 0)["Top-K 上限"].text).toBe("—")
+    expect(facts("minimax-m31-flash", 0)["Top-K 上限"].text).toBe("16 块 × 128")
     for (const e of entries)
       for (const layer of e.m.layers) {
         const row = facts(e.m.id, layer.index)

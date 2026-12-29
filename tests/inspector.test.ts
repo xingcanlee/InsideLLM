@@ -37,7 +37,7 @@ describe("model discovery and tensor inspection", () => {
   })
   it("defines only the axes used in the trace, once per axis", () => {
     expect(shapeSymbols(String.raw`H \times (K+W) H`)).toBe(
-      "H 为查询头数，K 为可见键数，W 为窗口内有效位置数",
+      "H 为 Q 头数，K 为可见 Key 数，W 为滑窗内有效 Token 数",
     )
     expect(shapeSymbols("4096")).toBe("")
   })

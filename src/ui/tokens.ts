@@ -22,7 +22,7 @@ export const mechanismAccents: Record<string, string> = {
   "重算 Top-K": "var(--color-mech-draft)",
   "复用 KV": "var(--color-mech-reuse)",
   "复用 Top-K": "var(--color-mech-reuse)",
-  全复用: "var(--color-mech-reuse)",
+  "复用 KV+Top-K": "var(--color-mech-reuse)",
   PLE: "var(--color-mech-engram)",
   Engram: "var(--color-mech-engram)",
   DSpark: "var(--color-mech-draft)",
@@ -77,7 +77,7 @@ export function badgeStyle(label: string): { color: string; bg: string; border: 
       bg: "var(--color-mech-mhc-wash)",
       border: "var(--color-mech-mhc-pale)",
     }
-  if (["复用 KV", "复用 Top-K", "全复用", "Residual"].includes(label))
+  if (["复用 KV", "复用 Top-K", "复用 KV+Top-K", "Residual"].includes(label))
     return {
       color: "var(--color-soft)",
       bg: "var(--color-paper)",

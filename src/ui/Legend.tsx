@@ -15,7 +15,7 @@ function LegendGlyph(p: { name: string; m: Model }) {
     p.name === "MoE" || p.name === "LatentMoE" ? l.experts : p.name === "Dense" && !l.experts,
   )
   if (
-    p.name !== "全复用" &&
+    p.name !== "复用 KV+Top-K" &&
     !a &&
     !layer &&
     !["iHC", "mHC", "AttnRes", "Residual", "Gated residual"].includes(p.name)
@@ -30,8 +30,8 @@ function LegendGlyph(p: { name: string; m: Model }) {
   }
   return (
     <svg width="20" height="14" viewBox="0 0 28 16" aria-hidden="true">
-      {a === "CSA2" || p.name === "全复用" ? (
-        <CacheGlyph ratio={1} reuse={p.name === "全复用"} />
+      {a === "CSA2" || p.name === "复用 KV+Top-K" ? (
+        <CacheGlyph ratio={1} reuse={p.name === "复用 KV+Top-K"} />
       ) : a ? (
         <AttentionGlyph kind={a} />
       ) : layer ? (
@@ -56,7 +56,7 @@ export function Legend(p: View) {
       "生成候选池",
       "重算 Top-K",
       "复用 KV",
-      "全复用",
+      "复用 KV+Top-K",
       "复用 Top-K",
       "PLE",
       "Hash",

@@ -17,28 +17,28 @@ const projections = [
     key: "q",
     weight: "wq",
     name: "Q",
-    title: "查询",
+    title: "Q ",
     y: 148,
     tone: "blue",
-    detail: "每个查询头独立计算注意力分数。",
+    detail: "每个 Q 头独立计算注意力分数。",
   },
   {
     key: "k",
     weight: "wk",
     name: "K",
-    title: "键",
+    title: "K ",
     y: 298,
     tone: "orange",
-    detail: "键与查询沿最后一维做点积，所以两者的头宽都是 dₖ。",
+    detail: "K 与 Q 沿最后一维做点积，因此两者的 head_dim 均为 dₖ。",
   },
   {
     key: "v",
     weight: "wv",
     name: "V",
-    title: "值",
+    title: "V ",
     y: 452,
     tone: "teal",
-    detail: "按注意力权重汇总各位置的值，每头输出宽度为 dᵥ。",
+    detail: "按注意力权重汇总各位置的 V，每头输出维度为 dᵥ。",
   },
 ] as const
 
@@ -84,8 +84,8 @@ export function HeadProjections(p: ProjectionProps) {
               title: row.title + "向量 " + row.name,
               shapeTex: p.dims[row.key].shapeTex,
               detail: p.spec.swaShared
-                ? "图中按头展示逻辑读出，K 与 V 共享缓存。"
-                : "投影后分头并换轴，依次为批量、头数、位置数、头宽。" + row.detail,
+                ? "图中按头展示逻辑视图，K 与 V 共享缓存。"
+                : "投影后分头并转置为 [Batch, 头数, seq_len, head_dim]。" + row.detail,
             }}
             onInspect={p.onInspect}
           />
@@ -129,7 +129,7 @@ export function DenseFlow(p: ProjectionProps & { stage: number; onDrill: (id: Dr
               id: "gqa-group",
               title: "GQA 分组映射",
               shape: `${p.spec.qHeads} Q / ${p.spec.kvHeads} KV`,
-              detail: "切换 MHA、GQA 和 MQA，比较查询头与 KV 头的对应关系。",
+              detail: "切换 MHA、GQA 和 MQA，比较 Q 头与 KV 头的对应关系。",
             }}
             onInspect={p.onInspect}
           />

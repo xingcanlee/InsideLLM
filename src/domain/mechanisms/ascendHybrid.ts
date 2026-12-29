@@ -15,7 +15,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
                 "AscendKimiK3DeltaAttention._run_recurrent-AscendKimiK3DeltaAttention._run_prefill"
               ],
               "AscendKimiK3DeltaAttention._run_recurrent / _run_prefill",
-              "Decode 按请求索引更新递归状态。Prefill 分块计算后写回，缓存按头、V、K 排列。",
+              "Decode 按请求索引更新循环状态。Prefill 分块计算后写回，缓存按头、V、K 排列。",
             ),
             source(
               "partial",
@@ -36,7 +36,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
               "dispatch",
               anchors.ascend["AscendSFAImpl._execute_sparse_flash_attention_process"],
               "AscendSFAImpl._execute_sparse_flash_attention_process",
-              "按旋转维度和缓存格式分派稀疏注意力，NoPE 路径可以调用 sparse_mla。",
+              "按旋转维度和缓存格式 Dispatch 稀疏注意力，NoPE 路径可以调用 sparse_mla。",
             ),
             source(
               "dispatch",
@@ -78,7 +78,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
                       "conditional",
                       anchors.ascend["AscendMLAImpl.forward"],
                       "AscendMLAImpl.forward",
-                      "选择常规 MLA 后端时执行预填充或解码。启用解码上下文并行时实现类可能变化。",
+                      "选择常规 MLA 后端时执行 Prefill 或 Decode。启用 Decode 上下文并行时实现类可能变化。",
                     ),
                     scope: "common" as const,
                   },
@@ -113,7 +113,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
               "setup",
               anchors.ascend["AscendKimiMoE.__init__"],
               "AscendKimiMoE.__init__",
-              "配置潜空间专家时，仅路由分支接入降维和升维投影，共享专家单独传给 FusedMoE。",
+              "配置 LatentMoE 专家时，仅路由分支接入降维和升维投影，共享专家单独传给 FusedMoE。",
             ),
           ]
         : [
@@ -121,7 +121,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
               "dispatch",
               anchors.ascend["AscendKimiMLP.forward"],
               "AscendKimiMLP.forward",
-              "稠密层沿用上游 MLP。启用序列并行时，计算前汇集 Token，计算后按序列归约切分。",
+              "稠密层沿用上游 MLP。启用序列并行时，计算前 AllGather Token，计算后按序列 ReduceScatter。",
             ),
           ]
     case "read":
@@ -130,7 +130,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "compute",
           anchors.ascend["AscendKimiDecoderLayer.prepare_attn_residual"],
           "AscendKimiDecoderLayer.prepare_attn_residual",
-          "融合前缀更新、历史块读出和输入归一化。遇到块边界时保存当前前缀，本次读出只使用此前的历史槽。",
+          "融合前缀更新、历史块读出和输入归一化。遇到块边界时保存当前前缀，本次读出只使用此前的已存历史块。",
         ),
       ]
     case "inject":
@@ -170,7 +170,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
             "compute",
             anchors.ascend["AscendKimiLinearModel.forward"],
             "AscendKimiLinearModel.forward",
-            "主干最后一个流水段把末层 FFN 增量交给输出 AttnRes，合入当前前缀并读出。",
+            "主干最后一个 PP Stage 把末层 FFN 增量交给输出 AttnRes，累加到当前前缀并读出。",
           ),
         ]
       return [
@@ -178,7 +178,7 @@ function kimi(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "compute",
           anchors.ascend["AscendKimiDecoderLayer.prepare_attn_residual"],
           "AscendKimiDecoderLayer.prepare_attn_residual",
-          `普通单增量在 Layer ${l.index + 1} 的 AttnRes 输入处加回。共享与路由增量分开返回或跨流水段时另行处理。`,
+          `普通单增量在 Layer ${l.index + 1} 的 AttnRes 输入处加回。共享与路由增量分开返回或跨 PP Stage 时另行处理。`,
         ),
         source(
           "boundary",
@@ -200,13 +200,13 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "compute",
           anchors.ascend["AscendGatedDeltaNetAttention.forward"],
           "AscendGatedDeltaNetAttention.forward",
-          "标准 Worker 补丁接入的 GDN 路径。按输入布局拆分投影，调用递归核心和门控归一化，再执行输出投影。310P 单独适配。",
+          "Worker 适配补丁接入的 GDN 路径。按输入布局拆分投影，调用循环核心和门控归一化，再执行输出投影。310P 单独适配。",
         ),
         source(
           "partial",
           anchors.ascend["AscendGatedDeltaNetAttention._forward_core"],
           "AscendGatedDeltaNetAttention._forward_core",
-          "普通 Decode 按请求状态索引执行递归更新。归一化可直接写回输出，也可与分片写入合并。",
+          "普通 Decode 按请求状态索引执行循环更新。归一化可直接写回输出，也可与分片写入合并。",
         ),
       ]
     if (l.attention === "QSA" && m.gated)
@@ -221,7 +221,7 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "partial",
           anchors.ascend["AscendQSAIndexer.prepare_topk"],
           "AscendQSAIndexer.prepare_topk",
-          "更新并压缩索引键。常规路径直接选块，使用解码上下文并行时可推迟选块，与主 KV 汇集重叠。",
+          "更新并压缩索引 Key。常规路径直接选块，使用 Decode 上下文并行时可推迟选块，与主 KV AllGather 重叠。",
         ),
       ]
     if (l.attention === "GQA" && !m.gated)
@@ -230,7 +230,7 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "compute",
           anchors.ascend["AscendQwen3NextAttention.forward"],
           "AscendQwen3NextAttention.forward",
-          "标准 Worker 补丁下，多模态 RoPE 可融合 QKV 拆分和 Q/K 归一化。启用输出门时先乘 Sigmoid 门值再投影。",
+          "Worker 适配补丁下，多模态 RoPE 可融合 QKV 拆分和 Q/K 归一化。启用输出门时先乘 Sigmoid 门控值再投影。",
         ),
       ]
     return []
@@ -265,7 +265,7 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
           "conditional",
           anchors.ascend["_sequence_parallel_dense_mlp_forward"],
           "_sequence_parallel_dense_mlp_forward",
-          "开启稠密序列并行时，在 Gate、Up 投影前汇集 Token，Down 投影后执行 ReduceScatter。",
+          "开启稠密序列并行时，在 Gate、Up 投影前 AllGather Token，Down 投影后执行 ReduceScatter。",
         ),
       ]
     return []
@@ -282,7 +282,7 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
         "partial",
         anchors.ascend["_wrap_ple_short_conv.wrapped"],
         "_wrap_ple_short_conv",
-        "短卷积缓存按槽位、窗口、通道排列。启用 Prefill 上下文并行时先汇集输入，卷积后切回本地残差。",
+        "短卷积缓存按 Slot、窗口、通道排列。启用 Prefill 上下文并行时先 AllGather 输入，卷积后切回本地残差。",
       ),
     ]
   if (id !== "read" && id !== "mix" && id !== "inject" && id !== "write") return []
@@ -325,11 +325,11 @@ function qwen(m: Model, l: Layer, id: StepId, op?: string): Implementation[] {
       anchors.ascend["AscendQwen3_5DecoderLayer.forward"],
       l.index === 0
         ? "首层直接做输入归一化，旁路保留原值。"
-        : "合入上层 FFN 增量并归一化。启用序列并行后，在注意力前汇集 Token。",
+        : "累加上层 FFN 增量并归一化。启用序列并行后，在注意力前 AllGather Token。",
     ],
     inject: [
       anchors.ascend["AscendQwen3_5DecoderLayer.forward.inject"],
-      "注意力输出与残差相加，保留归一化前的和。序列并行时先归约切分。",
+      "注意力输出与残差相加，保留归一化前的和。序列并行时先 ReduceScatter。",
     ],
     mix: [
       anchors.ascend["AscendQwen3_5DecoderLayer.forward.mix"],
@@ -369,7 +369,7 @@ export function ascendHybrid(m: Model, l: Layer, id: StepId, op?: string): Imple
         "dispatch",
         anchors.ascend["enable_dense_sp"],
         "enable_dense_sp",
-        "标准 Worker 补丁支持下，TP > 1、PP = 1 且开启 FlashComm1 时启用稠密序列并行。",
+        "Worker 适配补丁支持下，TP > 1、PP = 1 且开启 FlashComm1 时启用稠密序列并行。",
       ),
     )
   return entries

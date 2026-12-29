@@ -21,7 +21,7 @@ function workflow(page) {
   const popup = page.locator(".modelPopup")
   const choices = popup.locator("[role=option]")
   const input = popup.getByRole("combobox")
-  const stepRail = page.locator('[aria-label="逐步搭建步骤"]')
+  const stepRail = page.locator('[aria-label="分步演示"]')
   const current = page.locator("dialog[open] [aria-current=step]")
   const inspect = page.locator(".inspector")
   return { button, drawer, tab, go, popup, choices, input, stepRail, current, inspect }
@@ -195,7 +195,7 @@ test("推演来源跳转保留上下文与步骤", async ({ page, settle }) => {
       const node = await active.boundingBox()
       const area = await page.locator(".operatorDialog .paper").boundingBox()
       assert.ok(node.width >= 160 && Math.abs(node.x + node.width / 2 - area.x - area.width / 2) < 2)
-      await expect(page.locator(".opEquation")).toContainText(/2048 块.*16384 个槽位/, { useInnerText: true })
+      await expect(page.locator(".opEquation")).toContainText(/2048 块.*16384 条/, { useInnerText: true })
       await page.locator(".operatorDialog").getByRole("button", { name: "适应画布" }).click()
       await settle()
       assert.ok((await active.boundingBox()).width < node.width)
@@ -212,8 +212,8 @@ test("模块与推演往返保留分支、上下文和 KV 组", async ({ page })
   const position = inspect.locator('output[aria-label="当前位置"]')
   // A selected module branch, its real context and a KV group survive both directions.
   for (const [from, stage, note, back] of [
-    ["dsv41-1017/layer/3/attn?tab=1&token=1025&path=1", 2, /513 个槽.*512 个/, "token=1025&path=1"],
-    ["dsv4/layer/3/attn?token=127&path=1", 1, /1 个槽.*1 个/, "token=127&path=1"],
+    ["dsv41-1017/layer/3/attn?tab=1&token=1025&path=1", 2, /513 条.*512 条/, "token=1025&path=1"],
+    ["dsv4/layer/3/attn?token=127&path=1", 1, /1 条.*1 条/, "token=127&path=1"],
     ["glm54/layer/26/attn?token=2048", 1, /64\s*×\s*2048/, "token=2048"],
     ["glm54/layer/26/attn?token=128&path=1", 4, /64\s*×\s*257/, "token=128&path=1"],
     ["qwen3-8b/layer/0/attn?token=0&group=3", 1, /KV 组 3.*Q12 至 Q15/, "token=0&group=3"],
@@ -250,9 +250,9 @@ test("跨层缓存、滑窗与 Top-K 上下文", async ({ page }) => {
   await expect(length).toHaveText("4096", { useInnerText: true })
   await scenario("超出 Top-K").click()
   await expect(inspect.locator('.slots[data-count="513"][data-limit="512"]')).toBeVisible()
-  await inspect.getByRole("button", { name: /查看近距滑窗/ }).click()
+  await inspect.getByRole("button", { name: /查看局部滑窗/ }).click()
   await expect(inspect.locator('.slots[data-write="1"][data-evicted="897"]')).toBeVisible()
-  await inspect.getByRole("button", { name: /查看长程分支/ }).click()
+  await inspect.getByRole("button", { name: /查看(?:全局|压缩)分支/ }).click()
   await inspect.getByRole("button", { name: "KV · L14" }).click()
   await expect(page).toHaveURL(/layer\/14\/attn\?token=1025&path=1$/)
   await expect(inspect.locator('.slots[data-count="513"][data-limit="512"]')).toBeVisible()
@@ -463,7 +463,7 @@ test("推演抽屉同步步骤、公式、源码和显存预设", { tag: "@smoke
   assert.equal(await drawer.evaluate((n) => n.matches(":modal")), false)
   const formulas = drawer.locator("ol > li > button")
   await formulas.nth(2).click()
-  await expect(stepRail.locator("button[aria-pressed=true]").filter({ hasText: "重筛" })).toBeVisible()
+  await expect(stepRail.locator("button[aria-pressed=true]").filter({ hasText: "Reindex" })).toBeVisible()
   await expect(page).toHaveURL(/stage=2/)
   await tab("源码").click()
   await expect(drawer.locator('[data-source-layer="24"]')).toBeVisible()

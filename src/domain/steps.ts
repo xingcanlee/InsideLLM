@@ -31,8 +31,8 @@ export function stepsFor(m: Model, l: Layer, phase: Phase) {
       id: "taps",
       part: "draft",
       name: "DSpark",
-      sub: "主干输入抽取",
-      body: "在三个目标层进入 Block 前分别沿残差流求均值，再按隐藏维拼接。投影和归一化后送到各草稿阶段。",
+      sub: "主干隐状态抽取",
+      body: "在三个目标层进入 Block 前分别沿残差流求均值，再按隐藏维度拼接。投影和归一化后送到各 Draft 阶段。",
       rows: [
         ["抽取", s.targets.join(" / ")],
         ["输入", dimension(m)],
@@ -50,14 +50,14 @@ export function stepsFor(m: Model, l: Layer, phase: Phase) {
       name: "PLE",
       sub: "N-gram",
       line: "",
-      body: "双词和三词组合分别哈希查表，投影后计算键与各路残差的归一化点积，按隐藏宽度的平方根缩放，再经带符号开方和 Sigmoid 得到门值。门控记忆与扩张卷积输出一起注入。",
+      body: "2-gram 和 3-gram 分别哈希查表，投影后计算 Key 与各路残差的归一化点积，按隐藏维度的平方根缩放，再经符号保留开方和 Sigmoid 得到门控值。门控记忆与空洞卷积输出一起注入。",
       formula: "x'_i=x_i+v_i+\\operatorname{SiLU}(\\operatorname{Conv}(\\hat v_i))",
       rows: [
         ["N-gram 基础词表", String(g.vocab)],
         ["每阶哈希头", String(g.heads)],
-        ["嵌入宽度", String(g.pleWidth)],
+        ["嵌入维度", String(g.pleWidth)],
         ["卷积核", String(g.kernel)],
-        ["膨胀率", String(g.max)],
+        ["Dilation", String(g.max)],
       ],
     })
   }
@@ -70,17 +70,17 @@ export function stepsFor(m: Model, l: Layer, phase: Phase) {
       name: "Engram",
       sub: "N-gram 查表与注入",
       body: m.hy4
-        ? "二元和三元组分别哈希查表。归一化后投影为逐流键和共享值。每路对缩放点积做带符号开方与 Sigmoid，用门值和逐通道偏移量调制归一化的共享值。无有效哈希时保留原输入。"
-        : "四条残差流分别计算门值，共享同一个记忆向量。查询和记忆键的通道权重逐元素相乘。图像等被掩码屏蔽的位置保持原样。",
+        ? "2-gram 和 3-gram 分别哈希查表。归一化后投影为逐流 Key 和共享 Value。每路对缩放点积做符号保留开方与 Sigmoid，用门控值和逐通道偏移量加权归一化的共享 Value。无有效哈希时保留原输入。"
+        : "四条残差流分别计算门控值，共享同一个记忆向量。Q 和 Memory Key 的通道权重逐元素相乘。图像等被掩码屏蔽的位置保持原样。",
       line: "335-L365",
       formula: m.hy4 ? "x'_j=x_j+m(g_j+s_j)\\odot\\operatorname{RMSNorm}(V)" : "x'_j=x_j+g_j V",
       rows: [
         ["哈希索引", String(count)],
         ["查表结果", `${count} \\times ${width}`],
-        ["键值投影", `${count * width} \\to ${5 * m.dim}`],
-        ["记忆键", dimension(m)],
-        ["共享值", String(m.dim)],
-        ["注入门值", String(m.streams)],
+        ["KV 投影", `${count * width} \\to ${5 * m.dim}`],
+        ["Memory Key", dimension(m)],
+        ["共享 Value", String(m.dim)],
+        ["注入门控值", String(m.streams)],
         ["输出", dimension(m)],
       ],
     })
@@ -106,7 +106,7 @@ export function stepsFor(m: Model, l: Layer, phase: Phase) {
       formula: "\\ell'_i = \\ell_i + b(t_{i-1})",
       rows: [
         ["并行输入", `1 个种子 + ${s.block - 1} 个噪声`],
-        ["草稿位置", String(s.block)],
+        ["Draft 位置", String(s.block)],
         ["Markov 秩", String(s.rank)],
         ["置信度投影", `${s.rank + m.dim} \\to 1`],
         ["种子与预测序列", `1 + ${s.block} = ${s.block + 1}`],

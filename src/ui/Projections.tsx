@@ -260,7 +260,7 @@ export function SingleStream(p: View & { otherAttention: () => JSX.Element; othe
             <>
               <path d="M51 144V34H557" class="skip" marker-end="url(#arr)" />
               <text class="caption" x="608" y="38">
-                存入块
+                存入历史块
               </text>
             </>
           ) : (

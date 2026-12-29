@@ -66,12 +66,12 @@ export function AttentionDetails(p: View) {
       </div>
       {draft ? (
         <p class="mt-3 text-caption leading-relaxed text-soft">
-          {draft.targets} 的层前输入经拼接投影后，分别写入各阶段的上下文缓存。
-          {!prefill && `当前 ${draft.name} 读取自己的窗口和 ${draft.block} 个草稿位置。`}
+          {draft.targets} 的层输入经拼接投影后，分别写入各阶段的上下文缓存。
+          {!prefill && `当前 ${draft.name} 读取自己的窗口和 ${draft.block} 个 Draft 位置。`}
         </p>
       ) : plan.indexed ? (
         <div class="mt-3 flex flex-wrap items-center gap-3 text-caption text-soft">
-          <span>{plan.producer ? "本层计算长程 KV" : `复用 L${plan.kv} 的长程 KV`}</span>
+          <span>{plan.producer ? "本层计算全局 KV" : `复用 L${plan.kv} 的全局 KV`}</span>
           {plan.localIndex ? (
             <button
               class="font-medium text-primary hover:text-primary-hover hover:underline"

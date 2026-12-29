@@ -129,7 +129,7 @@ describe("module implementations", () => {
       const entries = loop(layer, 1)
       expect(entries.some((e) => e.title === "_merge_banks")).toBe(layer === 26 || layer === 53)
     }
-    expect(loop(54).find((e) => e.title === "GlmLoopDecoderLayer.forward")?.note).toContain("执行槽 82")
+    expect(loop(54).find((e) => e.title === "GlmLoopDecoderLayer.forward")?.note).toContain("执行步 82")
     expect(sources("glm54", 2, "ffn")[0].title).toBe("DeepseekV2MLP.forward")
     expect(sources("glm54", 3, "ffn")[0].title).toBe("DeepseekV2MoE.forward_normal")
     expect(sources("glm54", 26, "read").some((e) => e.title.includes("damp_beta"))).toBe(true)

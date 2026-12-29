@@ -18,7 +18,7 @@ export function describeLayer(m: Model, l: Layer) {
   if (s.publishes) tags.push("生成候选池")
   if (s.reselect) tags.push("重算 Top-K")
   if (s.reuseKV) tags.push("复用 KV")
-  if (s.reuseTopK) tags.push(s.indexOnly ? "复用 Top-K" : "全复用")
+  if (s.reuseTopK) tags.push(s.indexOnly ? "复用 Top-K" : "复用 KV+Top-K")
   const tap = !l.draft && m.spark?.targets.includes(l.index)
   if (tap) tags.push("DSpark 输入")
   const name = label(l)
@@ -29,30 +29,30 @@ export function describeLayer(m: Model, l: Layer) {
     : s.publishes
       ? "KV + 候选池"
       : s.producer
-        ? "算 KV + Top-K"
+        ? "KV + Top-K"
         : s.reselect
           ? "重算 Top-K"
           : s.reuseTopK
-            ? "全复用"
+            ? "复用 KV+Top-K"
             : ""
   const summary =
     action || (l.draft || l.hash ? role(l) : l.attention + " / " + (l.experts ? moeName(m) : denseName(m)))
   const details = [
     section ? `CED · ${section.name} ${section.span}` : null,
     m.kimi ? `AttnRes · B${Math.floor(l.index / m.kimi.block)}` : null,
-    latentWidth(m) && l.experts ? `路由宽度 ${latentWidth(m)}，共享宽度 ${m.dim}` : null,
+    latentWidth(m) && l.experts ? `路由 Latent 维度 ${latentWidth(m)}，共享专家维度 ${m.dim}` : null,
     inLoop(m, l) ? `循环 ${m.loop!.cycles} 轮，第二轮额外读取 ${m.loop!.window} 个局部位置` : null,
     l.memory ? "Engram 在进入 Attention 前注入记忆" : null,
     s.indexOnly
       ? "本层独立计算 MLA 的 KV"
       : s.producer
         ? l.ratio === 1
-          ? "由编码器输出逐位置投影长程 KV，不压缩"
-          : `按 ${l.ratio}:1 压缩长程 KV`
+          ? "由编码器输出逐位置投影全局 KV，不压缩"
+          : `按 ${l.ratio}:1 压缩全局 KV`
         : s.reuseKV
-          ? `复用 L${s.kv} 的长程 KV`
+          ? `复用 L${s.kv} 的全局 KV`
           : l.draft
-            ? `读取 DS${l.index} 的主干窗口和草稿块`
+            ? `读取 DS${l.index} 的主干窗口和 Draft 块`
             : m.hy4?.flash && l.attention === "DSA"
               ? `IndexPool · ${m.hy4.flash.pool.size} 个位置一组，保留当前组`
               : m.window
@@ -60,10 +60,10 @@ export function describeLayer(m: Model, l: Layer) {
                 : m.blockSize && l.attention !== "GDN"
                   ? `每块 ${m.blockSize} 个位置，最多选择 ${l.attention === "QSA" ? m.budget / m.blockSize : m.budget} 块`
                   : (l.attention === "KDA" || l.attention === "GDN") && m.linear
-                    ? `${m.linear.keys} 个键头，${m.linear.values} 个值头`
+                    ? `${m.linear.keys} 个 K 头，${m.linear.values} 个 V 头`
                     : l.attention === "GQA"
-                      ? `每 ${m.heads / m.kvHeads} 个查询头共享一组 KV`
-                      : `${m.heads} 个查询头`,
+                      ? `每 ${m.heads / m.kvHeads} 个 Q 头共享一组 KV`
+                      : `${m.heads} 个 Q 头`,
     s.reselect
       ? `在 L${s.candidate} 的候选池内重算 Top-${m.budget}`
       : s.localIndex
@@ -90,8 +90,8 @@ export function describeLayer(m: Model, l: Layer) {
       summary,
       ...tags,
       ...(section ? ["CED", section.decoder ? "Decoder" : "Causal Encoder"] : []),
-      ...(s.reuseTopK ? ["复用 Top-K", `Top-K L${s.index}`] : []),
-      ...(s.reuseKV ? [`KV L${s.kv}`] : []),
+      ...(s.reuseTopK ? ["复用 Top-K", "全复用", `Top-K L${s.index}`] : []),
+      ...(s.reuseKV ? [`KV L${s.kv}`, "全局 KV", "Global KV"] : []),
     ]
       .join(" ")
       .toLowerCase(),
@@ -160,37 +160,37 @@ export function overviewBands(m: Model, capacity = 8) {
 
 export const terms: Record<string, string> = {
   [attentionSink]: sinkDescription,
-  d: "每个 Token 的隐藏向量宽度。残差流数表示并行传递的向量数。",
-  CED: "Causal Encoder-Decoder。解码器各层共享由因果编码器输出投影得到的长程 KV，独立计算滑窗 KV。按论文的有界重放策略，无前缀缓存命中时，Prefill 只在解码器重放提示的最后一个窗口，Decode 的每个新位置经过全部主干层。",
-  SWA: "只访问局部滑动窗口。草稿阶段还可访问当前草稿块。",
-  CSA2: "局部窗口和长程 KV 共同参与注意力。深蓝表示本层选 Top-K，浅蓝表示沿用。下方短条表示每 6 个位置对应的长程槽数，2:1 为 3 个，1:1 为 6 个。",
-  "计算 KV": "本层计算长程 KV。2:1 将两个位置压缩为一个槽，1:1 保留原始位置。",
-  "复用 KV": "读取已有的长程 KV。部分层会用自己的 Q 重算 Top-K。",
+  d: "每个 Token 的隐藏向量维度。残差流数表示并行传递的向量数。",
+  CED: "Causal Encoder-Decoder。解码器各层共享由因果编码器输出投影得到的全局 KV，独立计算局部滑窗 KV。按论文的有界重放策略，无前缀缓存命中时，Prefill 只在解码器重放 Prompt 的最后一个窗口，Decode 的每个新 Token 经过全部主干层。",
+  SWA: "只访问局部滑动窗口。Draft 阶段还可访问当前 Draft 块。",
+  CSA2: "局部滑窗和全局 KV 共同参与注意力。深蓝表示本层选 Top-K，浅蓝表示复用。下方短条表示每 6 个位置对应的压缩条目数，2:1 为 3 条，1:1 为 6 条。",
+  "计算 KV": "本层计算全局 KV。2:1 将两个位置压缩为 1 条，1:1 保留原始位置。",
+  "复用 KV": "读取已有的全局 KV。部分层会用自己的 Q 重算 Top-K。",
   "计算 Top-K": "本层运行 Indexer，按得分选出注意力要读取的位置。",
-  生成候选池: "本层计算长程 KV 和 Top-K，同时筛出候选块，供后续层重算 Top-K。",
-  "重算 Top-K": "复用长程 KV，用本层的 Q 在候选池内重新打分，选出 Top-K。",
-  全复用: "长程 KV 和 Top-K 都沿用已有结果，可以来自不同层。窗口 KV 仍由本层计算。",
+  生成候选池: "本层计算全局 KV 和 Top-K，同时筛出候选块，供后续层重算 Top-K。",
+  "重算 Top-K": "复用全局 KV，用本层的 Q 在候选池内重新打分，选出 Top-K。",
+  "复用 KV+Top-K": "全局 KV 和 Top-K 都复用已有结果，可以来自不同层。局部滑窗 KV 仍由本层计算。",
   "复用 Top-K": "各层只共享 Top-K 位置，MLA 的 KV 由每层独立计算。",
   Engram: "根据相邻 Token 查找记忆，按门控结果更新残差。",
-  iHC: "加权读出多路残差。每条原始残差保持独立，再按门值写回子层输出。",
+  iHC: "加权读出多路残差。每条原始残差保持独立，再按门控值写回子层输出。",
   mHC: "跨多路残差进行加权读出、混合和写回。",
   MoE: "浅色为本次选中的路由专家，深色为共享专家。聚焦层号可查看数量。",
-  DSpark: "对目标层的输入残差求均值，拼接投影后供各草稿阶段生成上下文 KV。",
+  DSpark: "对目标层的输入残差求均值，拼接投影后供各 Draft 阶段生成上下文 KV。",
   Markov: "用前一 Token 修正当前位置的采样分布。",
   MSA: "逐块取索引最大分数，选择若干块执行稀疏注意力。",
   QSA: "用压缩索引检索完整块，额外读取未完成块中的可见位置。",
-  PLE: "融合多个阶数的哈希嵌入，通过门控与短卷积注入残差。",
+  PLE: "融合多个阶数的哈希嵌入，通过门控与空洞卷积注入残差。",
   "Gated residual": "使用低秩门控进行多路读出，写回时保留每条原始残差。",
-  GQA: "多个查询头共用同一组键和值。",
-  KDA: "Kimi Delta Attention，逐通道衰减并更新每个头的递归状态。",
-  LatentMoE: "路由专家在低维空间计算，加权汇总后升维。共享专家保留原宽度。",
+  GQA: "多个 Q 头共用同一组 K 和 V。",
+  KDA: "Kimi Delta Attention，逐通道衰减并更新每个头的循环状态。",
+  LatentMoE: "路由专家在低维空间计算，加权汇总后升维。共享专家保留原维度。",
   AttnRes: "在已存残差块与当前块前缀上做深度注意力，按权重汇总各块。",
-  Loop: "同一组层使用相同权重执行两轮。每轮入口根据归一化输入生成门值，控制出口保留的更新量。第二轮联合读取首轮稀疏 KV 与本轮滑窗。",
+  Loop: "同一组层使用相同权重执行两轮。每轮入口根据归一化输入生成门控值，控制出口保留的更新量。第二轮联合读取首轮稀疏 KV 与本轮滑窗。",
   GDN: "Gated DeltaNet，通过门控的 Delta 规则更新状态。",
-  MLA: "用低秩向量压缩键和值，额外的共享键可按模型配置使用旋转位置编码。",
+  MLA: "用低秩 Latent 压缩 K 和 V，额外的共享 Key 可按模型配置使用 RoPE。",
   DSA: "使用稀疏索引选取历史位置。",
-  CSA: "窗口与稀疏压缩槽联合读取。",
-  HCA: "读取窗口以及全部可见的高压缩槽。",
+  CSA: "局部滑窗与稀疏压缩 KV 联合读取。",
+  HCA: "读取局部滑窗以及全部可见的高压缩 KV。",
   Hash: "按 Token ID 查表选择路由专家。",
   Dense: "所有位置使用同一个前馈网络。",
   Residual: "旁路残差与子层输出相加。",

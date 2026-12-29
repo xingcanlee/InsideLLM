@@ -188,11 +188,11 @@ export function DetailDrawer(p: {
       chips.push({ label: "Output Gate", detail: "输出门控缩放" })
     }
     if (ov.sink) {
-      chips.push({ label: "Attention Sink", detail: "可学习汇聚偏置" })
+      chips.push({ label: "Attention Sink", detail: "可学习 Sink Bias" })
     }
     if (ov.groupedWo) chips.push({ label: "分组输出", detail: "分组低秩输出投影" })
     if (ov.inverseRope) {
-      chips.push({ label: "Inv-RoPE", detail: "输出前逆旋转还原" })
+      chips.push({ label: "Inv-RoPE", detail: "输出前执行 Inverse RoPE" })
     }
     if (ov.inLoop) {
       chips.push({ label: "Loop SWA", detail: "循环区第二轮局部滑窗" })
@@ -207,7 +207,7 @@ export function DetailDrawer(p: {
       chips.push({ label: `复用 Top-K · L${ov.reuseIndex}`, detail: "共享稀疏索引结果" })
     }
     if (ov.candidatePool !== null) {
-      chips.push({ label: `候选池 · L${ov.candidatePool}`, detail: "块级候选池供二次重筛" })
+      chips.push({ label: `候选池 · L${ov.candidatePool}`, detail: "块级候选池供 Reindex" })
     }
     return chips
   })
@@ -353,7 +353,7 @@ export function DetailDrawer(p: {
                           </Show>
                           <Show
                             when={target()}
-                            fallback={<p class="text-caption text-soft">当前层未单独建模这一步的算子。</p>}
+                            fallback={<p class="text-caption text-soft">当前层未单独展开这一步的算子。</p>}
                           >
                             {(match) => (
                               <Show
@@ -365,7 +365,7 @@ export function DetailDrawer(p: {
                                     onClick={() => p.onOpenOperators(match().op)}
                                   >
                                     <Icon name="graph" />
-                                    <span>{p.bound ? "在算子图中查看" : "在参照模型算子图中查看"}</span>
+                                    <span>{p.bound ? "在算子图中查看" : "在参考模型算子图中查看"}</span>
                                   </button>
                                 }
                               >
@@ -399,8 +399,8 @@ export function DetailDrawer(p: {
             <p class="mb-3 text-caption leading-relaxed text-body">
               {p.lesson.scene === "rope"
                 ? "图中按单头、单个位置标注。"
-                : "分头后的轴依次为批量、头数、位置数、头宽。Prefill 输入 N 个位置，Decode 每条序列输入 1 个位置。"}
-              权重由整个批次共用。图中标注逻辑形状，色块仅作示意。实际实现可以合并词元或分页存储。
+                : "分头后的轴依次为 [Batch, 头数, seq_len, head_dim]。Prefill 输入 N 个位置，Decode 每条序列输入 1 个位置。"}
+              权重由整个批次共用。图中标注逻辑形状，色块仅作示意。实际实现可以合并 Token 或分页存储。
             </p>
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-1.5 text-caption max-sm:gap-x-4">
               <For each={p.dims.legend}>
@@ -431,7 +431,7 @@ export function DetailDrawer(p: {
           </Disclosure>
 
           <Disclosure
-            label={p.bound ? "本层规格与特性" : "参照模型规格"}
+            label={p.bound ? "本层规格与特性" : "参考模型规格"}
             meta={p.bound ? label(p.layer) : nameOf(p.model) + " · " + label(p.layer)}
           >
             <Show when={overlayChips().length > 0}>
@@ -489,7 +489,7 @@ export function DetailDrawer(p: {
 
         <Show when={!p.bound}>
           <p class="mb-4 text-caption text-soft">
-            参照模型为 {nameOf(p.model)} · {label(p.layer)}，维度和执行路径可能与教学示例不同。
+            参考模型为 {nameOf(p.model)} · {label(p.layer)}，维度和执行路径可能与教学示例不同。
           </p>
         </Show>
         <SourceGroups sources={sources()} />

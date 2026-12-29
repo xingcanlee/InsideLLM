@@ -78,7 +78,7 @@ function AttentionInfo(p: View) {
         <Facts
           rows={[
             ["当前 KV 组", String(r.group)],
-            ["对应查询头", groupQueries(m, r.group)],
+            ["对应 Q 头", groupQueries(m, r.group)],
             ["每 Token 缓存元素", `2 × ${m.kvHeads} × ${m.width} = ${perToken}`],
             ["本层 KV 缓存元素", ((r.token + 1) * perToken).toLocaleString("en-US")],
           ]}
@@ -104,13 +104,13 @@ function AttentionInfo(p: View) {
                 ]
               : [
                   ["可见位置", String(r.token + 1)],
-                  ["每个位置的 KV 潜变量", String(m.kvRank)],
-                  ["每个位置的 RoPE 分量", String(m.rope)],
+                  ["每个位置的 KV Latent", String(m.kvRank)],
+                  ["每个位置的 RoPE 维度", String(m.rope)],
                   ["可读位置上限", String(budget().visible)],
                 ]
           }
         />
-        <small>稀疏图案为示意，未运行索引器。</small>
+        <small>稀疏模式为示意，未运行 Indexer。</small>
       </>
     )
   }
@@ -145,7 +145,7 @@ function AttentionInfo(p: View) {
               a === "QSA" ? "完整块" : "当前块之前的历史块",
               String(Math.floor((a === "QSA" ? r.token + 1 : r.token) / m.blockSize!)),
             ],
-            ["块预算", String(attentionPlan(m, l).blocks)],
+            ["Top-K 块数", String(attentionPlan(m, l).blocks)],
             [
               a === "QSA" ? "未完成块可见位置" : "当前块内可见位置",
               String(a === "QSA" ? (r.token + 1) % m.blockSize! : (r.token % m.blockSize!) + 1),
@@ -157,9 +157,9 @@ function AttentionInfo(p: View) {
           <Facts
             rows={[
               ["卷积缓存位置", String(m.linear!.kernel - 1)],
-              ["递归状态数", String(m.linear!.values)],
+              ["循环状态数", String(m.linear!.values)],
               [
-                "递归状态元素合计",
+                "循环状态元素总数",
                 (m.linear!.values * m.linear!.kWidth * m.linear!.vWidth).toLocaleString("en-US"),
               ],
             ]}
@@ -169,8 +169,8 @@ function AttentionInfo(p: View) {
       ) : (a === "DSA" || a === "MLA") && r.path === 0 ? (
         <p class={paragraph}>
           当前可见 {r.token + 1} 个位置
-          {a === "DSA" && r.token >= m.budget && `，Top-K 最多保留 ${m.budget} 个`}。KV 秩 {m.kvRank}，另有{" "}
-          {m.kimi?.extraKey ?? m.rope} 个{m.kimi ? "共享键分量（NoPE）" : " RoPE 分量"}。
+          {a === "DSA" && r.token >= m.budget && `，Top-K 最多保留 ${m.budget} 个`}。KV 低秩维度 {m.kvRank}
+          ，另有 {m.kimi?.extraKey ?? m.rope} 个{m.kimi ? "共享 Key（NoPE）" : " RoPE 维度"}。
         </p>
       ) : (
         <PositionStrip m={m} l={l} token={r.token} path={r.path} />
@@ -182,17 +182,17 @@ function AttentionInfo(p: View) {
           onClick={() => c.update({ path: history() ? 0 : 1 })}
         >
           {history()
-            ? `查看近距滑窗 · ${Math.min(m.window, r.token + 1)} 个位置`
-            : `查看长程分支 · 已完成 ${count()} 个槽`}
+            ? `查看局部滑窗 · ${Math.min(m.window, r.token + 1)} 个位置`
+            : `查看${l.ratio === 1 ? "全局" : "压缩"}分支 · 已完成 ${count()} 条`}
           <Icon name="next" />
         </button>
       )}
       {["DSA", "MSA", "QSA", "CSA", "CSA2"].includes(a) && (
-        <small class="block text-caption text-soft">上图的稀疏命中为示意，未运行推理。</small>
+        <small class="block text-caption text-soft">上图中的稀疏选中位置为示意，未运行推理。</small>
       )}
       {l.draft && phase === "decode" && (
         <p class={paragraph}>
-          另读全部 {m.spark!.block} 个草稿位置，选中第 {r.slot + 1} 个草稿位置。
+          另读全部 {m.spark!.block} 个 Draft 位置，选中第 {r.slot + 1} 个 Draft 位置。
         </p>
       )}
       {a === "CSA2" && (plan.reuseKV || plan.reuseTopK || l.candidates !== null) && (
@@ -209,7 +209,7 @@ function AttentionInfo(p: View) {
           )}
           {l.candidates !== null && (
             <button class={button} onClick={() => go(l.candidates!)}>
-              {plan.localIndex ? "直接" : "间接"}候选 · {"L" + l.candidates} <Icon name="link" />
+              {plan.localIndex ? "直接候选池" : "间接候选池"} · {"L" + l.candidates} <Icon name="link" />
             </button>
           )}
         </div>
@@ -276,7 +276,7 @@ function PartInfo(p: View & { step: Step }) {
             rows={[
               ["Token 区间", `${Math.max(0, r.token - r.gram - 1)} 至 ${r.token}`],
               ["哈希列", `${mem.heads * r.gram} 至 ${mem.heads * (r.gram + 1) - 1}`],
-              ["表行数", l.memory!.toLocaleString("en-US")],
+              ["哈希表行数", l.memory!.toLocaleString("en-US")],
               ["拼接维度", String((mem.max - 1) * mem.heads * mem.width)],
               ["Wkv 输出", String((m.streams + 1) * m.dim)],
             ]}
@@ -301,7 +301,7 @@ function PartInfo(p: View & { step: Step }) {
           </div>
           <small>
             {r.mask
-              ? "门控调制记忆向量后写入残差。"
+              ? "经门控加权后写入残差。"
               : m.hy4
                 ? "无有效哈希，保留原输入。"
                 : `图像 Token（ID ${m.checkpoint!.imageId}）屏蔽注入，保留原输入。`}
@@ -318,9 +318,9 @@ function PartInfo(p: View & { step: Step }) {
           <Facts
             rows={[
               ["子层", isFFN(s) ? "FFN" : "Attention"],
-              ["读出 pre 来源", s.pre!],
-              ...(s.next ? [["生成 pre 交给", s.next.replace(/ pre$/, "")] as [string, string]] : []),
-              ["comb 矩阵列", String(r.stream)],
+              ["pre 权重来源", s.pre!],
+              ...(s.next ? [["下游 pre 目标", s.next.replace(/ pre$/, "")] as [string, string]] : []),
+              ["混合矩阵 C 列", String(r.stream)],
               ["Sinkhorn", m.iterations + " 次"],
             ]}
           />
@@ -364,12 +364,12 @@ function PartInfo(p: View & { step: Step }) {
                   : `专家 #${r.expert} · ${c.selected().includes(r.expert) ? "示例选中" : "示例未选"}`,
               ],
               ["激活函数", ffnPlan(m, l).activation],
-              ["路由缩放", String(m.scale)],
+              ["路由缩放系数", String(m.scale)],
             ]}
           />
           <small class="mt-2 block">
-            在网格中点击或用方向键查看专家。命中按当前位置生成，未运行推理。
-            {l.shared ? "共享分支不占路由名额。" : ""}
+            在网格中点击或用方向键查看专家。选中结果按当前位置生成，未运行推理。
+            {l.shared ? "共享分支不计入 Top-K 路由数。" : ""}
           </small>
         </>
       )
@@ -385,7 +385,7 @@ function PartInfo(p: View & { step: Step }) {
             ))}
           </div>
           {r.phase === "decode" && s.id === "taps" && (
-            <p class={paragraph}>草稿输入由 1 个种子 Token 和 {m.spark!.block - 1} 个噪声位置组成。</p>
+            <p class={paragraph}>Draft 输入由 1 个种子 Token 和 {m.spark!.block - 1} 个噪声位置组成。</p>
           )}
           {s.id === "head" && (
             <p class={paragraph}>

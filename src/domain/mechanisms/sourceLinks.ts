@@ -1,7 +1,7 @@
 export const sourceRoles = {
   compute: "前向计算",
   partial: "局部计算",
-  dispatch: "调用与分派",
+  dispatch: "调用与分发",
   setup: "构造与绑定",
   conditional: "条件路径",
   boundary: "层间交接",

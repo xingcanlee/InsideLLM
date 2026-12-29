@@ -239,7 +239,7 @@ function ParameterSummary(p: View) {
   const weights = parameters(p.ctx.m)
   return (
     <span class="max-lg:hidden" title={weights.scope}>
-      总参 {weightLabel(weights.total)} / 激活 {weightLabel(weights.active)}
+      总参数 {weightLabel(weights.total)} / 激活 {weightLabel(weights.active)}
     </span>
   )
 }
@@ -338,7 +338,7 @@ function Navigator(p: View) {
       {overview() ? (
         <div class="overviewStats -order-1 flex items-center gap-2 border-l border-line pl-3 text-caption font-medium text-soft max-sm:hidden">
           <span>
-            {m.layers.length} 主干层{m.loop && " · " + meta.executions + " 次执行"}
+            {m.layers.length} 物理层{m.loop && " · 等效 " + meta.executions + " 层"}
             {m.spark && " · " + m.draft.length + " DSpark"}
           </span>
           <span class="text-line-strong" aria-hidden="true">

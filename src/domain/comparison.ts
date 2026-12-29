@@ -37,7 +37,7 @@ function estimate(n: number | null): Cell {
   return {
     text: weightLabel(n),
     key: String(n),
-    hint: n === null ? undefined : n.toLocaleString("en-US") + " 个逻辑参数",
+    hint: n === null ? undefined : n.toLocaleString("en-US") + " 个估算参数",
   }
 }
 
@@ -66,11 +66,11 @@ export function specifications(e: Entry): Column {
   return {
     基础规格: {
       物理层数: source("layers", layers.length),
-      主干执行次数: val(e.executions, loop ? "含循环区的重复执行" : m.flash ? "Decode 完整主干" : undefined),
+      前向执行层数: val(e.executions, loop ? "含循环区的重复执行" : m.flash ? "Decode 完整主干" : undefined),
       "CED 分段": m.flash
         ? val(
             `编码 ${m.flash.decoderStart} 层 · 解码 ${layers.length - m.flash.decoderStart} 层`,
-            `L${m.flash.decoderStart} 投影长程 KV`,
+            `L${m.flash.decoderStart} 投影全局 KV`,
             layerLink(m, layers[m.flash.decoderStart], "attn"),
           )
         : val(undefined),
@@ -79,14 +79,14 @@ export function specifications(e: Entry): Column {
       词表大小: source("vocab", spec.vocab),
       残差机制: at(e.residual, first, "read"),
       残差流数: val(m.streams),
-      主干总参估算: estimate(weights.total),
+      主干总参数估算: estimate(weights.total),
       其中记忆表: table ? estimate(table.total) : val(undefined),
       "每 Token 激活": { ...estimate(weights.active), note: m.flash ? "Decode" : undefined },
     },
     注意力与长上下文: {
       注意力层分布: at(distribution(layers.map((l) => l.attention)), first, "attn"),
-      "查询头 / KV 头": val(m.heads + " / " + m.kvHeads, "配置值"),
-      "SWA 查询头": val(m.hy4?.flash?.swaHeads),
+      "Q 头 / KV 头": val(m.heads + " / " + m.kvHeads, "配置值"),
+      "SWA Q 头": val(m.hy4?.flash?.swaHeads),
       "Q / KV 低秩维度": val(
         m.qRank || m.kvRank
           ? (m.qRank ? m.qRank.toLocaleString("en-US") : "—") +
@@ -112,7 +112,7 @@ export function specifications(e: Entry): Column {
         "attn",
       ),
       压缩比: val(unique(layers.filter((l) => l.ratio).map((l) => l.ratio + ":1"))),
-      索引预算: at(
+      "Top-K 上限": at(
         m.budget
           ? m.budget.toLocaleString("en-US") +
               (sparse?.attention === "MSA" ? " 块" : sparse?.attention === "QSA" ? " 个位置" : " 项")
@@ -137,7 +137,7 @@ export function specifications(e: Entry): Column {
         m.candidate ? layers[m.candidate.source] : undefined,
         "attn",
       ),
-      "RoPE 维度": val(m.kimi ? "NoPE" : m.rope || "未标注"),
+      "RoPE 维度": val(m.kimi ? "NoPE" : m.rope || "未声明"),
       输出投影秩: source("outputRank", spec.outputRank),
       输出投影分组: source("outputGroups", spec.outputGroups),
       "MRoPE 配置": source("mrope", spec.mrope ? "已声明" : undefined),
@@ -152,7 +152,7 @@ export function specifications(e: Entry): Column {
       共享专家: val(unique(experts.map((l) => l.shared))),
       稠密中间维度: val(unique(layers.filter((l) => !l.experts).map((l) => l.intermediate))),
       专家中间维度: val(unique(experts.map((l) => l.intermediate))),
-      路由潜空间维度: val(latentWidth(m)),
+      "路由 Latent 维度": val(latentWidth(m)),
       升维前归一化: val(m.ffn?.latent ? (m.ffn.latent.preUpNorm ? "RMSNorm" : "无") : undefined),
       路由评分: val(experts.length ? (m.flash?.score ?? m.router ?? "未确认") : undefined),
       哈希路由层数: count((l) => l.hash, "ffn"),
@@ -183,7 +183,7 @@ export function specifications(e: Entry): Column {
       专家格式: source("expertQuantization", spec.expertQuantization),
       量化缩放格式: source("scale", spec.scale),
       输入输出共享权重: source("tied", spec.tied === undefined ? undefined : spec.tied ? "是" : "否"),
-      视觉塔层数: source("visionLayers", spec.visionLayers),
+      视觉编码器层数: source("visionLayers", spec.visionLayers),
     },
   }
 }
@@ -214,7 +214,7 @@ export function layerFacts(e: Entry, l: Layer): Column {
       每头状态: val(linear ? linear.kWidth + " × " + linear.vWidth : undefined),
       局部窗口: val(windowed ? m.window : undefined),
       循环局部窗口: val(inLoop(m, l) ? m.loop?.window : undefined),
-      索引预算: val(
+      "Top-K 上限": val(
         attention.blocks !== undefined
           ? attention.blocks + " 块 × " + m.blockSize
           : indexed
@@ -225,7 +225,7 @@ export function layerFacts(e: Entry, l: Layer): Column {
       残差: link(e.residual, "read"),
       前馈: link(l.experts ? moeName(m) : "Dense", "ffn"),
       激活函数: val(plan.activation),
-      投影宽度: val(
+      投影维度: val(
         expertWidth(m, l).toLocaleString("en-US") +
           " → " +
           l.intermediate.toLocaleString("en-US") +

@@ -55,7 +55,7 @@ describe("inspector token examples", () => {
       const l = m.layers.find((l) => l.ratio === ratio && l.kv !== l.index)!
       const scenes = positionExamples(m, l, "attn", 1)
       const top = scenes.find((s) => s.label === "超出 Top-K")!
-      expect(scenes.some((s) => s.label === "首个压缩槽")).toBe(ratio > 1)
+      expect(scenes.some((s) => s.label === "首个压缩条目")).toBe(ratio > 1)
       expect(top.path).toBe(1)
       expect(slots(top.position - 1, ratio)).toBe(m.budget)
       expect(slots(top.position, ratio)).toBe(m.budget + 1)

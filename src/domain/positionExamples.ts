@@ -17,14 +17,14 @@ export function positionExamples(m: Model, l: Layer, step: StepId, gram: number)
   if (memory) {
     if (l.ple && m.gated) {
       add(m.gated.max - 1, "完整 N-gram")
-      add((m.gated.kernel - 1) * m.gated.max, "卷积采样齐全")
+      add((m.gated.kernel - 1) * m.gated.max, "卷积窗口已满")
     } else {
       add(gram + 1, `完整 ${gram + 2}-gram`)
     }
   } else if (step === "ffn") {
     add(1, "第二个 Token")
   } else if (l.attention === "SWA" || l.ratio) {
-    if (l.ratio > 1) add(l.ratio - 1, l.ratio === m.window ? "窗口填满 · 首个压缩槽" : "首个压缩槽", 1)
+    if (l.ratio > 1) add(l.ratio - 1, l.ratio === m.window ? "窗口填满 · 首个压缩条目" : "首个压缩条目", 1)
     add(m.window - 1, "窗口填满", 0)
     add(m.window, "首次滑动", 0)
     if (l.ratio && l.attention !== "HCA" && m.budget) add((m.budget + 1) * l.ratio - 1, "超出 Top-K", 1)
@@ -32,9 +32,9 @@ export function positionExamples(m: Model, l: Layer, step: StepId, gram: number)
     const pool = m.hy4?.flash?.pool
     if (pool) {
       add(pool.size, "首个历史组", 1)
-      add(pool.groups * pool.size, "历史组超限", 1)
+      add(pool.groups * pool.size, "超出历史组上限", 1)
     } else if (m.loop && inLoop(m, l)) {
-      add(m.loop.window - 1, "第二轮满窗", 1)
+      add(m.loop.window - 1, "第二轮滑窗已满", 1)
       add(m.loop.window, "第二轮滑动", 1)
       add(m.budget, "超出 Top-K", 0)
     } else {
@@ -46,8 +46,8 @@ export function positionExamples(m: Model, l: Layer, step: StepId, gram: number)
     add(size, "进入第二块")
     // QSA indexes a block as it fills. MSA keeps the current block local until the next starts.
     const boundary = (attentionPlan(m, l).blocks! + 1) * size
-    if (l.attention === "QSA") add(boundary - 1, "完整块超限", 1)
-    else add(boundary, "历史块超限", 1)
+    if (l.attention === "QSA") add(boundary - 1, "超出块数上限", 1)
+    else add(boundary, "超出历史块上限", 1)
   }
   if (attention && (!l.ratio || l.attention === "HCA")) add(m.context - 1, "上下文末尾")
   add(Math.min(defaultPosition, m.context - 1), "默认位置")

@@ -22,8 +22,8 @@ function loopResidual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write
         anchors.sglang["GlmLoopDecoderLayer._enter_region"],
         "GlmLoopDecoderLayer._enter_region",
         atExit
-          ? "每轮结束时，先合入待写回的残差，再按门值混合本轮输入与输出。"
-          : "进入循环区前合入上一层的 FFN 增量，再保存循环输入。",
+          ? "每轮结束时，先累加待写回的残差，再按门控值混合本轮输入与输出。"
+          : "进入循环区前累加上一层的 FFN 增量，再保存循环输入。",
       ),
       sglang("conditional", anchors.sglang.fold, "fold", "普通路径将待合并的增量写回残差流。"),
     ]
@@ -33,7 +33,7 @@ function loopResidual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write
           "conditional",
           anchors.sglang["GlmLoopModel.forward.coda"],
           "GlmLoopModel.forward",
-          "尾段单独占用流水段时，在传递给尾段之前完成合并。",
+          "Coda 单独占用 PP Stage 时，在传递给 Coda 之前完成合并。",
         ),
       )
     return refs
@@ -46,7 +46,12 @@ function loopResidual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write
         "final_norm_pair",
         "末层增量与残差共同送入最终归一化。",
       ),
-      sglang("dispatch", anchors.sglang.final_norm, "final_norm", "根据是否延迟归约选择末层归一化路径。"),
+      sglang(
+        "dispatch",
+        anchors.sglang.final_norm,
+        "final_norm",
+        "根据是否延迟 AllReduce 选择末层归一化路径。",
+      ),
       sglang(
         "boundary",
         anchors.sglang["Glm5NextModel.forward.final_norm"],
@@ -63,7 +68,7 @@ function loopResidual(m: Model, l: Layer, id: "read" | "inject" | "mix" | "write
         ? "与注意力写回共用一次调用，取归一化输出作为前馈输入。"
         : [0, start, end].includes(l.index)
           ? "进入此段时残差已经就绪，只读取归一化结果。"
-          : "先合入上一层 FFN 输出，再归一化。"
+          : "先累加上一层 FFN 输出，再归一化。"
   const refs = [
     attn
       ? sglang(
@@ -108,8 +113,8 @@ export function glmLoop(m: Model, l: Layer, s: Step, path: number, op?: string):
     anchors.sglang["GlmLoopDecoderLayer.forward"],
     "GlmLoopDecoderLayer.forward",
     loop
-      ? `L${l.index} 对应执行槽 ${executionSlots(m, l).join("、")}，两轮共用层权重，分别保存 KV。`
-      : `L${l.index} 只执行一次，对应执行槽 ${executionSlots(m, l)[0]}。`,
+      ? `L${l.index} 对应执行步 ${executionSlots(m, l).join("、")}，两轮共用层权重，分别保存 KV。`
+      : `L${l.index} 只执行一次，对应执行步 ${executionSlots(m, l)[0]}。`,
   )
   if (s.id === "attn") {
     const mla = sglang(
@@ -129,13 +134,13 @@ export function glmLoop(m: Model, l: Layer, s: Step, path: number, op?: string):
       "conditional",
       anchors.sglang["DeepseekMLAForwardMixin.forward_absorb_prepare"],
       "DeepseekMLAForwardMixin.forward_absorb_prepare",
-      "吸收式 MLA 的多流路径在此计算或读取索引。",
+      "Absorbed MLA 的双 Stream (TBO) 路径在此计算或读取索引。",
     )
     const core = sglang(
       "conditional",
       anchors.sglang["DeepseekMLAForwardMixin.forward_absorb_core"],
       "DeepseekMLAForwardMixin.forward_absorb_core",
-      "常规吸收式 MLA 的后端调用。不同并行和融合配置可能使用其他分支。",
+      "常规 Absorbed MLA 的后端调用。不同并行和融合配置可能使用其他分支。",
     )
     const branches = preferIndex ? [prepare, core, mla, index] : [core, prepare, mla, index]
     if (loop) {
@@ -144,7 +149,7 @@ export function glmLoop(m: Model, l: Layer, s: Step, path: number, op?: string):
           "boundary",
           anchors.sglang["GlmLoopSlot.before-GlmLoopSlot.after"],
           "GlmLoopSlot.before / after",
-          "第二轮按执行槽读取首轮保存的位置，重新计算分数。",
+          "第二轮按执行步读取首轮保存的位置，重新计算分数。",
         ),
       )
       const dual = sglang(
@@ -220,7 +225,7 @@ export function glmLoop(m: Model, l: Layer, s: Step, path: number, op?: string):
           "partial",
           anchors.sglang["damp_beta-blend_cycle_output"],
           "damp_beta / blend_cycle_output",
-          "每轮进入循环区前计算门值，离开时混合该轮的输入与输出。",
+          "每轮进入循环区前计算门控值，离开时混合该轮的输入与输出。",
         ),
       )
     }

@@ -114,7 +114,7 @@ export function MiniFlow(p: {
                 "relative mt-1 bg-wash px-[3%] aria-pressed:bg-accent aria-pressed:text-primary-fg max-sm:px-0.5 max-sm:text-[10px]",
                 i === 1 ? (start === 1 ? "csa" : "moe") : "mhc",
               )}
-              aria-label={`${start === 1 ? "注意力" : "专家"}${["读出", "子层", "写回"][i]}`}
+              aria-label={`${start === 1 ? "注意力" : p.l.experts ? "专家" : "前馈"}${["读出", "子层", "写回"][i]}`}
               aria-pressed={pressed(p.step === ids[s])}
               onClick={() => p.go(ids[s])}
             >

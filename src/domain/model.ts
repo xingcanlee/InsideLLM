@@ -150,7 +150,7 @@ export function exampleExperts(l: Layer, q: number) {
 }
 
 export function role(l: Layer) {
-  if (l.draft) return "草稿阶段"
+  if (l.draft) return "Draft 阶段"
   return l.hash ? "哈希路由" : l.experts ? "专家层" : "稠密层"
 }
 

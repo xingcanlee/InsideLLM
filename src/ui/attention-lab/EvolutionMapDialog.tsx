@@ -185,12 +185,12 @@ function SceneMotif(p: { id: SceneId }) {
 
 const GROUPS: { title: string; ids: SceneId[]; accent: string }[] = [
   {
-    title: "经典基座",
+    title: "基础机制",
     ids: ["dense", "rope"],
     accent: "var(--color-mech-attn)",
   },
   {
-    title: "显式 KV · 五维瘦身",
+    title: "显式 KV Cache 优化",
     ids: ["heads", "mla", "swa", "dsa", "blocks", "compression", "csa2"],
     accent: "var(--color-mech-draft)",
   },
@@ -205,13 +205,13 @@ const CARD_COPY: Record<SceneId, { code: string; name: string; dim: string; tagl
   dense: { code: "MHA", name: "标准多头", dim: "基线", tagline: "每头独享完整 K / V 缓存" },
   rope: { code: "RoPE", name: "旋转位置", dim: "位置", tagline: "用向量旋转编码相对距离" },
   heads: { code: "GQA", name: "分组查询", dim: "头维度", tagline: "多个 Q 头共享同一组 KV" },
-  mla: { code: "MLA", name: "潜变量", dim: "通道", tagline: "KV 合并压成低秩潜变量" },
-  swa: { code: "SWA", name: "滑动窗口", dim: "窗口", tagline: "仅保留最近定长窗口词元" },
-  dsa: { code: "DSA", name: "动态稀疏", dim: "选择", tagline: "轻量索引只挑 Top-K 读取" },
-  blocks: { code: "MSA/QSA", name: "块稀疏", dim: "分块", tagline: "按固定块粗筛再精确打分" },
-  compression: { code: "CSA/HCA", name: "压缩稀疏", dim: "序列", tagline: "远距压缩 + 近距无损滑窗" },
+  mla: { code: "MLA", name: "Latent", dim: "通道", tagline: "KV 合并压成低秩 Latent" },
+  swa: { code: "SWA", name: "滑动窗口", dim: "窗口", tagline: "仅保留最近定长窗口 Token" },
+  dsa: { code: "DSA", name: "动态稀疏", dim: "选择", tagline: "轻量 Indexer 筛选 Top-K 位置" },
+  blocks: { code: "MSA/QSA", name: "块稀疏", dim: "分块", tagline: "先按块筛选再计算注意力" },
+  compression: { code: "CSA/HCA", name: "压缩稀疏", dim: "序列", tagline: "历史压缩 + 局部滑窗" },
   csa2: { code: "CSA2", name: "跨层共享", dim: "跨层", tagline: "源层写一次，多层复用候选池" },
-  delta: { code: "GDN/KDA", name: "线性递归", dim: "状态", tagline: "历史折叠为固定状态矩阵" },
+  delta: { code: "GDN/KDA", name: "线性状态", dim: "状态", tagline: "历史压缩为固定状态矩阵" },
 }
 
 export function EvolutionMapDialog(p: {
@@ -307,7 +307,7 @@ export function EvolutionMapDialog(p: {
   return (
     <dialog
       ref={dialog}
-      aria-label="注意力演进地图"
+      aria-label="注意力机制地图"
       class={cn(dialogStyle, "max-h-[88dvh] w-[min(920px,95vw)]")}
       onPointerDown={(e) => {
         backdropPress = e.button === 0 && outside(e)
@@ -327,7 +327,7 @@ export function EvolutionMapDialog(p: {
         </span>
         <b>注意力机制地图</b>
         <span class="hidden text-caption text-soft sm:inline">共 {SCENES.length} 种机制 · 点击切换</span>
-        <button type="button" class={cn(iconButton, "ml-auto")} aria-label="关闭演进地图" onClick={p.onClose}>
+        <button type="button" class={cn(iconButton, "ml-auto")} aria-label="关闭机制地图" onClick={p.onClose}>
           <Icon name="close" />
         </button>
       </div>

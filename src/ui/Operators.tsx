@@ -363,7 +363,7 @@ export function Operators(p: View) {
                   })}
                 >
                   <span>
-                    {active().id === "stored-blocks" ? "最近一次存档" : "追溯"} {label(target().layer)} ·{" "}
+                    {active().id === "stored-blocks" ? "最近一次块缓存" : "追溯"} {label(target().layer)} ·{" "}
                     {target().step.name} · {target().op.name}
                   </span>
                   <Icon name="link" />
@@ -372,12 +372,12 @@ export function Operators(p: View) {
             </Show>
             {m.candidate && ["blocks", "candidates"].includes(active().id) && (
               <p class="text-caption text-soft">
-                至多 {m.candidate.blocks} 块，每块 {m.candidate.size} 个槽位，共{" "}
-                {m.candidate.blocks * m.candidate.size} 个槽位。
+                至多 {m.candidate.blocks} 块，每块 {m.candidate.size} 条，共{" "}
+                {m.candidate.blocks * m.candidate.size} 条。
               </p>
             )}
             <Show when={!formula() && !note()}>
-              <p class="mt-2 text-caption text-soft">当前节点未单列计算，详见所属模块。</p>
+              <p class="mt-2 text-caption text-soft">当前节点无独立计算公式，详见所属模块。</p>
             </Show>
           </div>
           <Show keyed when={fusion()}>

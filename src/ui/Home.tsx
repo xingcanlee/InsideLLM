@@ -13,7 +13,7 @@ const actionSize = "h-9 w-[6.5rem] shrink-0 px-2"
 const comparisons = [
   {
     title: "GLM 5.1 → 5.4 版本演进",
-    note: "索引复用、量化变更与双轮循环权重",
+    note: "索引复用、量化变更与两轮循环权重共享",
     ids: ["glm51", "glm52", "glm53", "glm54"],
     mode: "specs" as const,
     diff: true,
@@ -28,7 +28,7 @@ const comparisons = [
     step: "attn" as const,
   },
   {
-    title: "Kimi 与混元的潜空间专家",
+    title: "Kimi 与混元的 LatentMoE 专家",
     note: "单层 LatentMoE 投影与路由算子对照",
     ids: ["kimi-k31-pro", "hy41-flash"],
     mode: "layers" as const,

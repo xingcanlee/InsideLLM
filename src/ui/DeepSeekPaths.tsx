@@ -284,7 +284,7 @@ export function SparsePath(p: View & { interactive?: boolean }) {
             y={74}
             w={97}
             h={73}
-            name={all ? "压缩槽" : "Top-K"}
+            name={all ? "压缩 KV" : "Top-K"}
             selected={p.c.route.path === 1}
             pick={() => p.c.show("attn", { path: 1, tab: 0 })}
           />
@@ -568,7 +568,7 @@ function GatedMLAPath(p: View & { interactive?: boolean }) {
             y={10}
             w={169}
             h={132}
-            name="MLA 潜变量"
+            name="MLA Latent"
             selected={p.c.route.path === 0}
             pick={() => p.c.show("attn", { path: 0, tab: 0 })}
           />

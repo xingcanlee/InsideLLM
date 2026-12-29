@@ -318,7 +318,7 @@ export function Architecture(p: View & { overview: boolean }) {
             </div>
             <div class="space-y-3 p-4 leading-6 text-body">
               <p>
-                每轮进入 L{m.loop.start} 前，根据归一化的输入 x 计算门值 β。L
+                每轮进入 L{m.loop.start} 前，根据归一化的输入 x 计算门控值 β。L
                 {m.loop.start + m.loop.length - 1} 输出 z 后，按 β 保留这轮的更新量。
               </p>
               <div class="rounded-lg border border-primary-border bg-primary-soft px-4 py-3 text-center text-primary">

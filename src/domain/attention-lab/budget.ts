@@ -94,7 +94,7 @@ export function computeBudget(
       candidatePoolEntries = 0
       mainReadUpperBound = 1
       elementsPerToken = stateElems
-      storageLabel = "单层固定递归状态 (BF16)"
+      storageLabel = "单层固定循环状态 (BF16)"
       complexityLabel = "O(1)"
       break
     }
@@ -109,7 +109,7 @@ export function computeBudget(
       indexerScoredEntries = 0
       candidatePoolEntries = 0
       mainReadUpperBound = N
-      storageLabel = "单层 MLA 潜变量缓存 (BF16)"
+      storageLabel = "单层 MLA Latent 缓存 (BF16)"
       complexityLabel = "O(N · d_c)"
       break
     }
@@ -136,7 +136,7 @@ export function computeBudget(
         const sparseBudget = m.budget ? Math.min(N, m.budget) : N
         mainReadUpperBound = inLoop(m, l) ? sparseBudget + windowEntries : sparseBudget
       }
-      storageLabel = windowEntries ? "首轮 MLA + 第二轮滑窗 (BF16)" : "单层 MLA 潜变量缓存 (BF16)"
+      storageLabel = windowEntries ? "首轮 MLA + 第二轮滑窗 (BF16)" : "单层 MLA Latent 缓存 (BF16)"
       complexityLabel = windowEntries ? "O((N + W) · d_c) 存 / O(K + W) 读" : "O(N · d_c) 存 / O(K) 读"
       break
     }
@@ -164,8 +164,8 @@ export function computeBudget(
       }
       const longRead = m.budget ? Math.min(longEntries, m.budget) : longEntries
       mainReadUpperBound = windowEntries + longRead
-      storageLabel = share.producer ? "本层窗口 + 长程 KV (BF16)" : `本层窗口 KV（复用 L${share.kv} 长程）`
-      complexityLabel = share.producer ? "O(W + N/r) 存 / O(W + K) 读" : "O(W) 增量存 / O(W + K) 读"
+      storageLabel = share.producer ? "本层窗口 + 全局 KV (BF16)" : `本层窗口 KV（复用 L${share.kv} 全局 KV）`
+      complexityLabel = share.producer ? "O(W + N/r) 存 / O(W + K) 读" : "O(W) 增量写入 / O(W + K) 读取"
       break
     }
 
@@ -182,7 +182,7 @@ export function computeBudget(
       const longRead =
         effectiveAttention === "HCA" ? longEntries : m.budget ? Math.min(longEntries, m.budget) : longEntries
       mainReadUpperBound = windowEntries + longRead
-      storageLabel = "单层窗口 + 压缩长程槽 (BF16)"
+      storageLabel = "单层窗口 + 压缩 KV (BF16)"
       complexityLabel = effectiveAttention === "HCA" ? "O(W + N/r)" : "O(W + N/r) 存 / O(W + K) 读"
       break
     }

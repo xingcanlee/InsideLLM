@@ -255,7 +255,7 @@ function ArchitectureBlueprint(p: {
       ref={svgEl}
       viewBox="0 0 340 154"
       class="block h-auto w-full cursor-crosshair select-none"
-      aria-label={`${p.e.label} 架构剖面图`}
+      aria-label={`${p.e.label} 架构纵览图`}
       onPointerMove={(ev) => p.onScrub(pointerToIndex(ev))}
       onPointerLeave={() => p.onScrub(null)}
       onClick={() => {
@@ -648,7 +648,7 @@ export function HomePreview(p: { e: Entry; c: Controller }) {
                     </For>
                   </div>
                   <Show when={breakdown().length < 4}>
-                    <span class="shrink-0 text-soft">扫查剖面</span>
+                    <span class="shrink-0 text-soft">悬停预览各层</span>
                   </Show>
                 </>
               }
@@ -674,7 +674,7 @@ export function HomePreview(p: { e: Entry; c: Controller }) {
           <dd class="font-mono text-body">
             {m().layers.length} 层 · d = {m().dim} · {contextLabel(m().context)}
             <Show when={m().loop}>
-              <span class="text-soft"> · {p.e.executions} 次执行</span>
+              <span class="text-soft"> · 等效 {p.e.executions} 层</span>
             </Show>
           </dd>
           <dt class="text-soft">机制</dt>

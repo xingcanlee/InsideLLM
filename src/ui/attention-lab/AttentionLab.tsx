@@ -71,7 +71,7 @@ export function AttentionLab(p: { c: Controller }) {
       return prefix + `KV 组 ${c.route.group} 对应 ${groupQueries(model(), c.route.group)}`
     if (step === "window" || step === "ring") return prefix + `窗口内 ${budget.windowEntries} 个位置`
     if (layer().ratio && ["indexer", "reindex", "compress", "pool"].includes(step))
-      return prefix + `已完成 ${budget.longEntries} 个槽，最多读取 ${first - budget.windowEntries} 个`
+      return prefix + `已完成 ${budget.longEntries} 条，最多读取 ${first - budget.windowEntries} 条`
     const count = step === "loop" ? second : first
     return prefix + `单次查询打分上限 ${heads} × ${count}`
   })
@@ -178,7 +178,7 @@ export function AttentionLab(p: { c: Controller }) {
               "inline-flex h-6.5 items-center gap-1 px-2.5 whitespace-nowrap max-sm:px-1.5",
             )}
             aria-pressed={pressed(!onMainSpine())}
-            aria-label="打开注意力演进地图"
+            aria-label="打开注意力机制地图"
             onClick={() => setMapOpen(true)}
           >
             <span>{onMainSpine() ? "更多" : (EXTRA_SHORT[lab().scene] ?? sceneMeta().shortTitle)}</span>

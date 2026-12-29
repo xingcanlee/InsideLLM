@@ -437,7 +437,7 @@ export function ArchitectureFlowView(p: {
                       <button
                         type="button"
                         class="min-h-7 hover:underline"
-                        aria-label="聚焦固定图元"
+                        aria-label="聚焦选中节点"
                         onClick={focusPinned}
                       >
                         聚焦
@@ -462,7 +462,7 @@ export function ArchitectureFlowView(p: {
               ref={stepRail}
               class="scroll-surface flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto max-[380px]:gap-0.5"
               role="group"
-              aria-label="逐步搭建步骤"
+              aria-label="分步演示"
             >
               <For each={spec().steps}>
                 {(st, idx) => {
@@ -514,12 +514,12 @@ export function ArchitectureFlowView(p: {
                     ? "bg-primary text-primary-fg hover:bg-primary-hover"
                     : "text-primary hover:bg-primary-soft",
                 )}
-                aria-label={playing() ? "暂停逐步搭建" : "逐步搭建演示"}
+                aria-label={playing() ? "暂停自动播放" : "自动分步播放"}
                 onClick={togglePlay}
               >
                 <Icon name={playing() ? "pause" : "play"} />
                 <span class="max-[380px]:sr-only">
-                  {playing() ? "暂停" : stage() >= maxStage() ? "从头推演" : "继续推演"}
+                  {playing() ? "暂停" : stage() >= maxStage() ? "重新播放" : "继续播放"}
                 </span>
               </button>
               <button

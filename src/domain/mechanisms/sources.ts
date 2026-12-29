@@ -9,7 +9,7 @@ import { usesQwen3GemmaNorm, type Phase, type Model, type Layer } from "../model
 import { vllm, type Implementation } from "./sourceLinks.ts"
 export { sourceRoles, type Implementation } from "./sourceLinks.ts"
 export { fusionSources, sourcePath } from "./deepseekSources.ts"
-const gqa = "TP 按查询头切分。KV 头数足够时按头切分，少于 TP 数时复制 KV 头，两者须满足相应的整除关系。"
+const gqa = "TP 按 Q 头切分。KV 头数足够时按头切分，少于 TP 数时复制 KV 头，两者须满足相应的整除关系。"
 const dense = "Gate 和 Up 使用合并的列并行投影，Down 使用行并行投影。"
 
 function qwen(m: Model, l: Layer, s: Step) {
@@ -20,7 +20,7 @@ function qwen(m: Model, l: Layer, s: Step) {
       "compute",
       anchors.vllm["Qwen4ExpPLELayer.forward"],
       "Qwen4ExpPLELayer.forward",
-      "序列并行下只为短卷积汇集全部 Token，卷积输出切分后在各分片与残差相加。",
+      "序列并行下只为短卷积 AllGather 全部 Token，卷积输出切分后在各分片与残差相加。",
     )
   if (s.id === "attn") {
     if (l.attention === "QSA")
@@ -77,7 +77,7 @@ function kimi(l: Layer, s: Step) {
           "compute",
           anchors.vllm["KimiMoE"],
           "KimiMoE",
-          "MegaMoE 需要启用 EP，且要求 SiTU、潜空间投影和单组 Top-K 路由。",
+          "MegaMoE 需要启用 EP，且要求 SiTU、Latent 投影和单组 Top-K 路由。",
         )
       : vllm("compute", anchors.vllm["KimiMLP"], "KimiMLP")
   return vllm(
@@ -180,7 +180,7 @@ function vllmSources(m: Model, l: Layer, s: Step, path: number): Implementation[
         finalWrite,
         m.modelType === "hy_v3"
           ? "末层先执行 hidden_states + residual，再单独归一化。残差相加不经过融合 RMSNorm。"
-          : "最后一个流水段把 FFN 输出和残差一同传给末尾的 norm，在此完成相加。",
+          : "最后一个 PP Stage 把 FFN 输出和残差一同传给末尾的 norm，在此完成相加。",
       ),
     ]
   if (m.hy4) {
@@ -205,7 +205,7 @@ function vllmSources(m: Model, l: Layer, s: Step, path: number): Implementation[
       const parent = l.experts ? "HYV4MoEFused" : "HYV4FeedForward"
       return [
         vllm("compute", anchors.vllm[parent], parent + ".forward", "Flash 调用父类完成前馈计算。"),
-        { ...first, role: "partial", note: "在父类结果上按配置应用输出归一化，或延后归约。" },
+        { ...first, role: "partial", note: "在父类结果上按配置应用输出归一化，或延迟 AllReduce。" },
       ]
     }
     // Keep the selected branch first, but expose both anchors on an IndexPool layer.
@@ -504,7 +504,7 @@ export function implementations(
         "conditional",
         anchors.vllm["QwenGatedDeltaNetAttention.forward_cuda"],
         "QwenGatedDeltaNetAttention.forward_cuda",
-        "CUDA 路径投影输入，调用递归核心，再进行门控归一化与输出投影。",
+        "CUDA 路径投影输入，调用循环核心，再进行门控归一化与输出投影。",
       ),
       vllm(
         "conditional",
@@ -516,7 +516,7 @@ export function implementations(
         "partial",
         anchors.vllm["QwenGatedDeltaNetAttention._forward_core"],
         "QwenGatedDeltaNetAttention._forward_core",
-        "标准卷积和递归计算路径，按批次元数据区分 Prefill 和 Decode。",
+        "标准卷积和循环计算路径，按 Batch 元数据区分 Prefill 和 Decode。",
       ),
     )
   return [...prioritize(base, op), ...prioritize(npu, op), ...sg]

@@ -84,7 +84,7 @@ describe("shared mechanism plans", () => {
       const l = model.layers.find((l) => l.attention === kind)!
       const { step, ops } = inspect(model, l, "attn")
       const blocks = attentionPlan(model, l).blocks
-      expect(step.rows).toContainEqual(["块预算", String(blocks)])
+      expect(step.rows).toContainEqual(["Top-K 块数", String(blocks)])
       expect(ops.topk.formula).toContain(String.raw`\leq ${blocks}`)
     }
   })

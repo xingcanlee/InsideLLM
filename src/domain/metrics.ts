@@ -12,7 +12,7 @@ export function metrics(m: Model, l: Layer, s: Step) {
       total: o.parameters,
       active: null,
       formula: `${o.groups}\\times ${o.width}\\times ${o.rank}+${o.joined}\\times ${m.dim}`,
-      note: "仅计 wo_a 和 wo_b 的逻辑权重。",
+      note: "仅计 wo_a 和 wo_b 的投影权重。",
     }
   }
   if (s.part === "moe") {

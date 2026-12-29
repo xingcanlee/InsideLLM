@@ -225,26 +225,26 @@ function Attention(p: View) {
     if (a === "GDN" || a === "KDA")
       return [
         ["卷积核", String(m.linear!.kernel)],
-        ["状态 / 头", `${m.linear!.kWidth} \\times ${m.linear!.vWidth}`],
+        ["每头状态维度", `${m.linear!.kWidth} \\times ${m.linear!.vWidth}`],
         ["状态更新", a === "KDA" ? "逐通道衰减" : "Delta"],
       ]
 
     if (a === "MSA" || a === "QSA")
       return [
         ["块大小", String(m.blockSize)],
-        ["块预算", String(layout.blocks)],
+        ["Top-K 块数", String(layout.blocks)],
         ["索引头", String(m.indexHeads)],
       ]
     if (a === "MLA")
       return [
         ["Q latent", String(m.qRank)],
         ["KV latent", String(m.kvRank)],
-        [layout.noPE ? "共享键（NoPE）" : "RoPE", String(layout.keyWidth)],
+        [layout.noPE ? "共享 Key（NoPE）" : "RoPE", String(layout.keyWidth)],
       ]
     if (a === "DSA")
       return [
         ["KV latent", String(m.kvRank)],
-        [layout.noPE ? "共享键（NoPE）" : "RoPE", String(layout.keyWidth)],
+        [layout.noPE ? "共享 Key（NoPE）" : "RoPE", String(layout.keyWidth)],
         l.selection !== null && l.selection !== l.index
           ? ["Top-K", "复用 L" + l.selection]
           : ["Indexer", `${m.indexHeads} \\times ${m.indexWidth}`],
@@ -253,13 +253,13 @@ function Attention(p: View) {
       return [
         ["窗口", String(m.window)],
         ["RoPE", String(m.rope)],
-        ["路径", l.draft ? (phase === "prefill" ? "上下文写入" : "窗口 + 草稿") : "本层"],
+        ["路径", l.draft ? (phase === "prefill" ? "上下文写入" : "窗口 + Draft") : "本层"],
       ]
     const rows: Rows = [["压缩比", l.ratio + " : 1"]]
     if (l.kv !== l.index)
       return [
         ...rows,
-        ["长程 KV", "复用 L" + l.kv],
+        ["全局 KV", "复用 L" + l.kv],
         ["Top-K", l.selection === l.index ? "本层重算" : "复用 L" + l.selection],
       ]
     rows.push(["Indexer", a === "HCA" ? "无" : `${m.indexHeads} \\times ${m.indexWidth}`])
@@ -371,7 +371,7 @@ function Draft(p: View) {
               S{d.index}
             </button>
           ))}
-          <small>{phase === "prefill" ? "写入 KV" : "草稿阶段"}</small>
+          <small>{phase === "prefill" ? "写入 KV" : "Draft 阶段"}</small>
         </div>
         {phase === "decode" && (
           <>
@@ -386,7 +386,7 @@ function Draft(p: View) {
                   {i + 1}
                 </button>
               ))}
-              <small>草稿位置</small>
+              <small>Draft 位置</small>
             </div>
           </>
         )}

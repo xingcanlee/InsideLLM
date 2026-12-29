@@ -37,11 +37,11 @@ export function nodeNote(m: Model, l: Layer, step: Step, op: Op) {
     case "x":
       if (step.id === "inject" || step.id === "write") return "旁路保留子层读出前的残差，供本次写回使用。"
       if (step.id === "mix") return "使用本层 Attention 写回后的残差。"
-      if (step.id === "head") return "使用本草稿阶段 FFN 写回后的残差。"
+      if (step.id === "head") return "使用本 Draft 阶段 FFN 写回后的残差。"
       if (step.id === "read" && (l.memory || l.ple))
         return "先完成条件记忆注入，再读出本层的 Attention 输入。"
-      if (l.draft) return "草稿阶段的输入残差。"
-      if (l.index === m.loop?.start) return "循环入口在首轮接收前缀输出，第二轮接收上一轮末层的输出。"
+      if (l.draft) return "Draft 阶段的输入残差。"
+      if (l.index === m.loop?.start) return "循环入口在首轮接收 Prelude 输出，第二轮接收上一轮末层的输出。"
       return l.index ? "上层 FFN 写回后的残差，沿层间连接传入。" : "首层接收模型的初始隐藏状态。"
     case "block":
       if (step.id === "inject" && inLoop(m, l))
@@ -58,7 +58,7 @@ export function nodeNote(m: Model, l: Layer, step: Step, op: Op) {
             : "首次读出使用初始化系数。"
       break
     case "state":
-      return "沿时间步传递的递归状态。当前 Token 在 Delta 节点更新它。"
+      return "沿时间步传递的循环状态。当前 Token 在 Delta 节点更新它。"
     case "stored-blocks":
       return "已存档的块前缀，在本次读出时与当前前缀一起参与深度注意力。"
     case "store":
@@ -72,55 +72,55 @@ export function nodeNote(m: Model, l: Layer, step: Step, op: Op) {
     case "token":
       return "输入序列提供的 Token ID。此处按 ID 查表选取专家。"
     case "prev":
-      return "草稿位置所用的前一个 Token ID。"
+      return "Draft 位置所用的前一个 Token ID。"
     case "main":
-      if (op.kind === "input") return "草稿阶段从主干投影读取上下文。"
+      if (op.kind === "input") return "Draft 阶段从主干投影读取上下文。"
       break
     case "hash":
       return "H 表示对应阶数和哈希头的索引函数。界面中的命中位置为确定性示例。"
     case "pass-input":
-      return "同一物理层第二次执行时的输入。第二轮重新计算查询。"
+      return "同一物理层第二次执行时的输入。第二轮重新计算 Q。"
     case "pass-window":
       return `保存第二轮最近至多 ${m.loop!.window} 个位置的 KV。`
     case "saved":
       return "保留首轮稀疏索引对应的 KV，供第二轮联合打分。"
     case "cache":
-      if (op.inputs.kv) return "Prefill 将上下文 KV 写入当前草稿阶段的缓存。"
+      if (op.inputs.kv) return "Prefill 将上下文 KV 写入当前 Draft 阶段的缓存。"
       break
     case "kv":
       if (op.inputs.x)
         return l.draft
-          ? "草稿块的 KV 与预先写入的上下文缓存一起读取。"
-          : `保留最近至多 ${m.window} 个位置，写满后循环覆盖最旧槽位。`
+          ? "Draft 块的 KV 与预先写入的上下文缓存一起读取。"
+          : `保留最近至多 ${m.window} 个位置，写满后循环覆盖最旧 Slot。`
       break
     case "compress":
       if (m.modelType === "deepseek_v4")
         return `G 是压缩组，x 和 g 分别是内容与打分，c 表示通道。${l.attention === "CSA" ? "相邻分组有重叠。" : "各组互不重叠。"}`
       break
     case "wo-a":
-      if (m.modelType === "deepseek_v4") return "先对旋转通道应用逆旋转，再分组投影。"
+      if (m.modelType === "deepseek_v4") return "先对 RoPE 通道应用 Inverse RoPE，再分组投影。"
       break
     case "softmax":
       if (m.modelType === "deepseek_v4") return "每个头的 Sink 分数 b 只参与归一化分母，不提供 Value。"
       break
     case "index-key":
-      if (l.attention === "QSA") return "每个完整块生成一个索引键，旋转位置取该块的起点。"
+      if (l.attention === "QSA") return "每个完整块生成一个索引 Key，旋转位置取该块的起点。"
       break
     case "visible":
       if (l.attention === "QSA") return "T 表示末尾尚未成块的可见位置。"
-      if (l.attention === "MSA") return "当前块与入选块取并集，再去掉查询位置之后的内容。"
+      if (l.attention === "MSA") return "当前块与入选块取并集，再去掉当前位置之后的内容。"
       break
     case "index-score":
       if (["CSA", "CSA2", "DSA"].includes(l.attention))
-        return "i 表示索引头，w 是各头的权重，j 表示候选位置或槽位。"
+        return "i 表示索引头，w 是各头的权重，j 表示候选位置或压缩条目。"
       break
     case "joint":
-      return "两组分数都来自第二轮查询，共用一个归一化分母。"
+      return "两组分数都来自第二轮 Q，共用一个归一化分母。"
     case "gates":
-      return `a、b 是衰减和更新的投影值，A、d 是学习参数。α 表示衰减系数，β 表示更新强度。${l.attention === "KDA" ? "每个键通道有独立衰减系数。" : "同一头内的键通道共用衰减系数。"}`
+      return `a、b 是衰减和更新的投影值，A、d 是学习参数。α 表示衰减系数，β 表示更新强度。${l.attention === "KDA" ? "每个 Key 维度有独立衰减系数。" : "同一头内的 Key 维度共用衰减系数。"}`
     case "shared":
       return m.ffn?.gatedShared
-        ? "共享专家的输出乘以独立门值，不参与路由 Top-K。"
+        ? "共享专家的输出乘以独立门控值，不参与路由 Top-K。"
         : l.shared > 1
           ? "对所有共享专家求和，与路由分支相加。"
           : "共享专家独立计算门控分支和上投影分支，使用完整隐藏状态。"

@@ -93,14 +93,14 @@ export function MainFlowDiagram(p: {
                 highlighted: !isPrefill() && i === Math.min(6, p.dims.n) - 1,
               }))}
               footerTex={p.dims.latentCache.tex}
-              footerNote="单条低秩潜变量替代全部头 K / V"
+              footerNote="单条低秩 Latent 替代全部头 K / V"
               inspect={{
                 id: "mla-cache",
-                title: "MLA 共享低秩潜变量缓存",
+                title: "MLA 共享低秩 Latent 缓存",
                 shapeTex: p.dims.latentCache.shapeTex,
                 detail: s().noPE
-                  ? `尾部 ${s().keyWidth} 维为共享键（NoPE），Q 和 K 均不做旋转。`
-                  : `彻底合并 Key/Value 缓存，${s().kvSavingText}。尾部 ${s().keyWidth} 维为解耦 RoPE 位置键。`,
+                  ? `尾部 ${s().keyWidth} 维为共享 Key（NoPE），Q 和 K 均不做旋转。`
+                  : `合并 K/V 缓存，${s().kvSavingText}。尾部 ${s().keyWidth} 维为解耦 RoPE Key。`,
               }}
               onInspect={p.onInspect}
             />
@@ -114,18 +114,18 @@ export function MainFlowDiagram(p: {
               y={114}
               w={120}
               h={74}
-              title={isPrefill() ? "并行上投影展开" : "解码矩阵吸收"}
+              title={isPrefill() ? "显式展开 K/V" : "矩阵吸收"}
               subtitleTex={isPrefill() ? "K^C = C U^K" : "q_{\\mathrm{abs}} = q^C (U^K)^\\top"}
               tone="orange"
-              drillLabel="展开吸收等价性"
+              drillLabel="查看矩阵吸收"
               onClick={() => p.onDrill("absorb")}
               inspect={{
                 id: "mla-absorb",
                 title: isPrefill() ? "Prefill 显式展开路径" : "Decode 矩阵吸收路径",
                 shape: "矩阵乘法结合律",
                 detail: isPrefill()
-                  ? "Prefill 计算密集时显式展开 K/V 以利用高矩阵算力；切至 Decode 可看矩阵吸收。"
-                  : "Decode 时将上投影矩阵吸收到查询侧，全程直读紧凑缓存 C 而无需展开多头 K。",
+                  ? "Prefill 计算密集时显式展开 K/V 以利用矩阵计算吞吐；切至 Decode 可看矩阵吸收。"
+                  : "Decode 时将上投影矩阵吸收到 Q 侧，直读低秩 Latent 缓存 C 而无需展开多头 K。",
               }}
               onInspect={p.onInspect}
             />
@@ -134,7 +134,7 @@ export function MainFlowDiagram(p: {
               x={800}
               y={338}
               w={150}
-              tex={isPrefill() ? "V=C U^V" : "\\text{潜空间直读 }C\\text{，后乘 }U^V"}
+              tex={isPrefill() ? "V=C U^V" : "\\text{先聚合 }C\\text{，再乘 }U^V"}
               color="var(--color-soft)"
               size={10.5}
             />
@@ -194,18 +194,18 @@ export function MainFlowDiagram(p: {
               y={206}
               w={128}
               h={72}
-              title={s().hca ? "分层压缩器" : "序列重叠压缩器"}
-              subtitle={`${s().ratio} 倍步长门控压缩`}
+              title={s().hca ? "分层压缩器" : "重叠压缩器"}
+              subtitle={`步长 ${s().ratio} · 门控压缩`}
               tone="teal"
               drillLabel="展开重叠压缩"
               onClick={s().hca ? undefined : () => p.onDrill("compressor")}
               inspect={{
                 id: "csa-compressor",
-                title: s().hca ? "分层压缩器" : "序列重叠压缩器",
-                shape: `每 ${s().ratio} 词压为 1 条长程槽`,
+                title: s().hca ? "分层压缩器" : "重叠压缩器",
+                shape: `每 ${s().ratio} Token 压为 1 条`,
                 detail: s().hca
-                  ? "完整分组形成长程槽，全部已完成槽参与注意力。"
-                  : "点击展开查看 8 词重叠窗口（步长 4）与逐通道门控 Softmax 池化原理。",
+                  ? "完整分组形成压缩条目，全部条目参与注意力。"
+                  : "点击展开查看 8-Token 重叠窗口（步长 4）与逐通道门控 Softmax 池化原理。",
               }}
               onInspect={p.onInspect}
             />
@@ -217,7 +217,7 @@ export function MainFlowDiagram(p: {
               y={190}
               w={204}
               h={128}
-              title="压缩长程 KV 缓存"
+              title="压缩 KV 缓存"
               tone="teal"
               tailSegments={2}
               tailTone="orange"
@@ -229,9 +229,9 @@ export function MainFlowDiagram(p: {
               footerTex={p.dims.longCache.tex}
               inspect={{
                 id: "csa-comp-cache",
-                title: "压缩长程 KV 缓存",
+                title: "压缩 KV 缓存",
                 shapeTex: p.dims.longCache.shapeTex,
-                detail: `每条长程槽包含 ${s().contentDim} 维内容 + ${s().ropeDim} 维旋转位置分量，K/V 共享同一存储。`,
+                detail: `每条压缩条目包含 ${s().contentDim} 维内容 + ${s().ropeDim} 维 RoPE 分量，K/V 共享同一存储。`,
               }}
               onInspect={p.onInspect}
             />
@@ -244,8 +244,8 @@ export function MainFlowDiagram(p: {
               y={200}
               w={108}
               h={78}
-              title={s().hca ? "全部已完成槽" : `稀疏 Top-${s().topK}`}
-              subtitle={s().hca ? "无需索引器" : "轻量索引器筛选"}
+              title={s().hca ? "全部压缩 KV" : `稀疏 Top-${s().topK}`}
+              subtitle={s().hca ? "无需 Indexer" : "轻量 Indexer 筛选"}
               tone="orange"
               drillLabel="展开索引打分"
               onClick={s().hca ? undefined : () => p.onDrill("indexer")}
@@ -253,15 +253,15 @@ export function MainFlowDiagram(p: {
                 s().hca
                   ? {
                       id: "hca-completed",
-                      title: "全部已完成槽",
+                      title: "全部压缩 KV",
                       shapeTex: String.raw`N_c=\lfloor N/${s().ratio} \rfloor`,
-                      detail: "每个完成压缩的长程槽都参与本层注意力，无需执行 Top-K 筛选。",
+                      detail: "每条压缩 KV 都参与本层注意力，无需执行 Top-K 筛选。",
                     }
                   : {
                       id: "csa-indexer",
                       title: "Lightning Indexer 稀疏选择",
                       shape: `${s().indexHeads} 索引头 · 选 Top-${s().topK}`,
-                      detail: "独立低维 ReLU 索引器快速打分，主注意力只读取最相关的 Top-K 长程槽。",
+                      detail: "独立低维 ReLU Indexer 快速打分，主注意力只读取最相关的 Top-K 条压缩 KV。",
                     }
               }
               onInspect={p.onInspect}
@@ -275,8 +275,8 @@ export function MainFlowDiagram(p: {
               y={402}
               w={106}
               h={46}
-              title="近距滑窗"
-              subtitle={`最近至多 ${s().window} 词`}
+              title="局部滑窗"
+              subtitle={`W = ${s().window}`}
               tone="blue"
             />
             <FlowWire d="M 510 426 L 534 426" tone="blue" />
@@ -286,7 +286,7 @@ export function MainFlowDiagram(p: {
               y={352}
               w={204}
               h={150}
-              title="近距滑窗 KV 缓存"
+              title="局部滑窗 KV 缓存"
               tone="blue"
               tailSegments={2}
               tailTone="orange"
@@ -298,9 +298,9 @@ export function MainFlowDiagram(p: {
               footerTex={p.dims.localCache.tex}
               inspect={{
                 id: "csa-win-cache",
-                title: "定长近距滑窗缓存",
+                title: "定长局部滑窗缓存",
                 shapeTex: p.dims.localCache.shapeTex,
-                detail: "保障局部语法与最近上下文完全无损，采用定长环形槽位循环覆写。",
+                detail: "完整保留最近上下文（无压缩损失），采用定长 Ring Buffer 循环覆写。",
               }}
               onInspect={p.onInspect}
             />
@@ -313,7 +313,7 @@ export function MainFlowDiagram(p: {
               y={322}
               w={104}
               h={46}
-              title="每次查询的 KV"
+              title="可见 KV"
               subtitleTex={p.dims.gathered.tex}
               tone="slate"
             />
@@ -365,12 +365,12 @@ export function MainFlowDiagram(p: {
               y={218}
               w={152}
               h={48}
-              title={s().cedDecoder ? "CED · 编码器输出" : "长程 KV 源层输入"}
+              title={s().cedDecoder ? "CED · 编码器输出" : "共享 KV 源层输入"}
               subtitle={s().cedDecoder ? `L${s().ownerLayer - 1} 输出` : `L${s().ownerLayer} 输入`}
               tone="teal"
               inspect={{
                 id: "csa2-source",
-                title: "长程 KV 来源",
+                title: "全局 KV 来源",
                 detail: s().steps[0].caption,
               }}
               onInspect={p.onInspect}
@@ -389,11 +389,11 @@ export function MainFlowDiagram(p: {
               y={190}
               w={230}
               h={128}
-              title={`跨层共享长程池 (L${s().ownerLayer})`}
+              title={`跨层共享 KV (L${s().ownerLayer})`}
               tone="teal"
               tailSegments={2}
               tailTone="orange"
-              badgeText="槽位示意"
+              badgeText="条目示意"
               rows={[
                 { labelTex: "c_1", dim: st() >= 1 },
                 { labelTex: "c_2", highlighted: st() >= 1 },
@@ -402,9 +402,9 @@ export function MainFlowDiagram(p: {
               footerTex={p.dims.longCache.tex}
               inspect={{
                 id: "csa2-shared-kv",
-                title: `L${s().ownerLayer} 全局共享长程 KV 池`,
+                title: `L${s().ownerLayer} 跨层共享全局 KV 池`,
                 shapeTex: p.dims.longCache.shapeTex,
-                detail: `每 ${s().ratio} 个位置形成一个长程槽，同组下游层从源层读取。`,
+                detail: `每 ${s().ratio} 个位置形成 1 条全局 KV，同组下游层从源层读取。`,
               }}
               onInspect={p.onInspect}
             />
@@ -421,13 +421,13 @@ export function MainFlowDiagram(p: {
                 s().reindexLayer === null
                   ? `共享 Top-${s().topK}`
                   : st() >= 2
-                    ? `重筛 Top-${s().topK}`
+                    ? `Reindex Top-${s().topK}`
                     : "块级候选池"
               }
               subtitle={
                 st() >= 2 || s().reindexLayer === null
                   ? s().badges[0].text
-                  : `块最大分 (${fmtComma(s().candidatePoolSize)})`
+                  : `块 Max (${fmtComma(s().candidatePoolSize)})`
               }
               tone="orange"
               drillLabel="展开跨层共享"
@@ -460,7 +460,7 @@ export function MainFlowDiagram(p: {
               y={352}
               w={230}
               h={150}
-              title="每层私有近距滑窗"
+              title="每层独立滑窗"
               tone="blue"
               tailSegments={2}
               tailTone="orange"
@@ -472,10 +472,10 @@ export function MainFlowDiagram(p: {
               footerTex={p.dims.localCache.tex}
               inspect={{
                 id: "csa2-win",
-                title: "每层私有滑窗与 Sink",
+                title: "每层独立滑窗与 Sink",
                 shapeTex: p.dims.localCache.shapeTex,
                 detail: s().cedDecoder
-                  ? `CED 解码器逐层计算滑窗 KV。论文的 Prefill 策略仅重放提示末尾至多 ${s().window} 个位置，近似恢复各层窗口。`
+                  ? `CED 解码器逐层计算滑窗 KV。论文的 Prefill 策略仅重放 Prompt 末尾至多 ${s().window} 个位置，近似恢复各层窗口。`
                   : `每层用自己的隐藏状态生成滑窗 KV，最多保留 ${s().window} 个位置。`,
               }}
               onInspect={p.onInspect}
@@ -489,7 +489,7 @@ export function MainFlowDiagram(p: {
               y={322}
               w={104}
               h={46}
-              title="每次查询的 KV"
+              title="可见 KV"
               subtitleTex={p.dims.gathered.tex}
               tone="slate"
             />

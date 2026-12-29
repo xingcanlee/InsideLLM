@@ -179,7 +179,7 @@ export function DepthResidual(p: Props & { ffn?: boolean; write?: boolean }) {
           <Summation x={366} y={74} />
           <Wire d="M382 74H432" />
           <text x="366" y="127" class="caption">
-            加权读出
+            加权聚合
           </text>
         </>
       )}

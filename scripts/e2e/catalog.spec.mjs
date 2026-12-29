@@ -76,6 +76,6 @@ test("模型选择器支持键盘、系列和机制搜索", async ({ page }) => 
   await expect(el('.paper [data-cache-role="shared"]')).toHaveCount(30)
   await expect(el('.paper [data-cache-slots="3"]')).toHaveCount(18)
   await expect(el('.paper [data-cache-slots="6"]')).toHaveCount(20)
-  await expect(el('[data-role="全复用"] text')).toHaveCount(30)
+  await expect(el('[data-role="复用 KV+Top-K"] text')).toHaveCount(30)
   await expect(el(".paper")).not.toContainText(/每 6 层一组|每 4 层重算/)
 })

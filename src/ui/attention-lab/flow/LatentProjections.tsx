@@ -26,9 +26,9 @@ export function LatentProjections(p: {
         tone="orange"
         inspect={{
           id: "q-down",
-          title: "查询降维投影",
+          title: "Q 降维投影",
           shapeTex: p.dims.wDown.shapeTex,
-          detail: "先将隐藏状态映射到低秩查询空间，供各查询头共用。",
+          detail: "先将隐藏状态映射到低秩 Q 空间，供各 Q 头共用。",
         }}
         onInspect={p.onInspect}
       />
@@ -43,9 +43,9 @@ export function LatentProjections(p: {
         bottomTex={p.dims.qLatent.tex}
         inspect={{
           id: "q-latent",
-          title: "查询潜变量",
+          title: "Q Latent",
           shapeTex: p.dims.qLatent.shapeTex,
-          detail: "每个词元生成一个低秩向量，再投影到各查询头。",
+          detail: "每个 Token 生成一个低秩向量，再投影到各 Q 头。",
         }}
         onInspect={p.onInspect}
       />
@@ -60,9 +60,9 @@ export function LatentProjections(p: {
         tone="blue"
         inspect={{
           id: "q-up",
-          title: "查询头投影",
+          title: "Q 头投影",
           shapeTex: p.dims.wUp.shapeTex,
-          detail: "各头从同一潜变量中投影出独立的查询向量。",
+          detail: "各头从同一 Latent 中投影出独立的 Q 向量。",
         }}
         onInspect={p.onInspect}
       />
@@ -80,11 +80,11 @@ export function LatentProjections(p: {
         bottomTex={p.dims.q.tex}
         inspect={{
           id: "main-q",
-          title: "本层查询",
+          title: "本层 Q",
           shapeTex: p.dims.q.shapeTex,
           detail: s().noPE
-            ? "查询头包含内容分量和共享键对应的分量，不做位置旋转。"
-            : `各头的查询包含 ${s().ropeDim} 维旋转位置分量，用于与可见键打分。`,
+            ? "Q 头包含内容分量和共享 Key 对应的分量，不做 RoPE。"
+            : `各头的 Q 包含 ${s().ropeDim} 维 RoPE 分量，用于与可见 Key 打分。`,
         }}
         onInspect={p.onInspect}
       />
@@ -105,7 +105,7 @@ export function LatentProjections(p: {
                 id: "kv-weight",
                 title: shared() ? "本层滑窗 KV 投影" : "共享 KV 投影",
                 shapeTex: p.dims.wLatent.shapeTex,
-                detail: "每个位置投影出一条由多个查询头共享的 KV 向量。",
+                detail: "每个位置投影出一条由多个 Q 头共享的 KV 向量。",
               }}
               onInspect={p.onInspect}
             />
@@ -123,8 +123,8 @@ export function LatentProjections(p: {
                 title: shared() ? "本层滑窗 KV 向量" : "当前 KV 向量",
                 shapeTex: p.dims.kv.shapeTex,
                 detail: shared()
-                  ? `本层保留独立滑窗，长程缓存由 L${s().ownerLayer} 写入。`
-                  : "本地滑窗按位置保留 KV，长程分支按步长形成压缩槽。",
+                  ? `本层保留独立滑窗，全局 KV 缓存由 L${s().ownerLayer} 写入。`
+                  : "局部滑窗按位置保留 KV，压缩分支按步长生成压缩条目。",
               }}
               onInspect={p.onInspect}
             />
@@ -142,12 +142,12 @@ export function LatentProjections(p: {
           tone="teal"
           inspect={{
             id: "kv-weight",
-            title: "潜变量与共享键投影",
+            title: "Latent 与共享 Key 投影",
             shapeTex: p.dims.wCombined.shapeTex,
             detail:
-              "按输出通道合并展示两组权重。潜变量宽度为 " +
+              "按输出通道合并展示两组权重。Latent 维度为 " +
               s().kvRank +
-              "，共享键宽度为 " +
+              "，共享 Key 维度为 " +
               s().keyWidth +
               "。",
           }}
@@ -174,9 +174,9 @@ export function LatentProjections(p: {
           bottomTex={p.dims.kvCombined.tex}
           inspect={{
             id: "latent-kv",
-            title: "潜变量与共享键",
+            title: "Latent 与共享 Key",
             shapeTex: p.dims.kvCombined.shapeTex,
-            detail: "每个位置只保存一条潜变量和一条共享键，各头共用。",
+            detail: "每个位置只保存一条 Latent 和一条共享 Key，各头共用。",
           }}
           onInspect={p.onInspect}
         />

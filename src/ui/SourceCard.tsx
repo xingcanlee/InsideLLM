@@ -134,7 +134,7 @@ export function SourceGroups(p: { sources: Implementation[] }) {
                 </Disclosure>
               </Show>
               <Show when={main.pr}>
-                <p class="mt-1 text-caption text-soft">收录时此 PR 尚未合并，链接固定到核对过的提交。</p>
+                <p class="mt-1 text-caption text-soft">收录时此 PR 尚未合并，链接锁定至核对过的 commit。</p>
               </Show>
             </section>
           )
@@ -149,7 +149,7 @@ export function SourceGroups(p: { sources: Implementation[] }) {
             meta={`${common().length} 处`}
           >
             <p class="mb-1 text-caption leading-relaxed text-soft">
-              仅说明算子路径，整模适配需另行验证。
+              仅说明算子路径，完整模型适配需另行验证。
               <code class="font-mono">{repositories[first.backend].revision.slice(0, 8)}</code>
             </p>
             <RelatedSources sources={common()} />

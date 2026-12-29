@@ -33,7 +33,7 @@ export function gatedMLA(m: Model, l: Layer): Step {
   const path = window
     ? `每个查询读取最近 ${m.window} 个位置，包含当前 Token。`
     : pool
-      ? `IndexPool 每 ${pool.size} 个位置门控池化一个索引键，从历史中选至多 ${pool.groups - 1} 组，展开后加上当前组的可见位置。MLA 的 KV 保留逐位置粒度。`
+      ? `IndexPool 每 ${pool.size} 个位置门控聚合出一个索引 Key，从历史中选至多 ${pool.groups - 1} 组，展开后加上当前组的可见位置。MLA 的 KV 保留逐位置粒度。`
       : reuse
         ? `复用 L${l.selection} 选出的 Top-K 位置，独立计算本层的 Q 和 KV。`
         : `本层计算 Top-K 索引，最多选择 ${m.budget} 个因果可见位置。`
@@ -46,7 +46,7 @@ export function gatedMLA(m: Model, l: Layer): Step {
     rows,
     body:
       path +
-      `这里使用 ${attentionSink}。${sinkDescription}读出后逐通道门控再投影。` +
+      `这里使用 ${attentionSink}。${sinkDescription}输出后逐通道门控再投影。` +
       (pool ? "输出经 RMSNorm 后写回。" : ""),
     formula:
       "y=" +

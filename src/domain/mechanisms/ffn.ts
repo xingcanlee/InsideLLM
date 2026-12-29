@@ -106,12 +106,12 @@ export function feedForward(m: Model, l: Layer): Step {
     ["Down 投影", `${k} \\to ${d}`],
   ]
   if (m.swigluOai)
-    rows.push(["SwiGLU-OAI 系数", String(m.swigluOai.alpha)], ["限幅", String(m.swigluOai.limit)])
+    rows.push(["SwiGLU-OAI 系数", String(m.swigluOai.alpha)], ["Clamp", String(m.swigluOai.limit)])
   if (m.router === "sqrtsoftplus")
-    rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU 限幅", String(plan.limit)])
+    rows.push(["路由评分", "Sqrt-Softplus"], ["SwiGLU Clamp", String(plan.limit)])
   if (moe && m.routerGroups)
     rows.push(["保留组 / 总组数", `${m.routerGroups.keep} / ${m.routerGroups.count}`])
-  if (m.ffn?.routedLimit && moe) rows.push(["路由专家限幅", String(plan.limit)])
+  if (m.ffn?.routedLimit && moe) rows.push(["路由专家 Clamp", String(plan.limit)])
   if (plan.kind === "latent") {
     rows.push(["路由降维", `${m.dim} \\to ${d}`], ["汇总后升维", `${d} \\to ${m.dim}`])
     if (l.shared) rows.push(["共享专家", `${l.shared} \\times ${m.dim}`])
@@ -122,12 +122,12 @@ export function feedForward(m: Model, l: Layer): Step {
   const routing = l.hash
     ? "按 Token ID 查表选专家，使用路由分数计算对应权重。"
     : m.routerGroups
-      ? `先按每组校正分数最高的两项之和保留 ${m.routerGroups.keep} 组，再从保留组中挑选专家。权重使用未加偏置的分数。`
+      ? `先按每组加偏置分数最高的两项之和保留 ${m.routerGroups.keep} 组，再从保留组中挑选专家。权重使用未加偏置的分数。`
       : m.router === "sigmoid"
-        ? "Sigmoid 打分后加修正偏置选取专家，使用未加偏置的入选分数归一化。"
+        ? "Sigmoid 打分后加路由偏置选取专家，使用未加偏置的入选分数归一化。"
         : m.router === "softmax"
           ? `路由器选出得分最高的 ${l.top} 个专家，归一化权重后汇总输出。`
-          : "修正偏置参与选取。用原始分数归一化并缩放，再加权汇总专家输出。"
+          : "路由偏置参与选取。用原始分数归一化并缩放，再加权汇总专家输出。"
   return {
     id: "ffn",
     part: "moe",
@@ -137,16 +137,17 @@ export function feedForward(m: Model, l: Layer): Step {
     body: [
       inLoop(m, l) && "两轮共用专家权重，路由分别计算。",
       moe && routing,
-      m.router === "sqrtsoftplus" && `路由使用 Sqrt-Softplus 评分。Gate 上限为 ${plan.limit}，Up 对称限幅。`,
-      m.ffn?.routedLimit && moe && `仅路由专家限幅，Gate 上限和 Up 对称限幅均为 ${plan.limit}。`,
-      situ && `SiTU-GLU 对 Gate 和 Up 分别以 ${situ.beta}、${situ.upBeta} 为尺度做双曲正切限幅。`,
-      m.swigluOai && "SwiGLU-OAI 对 Gate 作上限裁剪，对 Up 作对称裁剪后加一。",
+      m.router === "sqrtsoftplus" &&
+        `路由使用 Sqrt-Softplus 评分。Gate 上限 Clamp 为 ${plan.limit}，Up 对称 Clamp。`,
+      m.ffn?.routedLimit && moe && `仅路由专家执行 Clamp，Gate 上限和 Up 对称 Clamp 均为 ${plan.limit}。`,
+      situ && `SiTU-GLU 对 Gate 和 Up 分别以 ${situ.beta}、${situ.upBeta} 为尺度做 Tanh Clamp。`,
+      m.swigluOai && "SwiGLU-OAI 对 Gate 做上限 Clamp，对 Up 做对称 Clamp 后加一。",
       plan.kind === "latent" &&
-        `路由使用 ${m.dim} 维输入。路由专家在 ${d} 维潜空间计算，加权汇总后${preUpNorm ? "经 RMSNorm " : ""}升维。`,
+        `路由使用 ${m.dim} 维输入。路由专家在 ${d} 维 Latent 空间计算，加权汇总后${preUpNorm ? "经 RMSNorm " : ""}升维。`,
       l.shared > 0 &&
         (plan.gatedShared
           ? "另有一个门控共享专家。"
-          : `${l.shared} 个全宽共享专家始终参与，与路由结果相加。`),
+          : `${l.shared} 个全维度共享专家始终参与，与路由结果相加。`),
       !moe &&
         !situ &&
         !m.swigluOai &&

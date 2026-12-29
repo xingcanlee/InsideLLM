@@ -151,7 +151,7 @@ for (const width of [1280, 390]) {
     await expect(el(lab)).toBeVisible()
     await settle()
     await checkFit(lab, 14, 1.65)
-    const steps = el('[aria-label="逐步搭建步骤"] button')
+    const steps = el('[aria-label="分步演示"] button')
     await steps.first().click()
     await settle()
     await checkFit(lab, 14, 1.65)

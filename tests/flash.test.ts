@@ -83,7 +83,7 @@ describe("V4.1 semantic contract", () => {
       expect(item.action).toBe(l.selection === l.index ? "计算 Top-K" : "复用 Top-K")
       expect(item.tags).toContain(item.action)
       expect(item.tags).not.toContain("复用 KV")
-      expect(item.tags).not.toContain("全复用")
+      expect(item.tags).not.toContain("复用 KV+Top-K")
     }
   })
   it("derives the panorama, search and attention plan from the same producers", () => {
@@ -93,11 +93,11 @@ describe("V4.1 semantic contract", () => {
     expect(byTag("生成候选池")).toEqual([20])
     expect(byTag("重算 Top-K")).toEqual([24, 28, 32, 36])
     expect(byTag("计算 Top-K")).toEqual([2, 8, 14, 20, 24, 28, 32, 36])
-    expect(byTag("全复用")).toHaveLength(30)
+    expect(byTag("复用 KV+Top-K")).toHaveLength(30)
     expect(byTag("复用 KV")).toHaveLength(34)
     expect(entries[24].tags).toEqual(expect.arrayContaining(["复用 KV", "重算 Top-K"]))
-    expect(entries[24].tags).not.toContain("全复用")
-    expect(entries[25].details).toEqual(expect.arrayContaining(["复用 L20 的长程 KV", "复用 L24 的 Top-K"]))
+    expect(entries[24].tags).not.toContain("复用 KV+Top-K")
+    expect(entries[25].details).toEqual(expect.arrayContaining(["复用 L20 的全局 KV", "复用 L24 的 Top-K"]))
     expect(byTag("DSpark 输入")).toEqual([37, 38, 39])
     for (const { layer, sharing: s } of entries) {
       const g = ports(layer)

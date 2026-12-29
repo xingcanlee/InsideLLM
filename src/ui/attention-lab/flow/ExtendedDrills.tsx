@@ -50,7 +50,7 @@ function RoPEGeomDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           <div
             class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
             role="group"
-            aria-label="同步平移词元位置"
+            aria-label="同步平移 Token 位置"
           >
             {[0, 1, 2, 3].map((sIdx) => (
               <button
@@ -91,7 +91,7 @@ function RoPEGeomDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           fitContent
           width={1060}
           height={400}
-          label="RoPE 二维旋转几何与相对位移不变性"
+          label="RoPE 二维旋转几何与相对位置不变性"
           viewKey="drill-rope-geom"
           padding={16}
           maxFit={p.fullscreen ? 2.4 : 1.65}
@@ -386,7 +386,7 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           <div
             class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
             role="group"
-            aria-label="步进环形缓存写入"
+            aria-label="切换当前写入步"
           >
             {[4, 5, 6, 7].map((t) => (
               <button
@@ -451,13 +451,13 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             stroke-width="1.6"
           />
           <text x={270} y={64} text-anchor="middle" fill={toneStroke("teal")} style={svgTextStyle(13, 700)}>
-            定长物理 Ring Buffer（示例窗口 W = 4）
+            定长 Ring Buffer（示例窗口 W = 4）
           </text>
           <SvgMath
             x={270}
             y={86}
             w={380}
-            tex={`\\text{写入槽位} = t \\bmod W = ${stepT()} \\bmod 4 = \\text{槽 } ${writeSlot()}`}
+            tex={`\\text{写入位置} = t \\bmod W = ${stepT()} \\bmod 4 = \\text{Slot } ${writeSlot()}`}
             color="var(--color-body)"
             size={12}
           />
@@ -493,7 +493,7 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                   tone={item.isNew ? "blue" : "teal"}
                 />
                 <text x={314} y={133 + i() * 54} fill="var(--color-ink)" style={svgTextStyle(11.5, 600)}>
-                  存词元 T{item.token}
+                  Token T{item.token}
                 </text>
                 <Show when={item.isNew && item.evicted !== null}>
                   <text
@@ -524,7 +524,7 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             stroke-width="1.5"
           />
           <text x={788} y={64} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(13, 700)}>
-            窗口词元与 Attention Sink 联合归一化
+            窗口 Token 与 Attention Sink 联合 Softmax
           </text>
 
           {/* Stacked probability bar */}
@@ -604,10 +604,10 @@ function SWARingDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             size={12.5}
           />
           <text x={788} y={272} text-anchor="middle" fill="var(--color-body)" style={svgTextStyle(11.5, 500)}>
-            当局部窗口里缺少强相关历史词元时，Sink 吸收多余概率，
+            当局部窗口缺少强相关历史 Token 时，Sink 吸收多余注意力权重，
           </text>
           <text x={788} y={294} text-anchor="middle" fill="var(--color-soft)" style={svgTextStyle(11.5, 500)}>
-            避免 Softmax 被迫把 100% 权重硬塞给无关词元（且不额外占用 KV 缓存）。
+            避免 Softmax 被迫将全部权重分配给无关 Token（且不额外占用 KV 缓存）。
           </text>
         </DiagramCanvas>
       </div>
@@ -626,7 +626,7 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
         <div
           class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
           role="group"
-          aria-label="对比块级粗筛策略"
+          aria-label="对比块级筛选策略"
         >
           <button
             type="button"
@@ -634,7 +634,7 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             aria-pressed={pressed(mode() === "msa")}
             onClick={() => setMode("msa")}
           >
-            MSA · 块内取最大分
+            MSA · 块内最大值
           </button>
           <button
             type="button"
@@ -642,7 +642,7 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             aria-pressed={pressed(mode() === "qsa")}
             onClick={() => setMode("qsa")}
           >
-            QSA · 块压缩代表键
+            QSA · 块压缩索引 Key
           </button>
         </div>
       </div>
@@ -652,7 +652,7 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
           fitContent
           width={1060}
           height={380}
-          label="MSA 与 QSA 块级稀疏粗筛对比"
+          label="MSA 与 QSA 块级稀疏筛选对比"
           viewKey={`drill-blk-${mode()}`}
           padding={16}
           maxFit={p.fullscreen ? 2.4 : 1.65}
@@ -666,7 +666,7 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             tex={
               mode() === "msa"
                 ? "\\text{MSA（Max-Pool Block Selection）：}\\; s(B_b) = \\max_{j \\in B_b}\\,(q \\cdot k_j)\\quad\\text{保留块内最高相关峰值}"
-                : "\\text{QSA（Compressed Block Key）：}\\; \\bar{k}_b = \\operatorname{Pool}(K_{B_b}),\\; s(B_b) = q \\cdot \\bar{k}_b\\quad\\text{每块仅 1 条代表键，检索更快}"
+                : "\\text{QSA（Compressed Block Key）：}\\; \\bar{k}_b = \\operatorname{Pool}(K_{B_b}),\\; s(B_b) = q \\cdot \\bar{k}_b\\quad\\text{每块仅 1 条索引 Key，检索更快}"
             }
             color="var(--color-ink)"
             size={13.5}
@@ -707,10 +707,10 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
                     h={44}
                     title={
                       mode() === "msa"
-                        ? `块内最大分 ${blockScores()[b].toFixed(2)}`
-                        : `块代表键打分 ${blockScores()[b].toFixed(2)}`
+                        ? `块内最大值 ${blockScores()[b].toFixed(2)}`
+                        : `块索引 Key 打分 ${blockScores()[b].toFixed(2)}`
                     }
-                    subtitle={mode() === "msa" ? "扫描块内词元取 max" : "单条压缩键一次点积"}
+                    subtitle={mode() === "msa" ? "扫描块内 Token 取 max" : "单条压缩 Key 一次点积"}
                     tone={hit() ? "orange" : "slate"}
                   />
 
@@ -727,8 +727,8 @@ function BlockCompareDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             y={156}
             w={256}
             h={100}
-            title={`载入命中块 B1、B3（每块 ${p.spec.blockSize} 词）`}
-            subtitle="跳过 B0、B2 整块 KV，大幅削减随机访存"
+            title={`读取命中块 B1、B3（每块 ${p.spec.blockSize} Token）`}
+            subtitle="跳过 B0、B2 整块 KV，减少随机访存"
             tone="blue"
           />
         </DiagramCanvas>
@@ -748,7 +748,7 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
         <div
           class={cn(segmented, "max-w-full max-sm:[&>button]:px-1.5")}
           role="group"
-          aria-label="对比遗忘衰减粒度"
+          aria-label="对比衰减粒度"
         >
           <button
             type="button"
@@ -787,8 +787,8 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             w={820}
             tex={
               mode() === "gdn"
-                ? "\\text{GDN（标量遗忘）：}\\; S_t = \\alpha_t S_{t-1} + \\beta_t \\Delta_t k_t^\\top\\quad(\\alpha_t \\in (0,1)\\text{ 对全矩阵统一缩放})"
-                : "\\text{KDA（逐通道遗忘）：}\\; S_t = \\operatorname{Diag}(\\boldsymbol{\\alpha}_t) S_{t-1} + \\beta_t \\Delta_t k_t^\\top\\quad(\\text{不同特征通道独立保留或清空})"
+                ? "\\text{GDN（标量衰减）：}\\; S_t = \\alpha_t S_{t-1} + \\beta_t \\Delta_t k_t^\\top\\quad(\\alpha_t \\in (0,1)\\text{ 对全矩阵统一缩放})"
+                : "\\text{KDA（逐通道衰减）：}\\; S_t = \\operatorname{Diag}(\\boldsymbol{\\alpha}_t) S_{t-1} + \\beta_t \\Delta_t k_t^\\top\\quad(\\text{不同特征通道独立保留或衰减})"
             }
             color="var(--color-ink)"
             size={13.5}
@@ -802,7 +802,7 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
             fill={toneStroke("orange")}
             style={svgTextStyle(12.5, 700)}
           >
-            {mode() === "gdn" ? "标量遗忘因子" : "逐通道遗忘向量"}
+            {mode() === "gdn" ? "标量衰减因子" : "逐通道衰减向量"}
           </text>
           <For each={decays()}>
             {(a, r) => (
@@ -861,7 +861,7 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
           {/* Decayed State */}
           <text x={718} y={96} text-anchor="middle" fill={toneStroke("blue")} style={svgTextStyle(12.5, 700)}>
-            {mode() === "gdn" ? "衰减后状态（整体均匀变淡）" : "衰减后状态（精准保留关键行）"}
+            {mode() === "gdn" ? "衰减后状态（整体统一缩放）" : "衰减后状态（按通道选择性保留）"}
           </text>
           <For each={decays()}>
             {(a, r) => (
@@ -898,8 +898,8 @@ function DeltaDecayDrill(p: { spec: ArchSpec; fullscreen?: boolean }) {
 
           <text x={530} y={346} text-anchor="middle" fill="var(--color-body)" style={svgTextStyle(12, 500)}>
             {mode() === "gdn"
-              ? "Qwen3.5 采用 GDN：每头只需 1 个标量衰减门，实现极简、硬件吞吐极高。"
-              : "Kimi-K3.1 采用 KDA：为每个键通道独立学习遗忘率，能像细粒度缓存一样有选择地保留长期记忆。"}
+              ? "Qwen3.5 采用 GDN：每头共用 1 个标量衰减门，计算开销低、易于硬件并行。"
+              : "Kimi-K3.1 采用 KDA：为每个 Key 维度独立学习衰减率，可按维度选择性保留历史状态。"}
           </text>
         </DiagramCanvas>
       </div>

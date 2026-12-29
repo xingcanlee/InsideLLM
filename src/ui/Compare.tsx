@@ -238,7 +238,7 @@ function SingleSpecs(p: { entry: Entry }) {
               ·
             </span>
             <span>
-              {m().layers.length} 主干层{m().loop && " · " + e().executions + " 次执行"}
+              {m().layers.length} 物理层{m().loop && " · 等效 " + e().executions + " 层"}
             </span>
             <span class="text-line-strong" aria-hidden="true">
               ·
@@ -273,7 +273,7 @@ function SingleSpecs(p: { entry: Entry }) {
             <LayerStrip e={e()} />
           </div>
           <div class="border-t border-line-subtle pt-3 text-caption md:min-w-[190px] md:border-t-0 md:border-l md:pt-0 md:pl-5">
-            <div class="mb-1 font-semibold text-soft">固定配置</div>
+            <div class="mb-1 font-semibold text-soft">锁定配置</div>
             <Show when={hf(m())} fallback={<span class="font-medium text-ink">本地归档</span>}>
               {(url) => (
                 <a
@@ -355,8 +355,8 @@ function SingleSpecs(p: { entry: Entry }) {
       </div>
       <p class="px-1 text-caption leading-5 text-soft">
         —
-        表示该结构不适用或未建模。未声明表示配置未提供可识别的字段。上下文取配置上限。参数按文本主干主要矩阵估算，含记忆表，不含视觉塔和草稿分支，B
-        表示十亿。
+        表示该结构不适用或未建模。未声明表示配置未提供可识别的字段。上下文取配置上限。参数按文本主干主要矩阵估算，含记忆表，不含视觉编码器和
+        Draft 分支，B 表示十亿。
       </p>
     </div>
   )
@@ -448,7 +448,7 @@ function Matrix(p: {
                     {m.layers.length}
                     {m.loop && (
                       <small class="block font-sans text-caption font-medium text-soft">
-                        {e.executions} 次
+                        等效 {e.executions} 层
                       </small>
                     )}
                   </td>
@@ -826,7 +826,7 @@ function Detail(p: Props & { c: Controller }) {
                   </For>
                 </tr>
                 <tr>
-                  <th scope="row">固定配置</th>
+                  <th scope="row">锁定配置</th>
                   <For each={p.entries}>
                     {(e) => (
                       <td>
@@ -868,7 +868,7 @@ function Detail(p: Props & { c: Controller }) {
         — 表示该结构不适用或未建模。
         {layers()
           ? "执行位置从 0 开始。按 Decode 逻辑节点 ID 对齐，比较输出维度、依赖和重复次数。未比较后端实现与实际运行性能。"
-          : "未声明表示配置未提供可识别的字段。上下文取配置上限。参数按文本主干主要矩阵估算，含记忆表，不含视觉塔和草稿分支，B 表示十亿。"}
+          : "未声明表示配置未提供可识别的字段。上下文取配置上限。参数按文本主干主要矩阵估算，含记忆表，不含视觉编码器和 Draft 分支，B 表示十亿。"}
       </p>
     </div>
   )

@@ -269,16 +269,16 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       : arch === "gqa"
         ? `KV 缩减 ${Math.round((1 - kvHeads / qHeads) * 100)}%（${Math.round(qHeads / kvHeads)}:1 分组）`
         : arch === "mla" || arch === "dsa"
-          ? `每词 ${kvRank}+${keyWidth} 维（较 MHA 省 ${ratioSaved.toFixed(1)} 倍）`
+          ? `每 Token ${kvRank}+${keyWidth} 维（较 MHA 省 ${ratioSaved.toFixed(1)} 倍）`
           : arch === "csa"
-            ? `${ratio} 倍压缩与共享 KV（每词均摊约 ${archKvPerToken} 维）`
+            ? `${ratio} 倍压缩与共享 KV（每 Token 均摊约 ${archKvPerToken} 维）`
             : arch === "csa2"
-              ? "同组共享长程 KV，滑窗按层独立保存"
+              ? "同组共享全局 KV，局部滑窗按层独立保存"
               : arch === "swa"
-                ? `定长环形缓存（上限固定 ${window} 词）`
+                ? `定长 Ring Buffer（上限 ${window} Token）`
                 : arch === "delta"
-                  ? "定长递归状态矩阵（显存 O(1) 不随上下文增长）"
-                  : "块级稀疏读取，大幅降低长上下文访存"
+                  ? "定长循环状态矩阵（显存 O(1) 不随上下文增长）"
+                  : "块级稀疏读取，降低长上下文访存"
 
   // Follow the selected layer's KV and Top-K references. Only a publishing
   // source needs a representative downstream chain for the drill-down.
@@ -314,8 +314,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["Qproj", "Kproj", "v", "norm"],
         label: "1. 输入与 QKV 投影",
         caption: isPrefill
-          ? "每条序列并行输入 N 个词元。投影后分头，按批量、头数、位置数、头宽排列"
-          : "每条序列输入 1 个词元。投影后分头，按批量、头数、位置数、头宽排列",
+          ? "每条序列并行输入 N 个 Token。投影后分头，按 [Batch, 头数, seq_len, head_dim] 排列"
+          : "每条序列输入 1 个 Token。投影后分头，按 [Batch, 头数, seq_len, head_dim] 排列",
         formulaTex: isPrefill
           ? "X=\\operatorname{split}(HW^X),\\quad X\\in\\{Q,K,V\\}"
           : "X=\\operatorname{split}(h_t W^X),\\quad X\\in\\{Q,K,V\\}",
@@ -335,7 +335,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         label: "3. 点积打分与 Softmax",
         caption: isPrefill
           ? "并行计算因果下三角点积分数，经缩放与 Softmax 得注意力概率矩阵"
-          : "本步查询与全部历史 Key 点积缩放，经 Softmax 得到当前词的注意力权重",
+          : "本步 Q 与全部历史 K 点积缩放，经 Softmax 得到当前 Token 的注意力权重",
         formulaTex: isPrefill
           ? "A = \\operatorname{softmax}\\!\\left(\\tfrac{QK^\\top}{\\sqrt{d_k}} + M\\right)"
           : "a_t = \\operatorname{softmax}\\!\\left(\\tfrac{q_t K_{\\le t}^\\top}{\\sqrt{d_k}}\\right)",
@@ -346,7 +346,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         label: "4. 加权聚合与输出投影",
         caption: isPrefill
           ? "按权重聚合 Value，多头拼接经输出矩阵写回残差流，完成本层并行前向"
-          : "按权重读出 Value 并经输出投影写回残差流，随后预测下一词进入自回归闭环",
+          : "按权重聚合 Value 并经输出投影写回残差流，随后预测下一个 Token",
         formulaTex: isPrefill
           ? "U = \\operatorname{Concat}(A_h V_h) W^O"
           : "u_t = \\operatorname{Concat}(a_{t,h} V_{\\le t,h}) W^O",
@@ -356,22 +356,22 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "proj",
         opIds: ["Qproj", "Kproj", "v", "norm"],
-        label: "1. 多 Q 与少 KV 投影",
-        caption: `保留 ${qHeads} 个独立查询头，将 K、V 投影头数压缩至 ${kvHeads} 组`,
+        label: "1. QKV 分组投影",
+        caption: `保留 ${qHeads} 个独立 Q 头，将 K、V 投影头数压缩至 ${kvHeads} 组`,
         formulaTex: "g(i)=\\lfloor i / (H_q/H_{kv})\\rfloor",
       },
       {
         id: "cache",
         opIds: ["kv"],
         label: "2. 分组共享 KV 缓存",
-        caption: `每 ${Math.max(1, Math.round(qHeads / kvHeads))} 个查询头共用 1 份 KV 缓存，较相同头宽的 MHA 节省 ${Math.round((1 - kvHeads / qHeads) * 100)}% KV 缓存`,
+        caption: `每 ${Math.max(1, Math.round(qHeads / kvHeads))} 个 Q 头共用 1 份 KV 缓存，较相同 head_dim 的 MHA 节省 ${Math.round((1 - kvHeads / qHeads) * 100)}% KV 缓存`,
         formulaTex: "\\#\\mathrm{KV} = B N H_{kv} (d_k + d_v)",
       },
       {
         id: "score",
         opIds: ["attn-score", "softmax", "Qnorm", "Knorm", "q"],
         label: "3. 分组打分与 Softmax",
-        caption: "同组查询头虽读同一份 Key，但各自独立打分，仍可关注不同历史词元",
+        caption: "同组 Q 头虽读同一份 Key，但各自独立打分，仍可关注不同历史 Token",
         formulaTex: isPrefill
           ? "A_i = \\operatorname{softmax}\\!\\left(\\tfrac{Q_i K_{g(i)}^\\top}{\\sqrt{d_k}}+M\\right)"
           : "a_{t,i} = \\operatorname{softmax}\\!\\left(\\tfrac{q_{t,i} K_{g(i)}^\\top}{\\sqrt{d_k}}\\right)",
@@ -382,7 +382,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         label: "4. 多头拼接与输出",
         caption: isPrefill
           ? "按各头权重聚合共享 Value，多头拼接经输出矩阵写回主干"
-          : "按各头权重读出共享 Value，拼接投影后进入下一词自回归生成",
+          : "按各头权重聚合共享 Value，拼接投影后生成下一个 Token",
         formulaTex: isPrefill
           ? "U=\\operatorname{Concat}_i(A_i V_{g(i)})W^O"
           : "u_t=\\operatorname{Concat}_i(a_{t,i}V_{g(i)})W^O",
@@ -394,8 +394,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["latent", "norm"],
         label: "1. 低秩下投影",
         caption: noPE
-          ? `KV 潜变量 ${kvRank} 维，另有 ${keyWidth} 维共享键，Q 和 K 均不做旋转。`
-          : `先将输入压缩到低秩潜空间（KV 潜变量仅 ${kvRank} 维，独立 RoPE 仅 ${ropeDim} 维）`,
+          ? `KV Latent ${kvRank} 维，另有 ${keyWidth} 维共享 Key，Q 和 K 均不做旋转。`
+          : `先将输入压缩到低秩 Latent 空间（KV Latent 仅 ${kvRank} 维，独立 RoPE 仅 ${ropeDim} 维）`,
         formulaTex: noPE
           ? "c_t^{KV}=h_tW^{DKV},\\; k_t^S=h_tW^{KS}"
           : "c_t^{KV}=h_tW^{DKV},\\; k_t^R=\\operatorname{RoPE}(h_tW^{KR})",
@@ -403,17 +403,17 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "cache",
         opIds: ["kv"],
-        label: "2. 共享潜变量缓存",
-        caption: `彻底合并 Key 与 Value 缓存，每个词元仅持久保存 1 条 ${kvRank}+${keyWidth} 维潜向量`,
+        label: "2. 共享 Latent 缓存",
+        caption: `合并 Key 与 Value 缓存，每个 Token 仅保存 1 条 ${kvRank}+${keyWidth} 维 Latent`,
         formulaTex: `\\text{Cache}_{\\text{tok}} = ${kvRank} + ${keyWidth}`,
       },
       {
         id: "absorb",
         opIds: ["q", "q-nope"],
-        label: isPrefill ? "3. 并行展开上投影" : "3. 解码矩阵吸收",
+        label: isPrefill ? "3. 并行展开上投影" : "3. Decode 矩阵吸收",
         caption: isPrefill
-          ? "Prefill 计算密集：批量上投影还原多头 K/V，充分利用矩阵算力"
-          : "Decode 访存受限：将上投影吸收到查询侧，直读紧凑潜变量而不展开多头 K",
+          ? "Prefill 计算密集：批量上投影还原多头 K/V，充分利用矩阵计算吞吐"
+          : "Decode 访存受限：将上投影吸收到 Q 侧，直读低秩 Latent 而不展开多头 K",
         formulaTex: isPrefill
           ? "K^C = C^{KV} W^{UK},\\; V^C = C^{KV} W^{UV}"
           : "\\tilde{q}_t^C = q_t^C (W^{UK})^\\top",
@@ -421,10 +421,10 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "score",
         opIds: ["attn-score", "softmax", "sink"],
-        label: noPE ? "4. 内容与共享键联合打分" : "4. 内容与位置联合打分",
+        label: noPE ? "4. 内容与共享 Key 联合打分" : "4. 内容与位置联合打分",
         caption: noPE
-          ? "内容分数与共享键分数相加，再做 Softmax 归一化。"
-          : "内容潜空间分数与解耦 RoPE 位置分数相加，经 Softmax 归一化",
+          ? "内容分数与共享 Key 分数相加，再做 Softmax 归一化。"
+          : "内容 Latent 分数与解耦 RoPE 位置分数相加，经 Softmax 归一化",
         formulaTex: isPrefill
           ? `S=\\tfrac{Q^C(K^C)^\\top + S^{${noPE ? "S" : "R"}}}{\\sqrt{d_k}}+M`
           : noPE
@@ -434,10 +434,10 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "out",
         opIds: ["out", "reduce", "output-gate", "gate", "post-norm"],
-        label: isPrefill ? "5. 加权聚合与输出" : "5. 潜空间聚合与输出",
+        label: isPrefill ? "5. 加权聚合与输出" : "5. Latent 聚合与输出",
         caption: isPrefill
           ? "按各头权重汇总展开后的 Value，拼接并投影回残差流"
-          : "先在低秩潜空间完成加权聚合，最后一次性恢复值空间并投影回残差流",
+          : "先在低秩 Latent 空间完成加权聚合，最后乘上投影矩阵恢复 V 维度并投影回残差流",
         formulaTex: isPrefill
           ? "U = \\operatorname{Concat}_h(A_h V_h)W^O"
           : "u_t = \\operatorname{Concat}_h\\!\\left((a_{t,h} C^{KV}) W^{UV}_h\\right) W^O",
@@ -447,24 +447,24 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "proj",
         opIds: ["latent", "q", "norm"],
-        label: "1. 低秩查询与共享 KV",
-        caption: `查询走低秩双投影（${qHeads} 头），KV 经共享矩阵压缩为单条 ${kvRank} 维向量`,
+        label: "1. 低秩 Q 与共享 KV",
+        caption: `Q 走低秩双投影（${qHeads} 头），KV 经共享矩阵压缩为单条 ${kvRank} 维向量`,
         formulaTex: `q_t = \\operatorname{RoPE}(h_t W_{q,a} W_{q,b}),\\; c_t = h_t W_{kv}`,
       },
       {
         id: "compress",
         opIds: hca ? ["compress"] : ["compress", "cache"],
         label: hca ? `2. ${ratio} 倍分层压缩` : `2. ${ratio} 倍序列重叠压缩`,
-        caption: `序列压缩器每 ${ratio} 个历史词元门控融合为 1 条长程槽，大幅压缩缓存条目数`,
+        caption: `序列压缩器每 ${ratio} 个历史 Token 门控融合为 1 条压缩 KV，减少缓存条目数`,
         formulaTex: `\\bar{c}_m = \\sum_{i \\in \\Omega_m} \\alpha_{m,i} \\odot c_i\\; (\\text{步长 } ${ratio})`,
       },
       {
         id: "indexer",
         opIds: hca ? ["cache"] : ["topk", "index-score", "index-key"],
-        label: hca ? "3. 读取全部已完成槽" : "3. 稀疏索引挑 Top-K",
+        label: hca ? "3. 读取全部压缩 KV" : "3. 稀疏索引选 Top-K",
         caption: hca
-          ? "HCA 读取全部已完成的长程压缩槽，不做索引筛选。"
-          : `独立轻量索引器扫描压缩缓存，只挑出最相关的 Top-${topK} 条长程槽位`,
+          ? "HCA 读取全部已完成的压缩 KV，不做索引筛选。"
+          : `独立轻量 Indexer 扫描压缩缓存，选出最相关的 Top-${topK} 条压缩 KV`,
         formulaTex: hca
           ? `I_t=\\{1,\\ldots,\\lfloor (t+1)/${ratio}\\rfloor\\}`
           : `I_t = \\operatorname{TopK}_{${topK}}\\Big(\\sum_r w_r \\operatorname{ReLU}(q^I_r \\cdot k^I_m)\\Big)`,
@@ -472,8 +472,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "window",
         opIds: ["kv", "visible"],
-        label: "4. 拼接近距滑窗 KV",
-        caption: `最近至多 ${window} 个词元与${hca ? "全部已完成的" : `至多 ${topK} 个`}压缩槽拼接`,
+        label: "4. 拼接局部滑窗 KV",
+        caption: `最近至多 ${window} 个 Token 与${hca ? "全部已完成的" : `至多 ${topK} 条`}压缩 KV 拼接`,
         formulaTex: `S_t = \\bar{C}[I_t] \\;\\Vert\\; C_{[t-${window}+1 : t]}`,
       },
       {
@@ -481,15 +481,15 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["attn-score", "softmax", "sink"],
         label: "5. 联合打分与 Softmax",
         caption: hca
-          ? "联合打分的条目数随已完成的长程槽数量增加。"
+          ? "联合打分的条目数随已完成的压缩条目数量增加。"
           : `主注意力单步最多对 ${topK + window} 个条目打分。`,
         formulaTex: `|S_t| \\le ${hca ? `\\lfloor (t+1)/${ratio}\\rfloor` : topK} + ${window},\\; a_t = \\operatorname{softmax}(q_t S_t^\\top / \\sqrt{d},\\, b_{\\text{sink}})`,
       },
       {
         id: "out",
         opIds: ["wo-a", "out", "reduce", "inverse"],
-        label: "6. 逆旋转与分组低秩输出",
-        caption: `对旋转通道应用逆旋转，再经分组低秩投影写回残差流。相对全宽投影节省 ${woSavingPct}% 的参数。`,
+        label: "6. Inverse RoPE 与分组低秩输出",
+        caption: `对 RoPE 通道应用 Inverse RoPE，再经分组低秩投影写回残差流。相对全维度投影节省 ${woSavingPct}% 的参数。`,
         formulaTex: `u_t = \\operatorname{Concat}_g\\!\\left(R_t^{-1}(O_{t,g}) W^O_{a,g}\\right) W^O_b`,
       },
     ],
@@ -500,8 +500,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         opIds: ["compress", "cache"],
         label: "1. 源层写入共享 KV",
         caption: cedDecoder
-          ? `CED 解码器的长程 KV 由 L${ownerLayer} 从编码器末层 L${ownerLayer - 1} 的输出投影得到，后续层共享。`
-          : `源层 L${ownerLayer} 写入长程 KV，同组后续层复用这份缓存，各层的滑窗 KV 仍独立计算。`,
+          ? `CED 解码器的全局 KV 由 L${ownerLayer} 从编码器末层 L${ownerLayer - 1} 的输出投影得到，后续层共享。`
+          : `源层 L${ownerLayer} 写入全局 KV，同组后续层复用这份缓存，各层的局部滑窗 KV 仍独立计算。`,
         formulaTex: cedDecoder
           ? `C_{\\text{shared}}=\\operatorname{KV}_{L${ownerLayer}}(H_{\\text{enc}})`
           : `C_{\\text{shared}} = C^{(L_{${ownerLayer}})}`,
@@ -513,11 +513,11 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
           reindexLayer === null
             ? ["index-score", "index-q", "index-weights", "index-key", "wk"]
             : ["blocks", "candidates"],
-        label: reindexLayer === null ? "2. 源层计算索引" : "2. 发布块级候选池",
+        label: reindexLayer === null ? "2. 源层计算索引" : "2. 生成块级候选池",
         caption:
           reindexLayer === null
-            ? `L${ownerLayer} 每 ${ratio} 个位置生成一个长程槽，选出至多 ${topK} 个槽供同组共享。`
-            : `源层全量索引后按块取最大分，发布至多 ${fmtComma(candidatePoolSize)} 槽位候选池供下游筛选`,
+            ? `L${ownerLayer} 每 ${ratio} 个位置生成一个压缩条目，选出至多 ${topK} 条供同组共享。`
+            : `源层全量索引后按块取最大值，生成至多 ${fmtComma(candidatePoolSize)} 条的候选池供下游筛选`,
         formulaTex:
           reindexLayer === null
             ? `I^{(L_{${ownerLayer}})}=\\operatorname{TopK}_{${topK}}(s^{(L_{${ownerLayer}})})`
@@ -530,11 +530,11 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
           reindexLayer === null
             ? ["topk"]
             : ["topk", "index-score", "index-q", "index-weights", "index-key", "wk"],
-        label: reindexLayer === null ? "3. 直接复用索引" : "3. 层级重筛与索引复用",
+        label: reindexLayer === null ? "3. 直接复用索引" : "3. 候选池 Reindex 与索引复用",
         caption: [
           reindexLayer !== null ? `L${reindexLayer} 在候选池内重算 Top-${topK}。` : "",
           reuseLayer !== null
-            ? `L${reuseLayer} 直接复用 L${indexLayer} 选中的槽位。`
+            ? `L${reuseLayer} 直接复用 L${indexLayer} 选中的位置。`
             : "本组没有额外的索引复用层。",
         ].join(""),
         formulaTex: [
@@ -549,23 +549,23 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "window",
         opIds: ["visible", "kv", "kvproj", "kvnorm", "kv-rope"],
-        label: "4. 拼接本层私有滑窗",
-        caption: `每层保留各自近距滑窗（W=${window}）与可学习 Sink，与共享长程槽联合归一化`,
+        label: "4. 拼接本层独立滑窗",
+        caption: `每层保留各自局部滑窗（W=${window}）与可学习 Sink，与共享全局 KV 联合归一化`,
         formulaTex: `S^{(l)}_t = C_{\\text{shared}}[I^{(l)}] \\;\\Vert\\; C^{(l)}_{\\text{SWA}(${window})}`,
       },
       {
         id: "score",
         opIds: ["attn-score", "softmax", "sink", "q", "qproj", "qnorm", "latent", "norm"],
         label: "5. 本层独立 Q 打分",
-        caption: "即使多层共享同一份 KV 与 Top-K，每层独立主查询仍能算出截然不同的注意力分布",
+        caption: "即使多层共享同一份 KV 与 Top-K，每层独立主 Q 仍可算出不同的注意力分布",
         formulaTex:
           "a^{(l)}_t = \\operatorname{softmax}\\!\\left(\\tfrac{q^{(l)}_t (S^{(l)}_t)^\\top}{\\sqrt{d}},\\, b^{(l)}_{\\text{sink}}\\right)",
       },
       {
         id: "out",
         opIds: ["inverse", "wo-a", "out", "reduce"],
-        label: "6. 逆旋转、低秩输出与闭环",
-        caption: "输出施加逆旋转还原坐标系，经分组低秩输出矩阵投影写回残差流",
+        label: "6. Inverse RoPE 与分组低秩输出",
+        caption: "输出施加 Inverse RoPE 还原坐标系，经分组低秩输出矩阵投影写回残差流",
         formulaTex: "u^{(l)}_t = \\big(R_t^{-1}(a^{(l)}_t S^{(l)}_t)\\big) W^O_a W^O_b",
       },
     ],
@@ -587,15 +587,15 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "relative",
         opIds: ["attn-score"],
-        label: "3. 点积自然化为相对位移",
+        label: "3. 点积只依赖相对位置",
         caption: "旋转矩阵满足正交性，Q 与 K 点积时绝对位置相消，分数严格只依赖相对距离 n - m",
         formulaTex: "\\langle R_m q_m, R_n k_n \\rangle = q_m^\\top R_{n-m} k_n",
       },
       {
         id: "variants",
         opIds: ["inverse"],
-        label: "4. MLA 解耦与 V4 逆旋转",
-        caption: "MLA 将 RoPE 拆出独立 64 维以保护矩阵吸收；V4 共享 KV 需在输出前乘逆旋转还原坐标系",
+        label: "4. MLA 解耦与 V4 Inverse RoPE",
+        caption: "MLA 将 RoPE 拆出独立 64 维以保持矩阵吸收；V4 共享 KV 需在输出前乘 Inverse RoPE 还原坐标系",
         formulaTex: "o_t = R_t^{-1}\\sum_i a_{t,i} \\tilde{v}_i",
       },
     ],
@@ -603,9 +603,9 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "proj",
         opIds: ["qproj", "q", "norm", "qnorm", "latent", "kvproj", "kvnorm", "kv-rope"],
-        label: swaShared ? "1. 查询与共享 KV" : "1. 常规 Q / K / V 投影",
+        label: swaShared ? "1. Q 与共享 KV" : "1. 常规 Q / K / V 投影",
         caption: swaShared
-          ? `${qHeads} 个查询头。图中 K、V 分路示意逻辑读取，实际每位置共享 ${archKvPerToken} 维缓存。`
+          ? `${qHeads} 个 Q 头。图中 K、V 分路示意逻辑读取，实际每位置共享 ${archKvPerToken} 维缓存。`
           : `前端投影与 GQA 一致（${qHeads} Q / ${kvHeads} KV），优化完全发生在缓存组织与掩码范围`,
         formulaTex: swaShared
           ? `q_t=f_Q(h_t),\\; c_t=f_{KV}(h_t),\\; c_t\\in\\mathbb R^{${archKvPerToken}}`
@@ -615,14 +615,14 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         id: "ring",
         opIds: ["kv", "cache", "context", "window"],
         label: "2. 定长 Ring Buffer 覆写",
-        caption: `KV 缓存固定为 W=${window} 槽环形数组，新词元覆盖最旧槽位，显存彻底封顶`,
+        caption: `KV 缓存固定为 W=${window} 的 Ring Buffer，新 Token 覆盖最旧 Slot，显存上限固定`,
         formulaTex: `\\text{slot}(t) = t \\bmod ${window},\\; \\text{Mem} = O(W)`,
       },
       {
         id: "sink",
         opIds: ["sink", "attn-score", "softmax"],
         label: "3. 窗口打分与 Attention Sink",
-        caption: "将可学习 Sink 标量拼入 Softmax 分母吸收多余概率质量，避免滑出句首后分布崩溃",
+        caption: "将可学习 Sink 标量拼入 Softmax 分母吸收多余注意力权重，避免滑出句首后分布异常",
         formulaTex: `a_{t,i} = \\frac{e^{s_{t,i}}}{e^{b_{\\text{sink}}} + \\sum_{j=t-W+1}^{t} e^{s_{t,j}}}`,
       },
       {
@@ -640,8 +640,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         label: bound && share.reuseTopK ? "1. 本层主干投影" : "1. 主干与索引双路投影",
         caption:
           bound && share.reuseTopK
-            ? "本层独立生成查询和 KV 潜变量，索引来自上游层。"
-            : `在 MLA 共享潜变量缓存旁，单独投影出低维轻量索引向量（${indexHeads} 索引头）`,
+            ? "本层独立生成 Q 和 KV Latent，索引来自上游层。"
+            : `在 MLA 共享 Latent 缓存旁，单独投影出低维轻量索引向量（${indexHeads} 索引头）`,
         formulaTex:
           bound && share.reuseTopK
             ? "c_t^{KV}=h_tW^{DKV}"
@@ -658,13 +658,13 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
             ? "2. 跨层复用索引"
             : plan.pool && bound
               ? "2. IndexPool 分组筛选"
-              : "2. Lightning Indexer 全量粗筛",
+              : "2. Lightning Indexer 全量打分筛选",
         caption:
           share.reuseTopK && bound
             ? `本层复用 L${l.selection} 选中的位置。图中索引打分为源层示意。`
             : plan.pool && bound
               ? `每 ${plan.pool.size} 个位置池化为一组，选取至多 ${plan.pool.groups - 1} 个历史组并保留当前组可见位置。索引打分为示意。`
-              : `轻量索引头经 ReLU 激活与头加权求和，快速给全部历史位置打分并选出 Top-${topK}`,
+              : `轻量索引头经 ReLU 激活与头加权求和，对全部历史位置打分并选出 Top-${topK}`,
         formulaTex:
           share.reuseTopK && bound
             ? `\\Omega_t^{(${l.index})}=\\Omega_t^{(${l.selection})}`
@@ -675,15 +675,15 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       {
         id: "gather",
         opIds: bound && share.reuseTopK ? ["kv"] : ["topk", "expand", "kv"],
-        label: "3. 按索引稀疏读取潜变量",
-        caption: `主注意力按索引从共享 KV 潜变量缓存中读取至多 ${topK} 个位置。`,
+        label: "3. 按索引稀疏读取 Latent",
+        caption: `主注意力按索引从共享 KV Latent 缓存中读取至多 ${topK} 个位置。`,
         formulaTex: `C_{\\text{sel}} = C^{KV}[\\Omega_t],\\; |\\Omega_t| \\le ${topK}`,
       },
       {
         id: "out",
         opIds: ["out", "attn-score", "softmax", "sink", "reduce", "gate", "output-gate", "post-norm"],
         label: loopWindow ? "4. 首轮稀疏注意力" : "4. 稀疏主注意力与输出",
-        caption: "多个主查询头共享同一套 Top-K 索引，但各自独立计算 Softmax 权重与输出投影",
+        caption: "多个主 Q 头共享同一套 Top-K 索引，但各自独立计算 Softmax 权重与输出投影",
         formulaTex: "u_t = \\operatorname{Attn}\\!\\left(q_t, C^{KV}[\\Omega_t]\\right) W^O",
       },
       ...(loopWindow
@@ -702,7 +702,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
                 "pass-out",
               ],
               label: "5. 第二轮联合 Softmax",
-              caption: `第二轮用新查询对首轮稀疏 KV 和本轮最近 ${loopWindow} 个位置重新打分。共用一个归一化分母，位置重叠时两轮的 KV 仍分别参与。`,
+              caption: `第二轮用新 Q 对首轮稀疏 KV 和本轮最近 ${loopWindow} 个位置重新打分。共用一个归一化分母，位置重叠时两轮的 KV 仍分别参与。`,
               formulaTex: String.raw`A_2=\operatorname{softmax}\!\left([S_{2,1}(\Omega_t);S_{2,2}(W)]\right)`,
             },
           ]
@@ -713,30 +713,30 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         id: "partition",
         opIds: ["kv", "Kproj", "Knorm", "v", ...(!qsa ? ["norm"] : [])],
         label: "1. KV 按固定块切分",
-        caption: `将长历史 KV 划分为每块 ${blockSize} 词元的连续块，为块级粗筛建立粗粒度索引`,
+        caption: `将历史 KV 划分为每块 ${blockSize} Token 的连续块，为块级筛选建立索引`,
         formulaTex: `B_m = [m \\cdot ${blockSize},\\; (m+1)${blockSize} - 1]`,
       },
       {
         id: "coarse",
         opIds: ["index-score", "index-q", "index-key", ...(qsa ? ["norm"] : [])],
-        label: "2. 块级代表打分与粗筛",
-        caption: `MSA 取块内最大分、QSA 用压缩块键打分，选出最相关的 Top-${topBlocks} 历史块`,
+        label: "2. 块级打分与筛选",
+        caption: `MSA 取块内最大值、QSA 用压缩块 Key 打分，选出最相关的 Top-${topBlocks} 历史块`,
         formulaTex: `B_{\\text{sel}} = \\operatorname{TopK}_{${topBlocks}}\\big(s_{\\text{block}}(q_t, B_m)\\big)`,
       },
       {
         id: "gather",
         opIds: ["visible", "topk"],
-        label: "3. 加载命中块全部词元",
+        label: "3. 读取命中块全部 Token",
         caption: bound
           ? `命中块与${qsa ? "未完成块" : "当前块"}的可见位置取并集，后者最多 ${window} 个位置。`
-          : "将命中块与近距局部窗口拼接。",
+          : "将命中块与局部滑窗拼接。",
         formulaTex: `I_t = \\bigcup_{m \\in B_{\\text{sel}}} B_m \\;\\cup\\; \\text{Window}_t`,
       },
       {
         id: "out",
         opIds: ["out", "attn-score", "softmax", "reduce", "gate", "output-gate", "Qproj", "Qnorm", "q"],
         label: "4. 细粒度打分与输出",
-        caption: "在筛选后的稀疏词元集合上完成精确 Softmax 聚合，经输出投影写回残差流",
+        caption: "在筛选后的稀疏 Token 集合上完成精确 Softmax 聚合，经输出投影写回残差流",
         formulaTex:
           "u_t = \\operatorname{softmax}\\!\\left(\\tfrac{q_t K[I_t]^\\top}{\\sqrt{d_k}}\\right) V[I_t] W^O",
       },
@@ -746,28 +746,28 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
         id: "proj",
         opIds: ["conv", "proj", "norm"],
         label: "1. 短卷积与门控投影",
-        caption: "输入投影后对 Q、K、V 做因果短卷积，另一路产生遗忘门和写入步长",
+        caption: "输入投影后对 Q、K、V 做因果短卷积，另一路产生衰减门和写入步长",
         formulaTex: "q_t, k_t, v_t = \\operatorname{SiLU}(\\operatorname{Conv1d}(x_{\\le t} W_{qkv}))",
       },
       {
         id: "decay",
         opIds: ["state", "gates"],
         label: "2. 定长状态矩阵衰减",
-        caption: "不再保存线性增长的历史 KV，而是维护固定维度的状态矩阵，每步按遗忘门衰减旧记忆",
+        caption: "不再保存线性增长的历史 KV，而是维护固定维度的状态矩阵，每步按衰减门缩放旧状态",
         formulaTex: "\\hat{S}_t = \\alpha_t \\odot S_{t-1}\\;\\; (S_t \\in \\mathbb{R}^{d_k \\times d_v})",
       },
       {
         id: "delta",
         opIds: ["delta"],
-        label: "3. Delta 擦除与增量写入",
-        caption: "先用当前键读出状态中的旧值并计算预测误差，再按写入步长精准擦写更新当前状态",
+        label: "3. Delta Rule 误差修正写入",
+        caption: "先用当前 K 查询状态中的旧值并计算预测误差，再按写入步长更新当前状态",
         formulaTex: "S_t = \\hat{S}_t + \\beta_t\\, k_t (v_t - \\hat{S}_t^\\top k_t)^\\top",
       },
       {
         id: "out",
         opIds: ["out", "gate", "z"],
         label: "4. 状态查询、门控与输出",
-        caption: "用当前查询直接从状态矩阵读出结果，经输出门控与线性投影写回残差流，显存恒定",
+        caption: "用当前 Q 直接从状态矩阵读取结果，经输出门控与线性投影写回残差流，显存恒定",
         formulaTex: "u_t = \\big(\\operatorname{Norm}(S_t^\\top q_t) \\odot g_t\\big) W^O",
       },
     ],
@@ -785,7 +785,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
     },
     gqa: {
       title: "分组查询注意力 · GQA",
-      subtitle: "头维度瘦身：保留独立查询视角，多个 Q 头共享同一组 KV 缓存",
+      subtitle: "按头分组优化 KV Cache：多个 Q 头共享同一组 KV 缓存",
       supportsPhase: true,
       badges: [
         { text: `${qHeads} Q / ${kvHeads} KV`, tone: "teal" },
@@ -793,29 +793,31 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       ],
     },
     mla: {
-      title: "多头潜变量注意力 · MLA",
-      subtitle: "通道维度瘦身：将 K/V 合并压缩为单条低秩潜变量，解码时吸收上投影矩阵",
+      title: "多头潜在注意力 · MLA",
+      subtitle: "低秩 Latent 压缩：将 K/V 合并压缩为单条低秩向量，Decode 时吸收上投影矩阵",
       supportsPhase: true,
       badges: [
-        { text: `潜变量 ${kvRank}+${keyWidth}`, tone: "teal" },
+        { text: `Latent ${kvRank}+${keyWidth}`, tone: "teal" },
         { text: isPrefill ? "Prefill · 并行展开" : "Decode · 矩阵吸收", tone: "orange" },
       ],
     },
     csa: {
       title: hca ? "分层压缩注意力 · HCA" : "压缩稀疏注意力 · CSA",
       subtitle: hca
-        ? "分组压缩长程缓存，近距窗口与全部已完成槽联合打分"
-        : "序列与选择双瘦身：重叠压缩长程缓存 + 轻量索引挑 Top-K + 无损近距滑窗",
+        ? "分组压缩历史 KV，局部滑窗与全部压缩 KV 联合打分"
+        : "重叠压缩历史 KV + 轻量 Indexer 选 Top-K + 局部滑窗",
       supportsPhase: true,
       badges: [
         { text: `${ratio} 倍压缩`, tone: "teal" },
-        { text: `${hca ? "全部槽" : `Top-${topK}`} + 滑窗 ${window}`, tone: "orange" },
+        { text: `${hca ? "全部压缩 KV" : `Top-${topK}`} + 滑窗 ${window}`, tone: "orange" },
       ],
     },
     csa2: {
       title: "跨层压缩稀疏注意力 · CSA2",
       subtitle:
-        reindexLayer === null ? "同组层复用长程 KV 与源层索引" : "源层发布候选池，下游分组重筛或复用索引",
+        reindexLayer === null
+          ? "同组层复用全局 KV 与源层索引"
+          : "源层生成候选池，下游分组 Reindex 或复用索引",
       supportsPhase: true,
       badges: [
         {
@@ -833,16 +835,16 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
     },
     rope: {
       title: "旋转位置编码 · RoPE",
-      subtitle: "通过二维平面正交旋转为 Q / K 注入位置，使点积天然只依赖相对距离",
+      subtitle: "通过二维平面正交旋转为 Q / K 注入位置，使点积仅依赖相对距离",
       supportsPhase: false,
       badges: [
-        { text: `旋转维 ${ropeDim}`, tone: "blue" },
-        { text: "相对位移不变性", tone: "orange" },
+        { text: `RoPE 维度 ${ropeDim}`, tone: "blue" },
+        { text: "相对位置不变性", tone: "orange" },
       ],
     },
     swa: {
       title: "滑动窗口注意力 · SWA",
-      subtitle: "窗口维度瘦身：用定长环形缓冲锁定显存上限，辅以可学习 Sink 稳定分布",
+      subtitle: "定长滑动窗口：用 Ring Buffer 锁定显存上限，辅以 Attention Sink 稳定分布",
       supportsPhase: true,
       badges: [
         { text: `定长滑窗 W = ${window}`, tone: "teal" },
@@ -853,7 +855,7 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       title: "动态稀疏注意力 · DSA",
       subtitle: loopWindow
         ? `保留首轮 DSA 位置，第二轮增加 ${loopWindow} 位置的局部 KV 窗口`
-        : "稀疏索引选择位置，主 MLA 读取命中的潜变量",
+        : "稀疏索引选择位置，主 MLA 读取选中的 Latent",
       supportsPhase: true,
       badges: [
         {
@@ -863,12 +865,12 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
               : `${indexHeads} 索引头 · Top-${topK}`,
           tone: "orange",
         },
-        { text: `MLA 潜变量 ${kvRank}+${keyWidth}`, tone: "teal" },
+        { text: `MLA Latent ${kvRank}+${keyWidth}`, tone: "teal" },
       ],
     },
     blocks: {
       title: "块级稀疏注意力 · MSA / QSA",
-      subtitle: "分块粗筛瘦身：以固定块为粒度先行粗筛，仅将命中块载入细粒度注意力计算",
+      subtitle: "块级稀疏筛选：先按固定块筛选，仅对选中块执行注意力计算",
       supportsPhase: true,
       badges: [
         { text: `块大小 ${blockSize} · 选 ${topBlocks} 块`, tone: "orange" },
@@ -876,8 +878,8 @@ export function buildArchSpec(arch: SpineArch, m: Model, l: Layer, bound: boolea
       ],
     },
     delta: {
-      title: "门控线性递归 · GDN / KDA",
-      subtitle: "固定状态路线：用遗忘衰减与 Delta 擦写维护定长状态矩阵，彻底摆脱线性 KV 增长",
+      title: "门控线性注意力 · GDN / KDA",
+      subtitle: "定长循环状态：用门控衰减与 Delta Rule 更新维护定长状态矩阵，显存保持 O(1)",
       supportsPhase: true,
       badges: [
         { text: `定长状态 ${headDim}×${vHeadDim}`, tone: "teal" },

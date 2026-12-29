@@ -21,7 +21,7 @@ import type { Dimensions } from "./dimensions"
 import { InputTokenNode, RightAttentionColumn } from "./AttentionColumn"
 import type { ArchSpec, DrillId, NodeInspectInfo } from "./spec"
 
-const SWA_SLOTS = ["槽 0 · 覆写", "槽 1 · 历史", "槽 2 · 历史", "槽 3 · 最新"]
+const SWA_SLOTS = ["Slot 0 · 覆盖", "Slot 1 · 历史", "Slot 2 · 历史", "Slot 3 · 最新"]
 const DSA_TOKENS = ["<BOS>", "深度", "求索", "模型", "百万", "推理"]
 
 export function ExtendedFlowContent(p: {
@@ -42,7 +42,7 @@ export function ExtendedFlowContent(p: {
       <Match when={s().arch === "rope"}>
         <g>
           <text x={78} y={208} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(12.5, 700)}>
-            词元隐状态
+            Token 隐状态
           </text>
           <VectorBar
             x={28}
@@ -57,7 +57,7 @@ export function ExtendedFlowContent(p: {
               id: "rope-in",
               title: "位置 m 与 n 的隐状态",
               shapeTex: p.dims.position.shapeTex,
-              detail: "词元内容本身尚未携带位置信息，将通过 Q / K 的正交旋转注入相对位置。",
+              detail: "Token 内容本身尚未携带位置信息，将通过 Q / K 的正交旋转注入相对位置。",
             }}
             onInspect={p.onInspect}
           />
@@ -85,9 +85,9 @@ export function ExtendedFlowContent(p: {
             bottomTex={p.dims.headKey.tex}
             inspect={{
               id: "rope-q",
-              title: "未旋转查询向量",
+              title: "未旋转 Q 向量",
               shapeTex: p.dims.headKey.shapeTex,
-              detail: "纯语义内容向量，将按位置 m 做多频二维平面旋转。",
+              detail: "尚未施加 RoPE 的内容向量，将按位置 m 做多频二维平面旋转。",
             }}
             onInspect={p.onInspect}
           />
@@ -100,9 +100,9 @@ export function ExtendedFlowContent(p: {
             bottomTex={p.dims.headKey.tex}
             inspect={{
               id: "rope-k",
-              title: "未旋转键向量",
+              title: "未旋转 K 向量",
               shapeTex: p.dims.headKey.shapeTex,
-              detail: "纯语义内容向量，将按位置 n 做多频二维平面旋转。",
+              detail: "尚未施加 RoPE 的内容向量，将按位置 n 做多频二维平面旋转。",
             }}
             onInspect={p.onInspect}
           />
@@ -115,9 +115,9 @@ export function ExtendedFlowContent(p: {
             bottomTex={p.dims.headValue.tex}
             inspect={{
               id: "rope-v",
-              title: "值向量（不施加 RoPE）",
+              title: "V 向量（不施加 RoPE）",
               shapeTex: p.dims.headValue.shapeTex,
-              detail: "标准 Attention 中 Value 不参与旋转，直接保持原始语义坐标系参与加权聚合。",
+              detail: "标准 Attention 中 Value 不施加 RoPE，直接参与加权求和。",
             }}
             onInspect={p.onInspect}
           />
@@ -137,9 +137,9 @@ export function ExtendedFlowContent(p: {
             tone="blue"
             inspect={{
               id: "rope-rm",
-              title: "查询侧多频旋转矩阵",
+              title: "Q 侧多频旋转矩阵",
               shapeTex: "R(m\\theta_i),\\; i = 0..d/2-1",
-              detail: "高频维度感知局部近距词序，低频维度捕捉长程相对位移。",
+              detail: "高频维度捕捉局部相邻位置，低频维度捕捉长距离相对位置。",
             }}
             onInspect={p.onInspect}
           />
@@ -153,9 +153,9 @@ export function ExtendedFlowContent(p: {
             tone="orange"
             inspect={{
               id: "rope-rn",
-              title: "键侧多频旋转矩阵",
+              title: "K 侧多频旋转矩阵",
               shapeTex: "R(n\\theta_i),\\; i = 0..d/2-1",
-              detail: "与查询侧共用同一套几何频率序列，为点积相消创造正交条件。",
+              detail: "与 Q 侧共用同一组频率，使点积只依赖相对位置 n - m。",
             }}
             onInspect={p.onInspect}
           />
@@ -194,7 +194,7 @@ export function ExtendedFlowContent(p: {
             onClick={() => p.onDrill("rope-geom")}
             inspect={{
               id: "rope-rel",
-              title: "相对位移不变性",
+              title: "相对位置不变性",
               shapeTex: "R_m^\\top R_n = R_{(n-m)\\theta}",
               detail: "点击展开二维旋转几何验证：同时平移 m、n 时夹角与点积严格不变。",
             }}
@@ -242,10 +242,10 @@ export function ExtendedFlowContent(p: {
               size={12.5}
             />
             <text x={66} y={534} fill="var(--color-body)" style={svgTextStyle(11.5, 500)}>
-              若把位置旋转夹在内容矩阵之间会破坏结合律；拆出独立 64 维位置支路后，
+              若把位置旋转夹在内容矩阵之间会破坏结合律；拆出独立的 64 维 RoPE 分支后，
             </text>
             <text x={66} y={554} fill="var(--color-soft)" style={svgTextStyle(11.5, 500)}>
-              内容通道解码时可将上投影直接吸收到查询侧，全程直读紧凑潜变量。
+              内容通道 Decode 时可将上投影直接吸收到 Q 侧，全程直读低秩 Latent。
             </text>
           </g>
 
@@ -270,7 +270,7 @@ export function ExtendedFlowContent(p: {
               fill-opacity="0.32"
             />
             <text x={654} y={462} fill={toneStroke("orange")} style={svgTextStyle(12.5, 700)}>
-              架构演进 2 · DeepSeek-V4 输出逆旋转（Inverse RoPE）
+              架构演进 2 · DeepSeek-V4 输出 Inverse RoPE
             </text>
             <SvgMath
               x={904}
@@ -281,10 +281,10 @@ export function ExtendedFlowContent(p: {
               size={12.5}
             />
             <text x={654} y={534} fill="var(--color-body)" style={svgTextStyle(11.5, 500)}>
-              CSA / CSA2 中同一份旋转槽既当 Key 又当 Value，聚合结果仍带历史旋转角；
+              CSA / CSA2 中同一份施加 RoPE 后的压缩 KV 既当 Key 又当 Value，聚合结果仍带历史旋转角；
             </text>
             <text x={654} y={554} fill="var(--color-soft)" style={svgTextStyle(11.5, 500)}>
-              在输出投影前乘查询位置的逆旋转矩阵，将其对齐回当前查询坐标系。
+              在输出投影前乘查询位置的 Inverse RoPE 矩阵，将其还原至当前 Q 坐标系。
             </text>
           </g>
         </Reveal>
@@ -307,16 +307,16 @@ export function ExtendedFlowContent(p: {
             y={170}
             w={128}
             h={70}
-            title="定长环形覆写"
-            subtitle={`槽位 = t mod ${s().window}`}
+            title="Ring Buffer 覆写"
+            subtitle={`Slot = t mod ${s().window}`}
             tone="teal"
             drillLabel="展开环形覆写"
             onClick={() => p.onDrill("swa-ring")}
             inspect={{
               id: "swa-ring-box",
               title: "Ring Buffer 循环覆写",
-              shape: `固定 ${s().window} 槽位`,
-              detail: "超出窗口 W 的最旧词元直接被新词元原地覆盖，显存上限恒定不变。",
+              shape: `固定 ${s().window} 个 Slot`,
+              detail: "超出窗口 W 的最旧 Token 直接被新 Token 原地覆盖，显存上限固定。",
             }}
             onInspect={p.onInspect}
           />
@@ -326,7 +326,7 @@ export function ExtendedFlowContent(p: {
             y={104}
             w={226}
             h={186}
-            title={s().swaShared ? "滑窗 K 读取示意" : "滑窗 KEY 环形缓存"}
+            title={s().swaShared ? "滑窗 K 读取示意" : "滑窗 Key 环形缓存"}
             tone="orange"
             badgeText={`定长 W = ${s().window}`}
             rows={SWA_SLOTS.map((lbl, i) => ({
@@ -339,7 +339,7 @@ export function ExtendedFlowContent(p: {
               id: "swa-kcache",
               title: "定长滑窗 Key 缓存",
               shapeTex: p.dims.winK.shapeTex,
-              detail: "最旧槽位自动淘汰，注意力计算与显存占用均与总上下文长度无关。",
+              detail: "最旧 Slot 自动覆盖，注意力计算与显存占用均与总上下文长度无关。",
             }}
             onInspect={p.onInspect}
           />
@@ -349,7 +349,7 @@ export function ExtendedFlowContent(p: {
             y={326}
             w={226}
             h={186}
-            title={s().swaShared ? "滑窗 V 读取示意" : "滑窗 VALUE 环形缓存"}
+            title={s().swaShared ? "滑窗 V 读取示意" : "滑窗 Value 环形缓存"}
             tone="teal"
             badgeText={`定长 W = ${s().window}`}
             rows={SWA_SLOTS.map((lbl, i) => ({
@@ -375,15 +375,15 @@ export function ExtendedFlowContent(p: {
             w={118}
             h={68}
             title="可学习 Sink"
-            subtitleTex="b_{\mathrm{sink}}\text{（零 V）}"
+            subtitleTex="b_{\mathrm{sink}}\;(V=0)"
             tone="orange"
-            drillLabel="展开 Sink 泄洪"
+            drillLabel="查看 Sink 原理"
             onClick={() => p.onDrill("swa-ring")}
             inspect={{
               id: "swa-sink",
               title: "Attention Sink 标量",
               shapeTex: "\\exp(b_{\\mathrm{sink}}) \\to \\text{Softmax 分母}",
-              detail: "当窗口内缺少强匹配词元时吸收多余概率质量，防止权重被强行挤向无关词。",
+              detail: "当窗口内缺少强匹配 Token 时吸收多余注意力权重，防止权重集中到无关 Token。",
             }}
             onInspect={p.onInspect}
           />
@@ -416,14 +416,14 @@ export function ExtendedFlowContent(p: {
           y={116}
           w={166}
           h={60}
-          title="第二轮查询"
+          title="第二轮 Q"
           subtitle="复用投影权重"
           tone="blue"
           inspect={{
             id: "pass-q",
-            title: "第二轮查询",
+            title: "第二轮 Q",
             shapeTex: p.dims.q.shapeTex,
-            detail: "用第二轮隐状态重新投影查询，与两组 KV 分别打分。",
+            detail: "用第二轮隐状态重新投影 Q，与两组 KV 分别打分。",
           }}
           onInspect={p.onInspect}
         />
@@ -442,7 +442,7 @@ export function ExtendedFlowContent(p: {
             id: "pass-window",
             title: "第二轮滑窗 KV",
             shape: `至多 ${s().loopWindow} 个位置`,
-            detail: "当前词也在窗口内。写入本轮 KV 时保留首轮的缓存。",
+            detail: "当前 Token 也在窗口内。写入本轮 KV 时保留首轮的缓存。",
           }}
           onInspect={p.onInspect}
         />
@@ -452,14 +452,14 @@ export function ExtendedFlowContent(p: {
           y={232}
           w={166}
           h={64}
-          title="首轮位置快照"
+          title="首轮 Top-K 索引"
           subtitle={s().indexSource === null ? "本层首次选出" : `复用 L${s().indexSource} 的索引`}
           tone="orange"
           inspect={{
             id: "saved",
             title: "首轮 Top-K",
             shape: `至多 ${s().topK} 个位置`,
-            detail: "读取配对的首轮执行槽保存的索引，第二轮跳过索引器。",
+            detail: "复用首轮执行步保存的 Top-K 索引，第二轮跳过 Indexer。",
           }}
           onInspect={p.onInspect}
         />
@@ -497,7 +497,7 @@ export function ExtendedFlowContent(p: {
             id: "banks",
             title: "联合读取",
             shape: `每次查询至多 ${p.dims.read} 个位置`,
-            detail: "两次访问即使位置相同，KV 也来自不同的隐状态，分别参与联合归一化。",
+            detail: "两次访问即使位置相同，KV 也来自不同的隐状态，分别参与联合 Softmax。",
           }}
           onInspect={p.onInspect}
         />
@@ -531,7 +531,7 @@ export function ExtendedFlowContent(p: {
             y={316}
             w={226}
             h={194}
-            title="MLA 共享潜变量缓存"
+            title="MLA 共享 Latent 缓存"
             tone="teal"
             tailSegments={1}
             tailTone="orange"
@@ -544,9 +544,9 @@ export function ExtendedFlowContent(p: {
             footerTex={p.dims.latentCache.tex}
             inspect={{
               id: "dsa-kv",
-              title: s().noPE ? "MLA 潜变量与共享键（NoPE）" : "MLA 持久潜变量缓存",
+              title: s().noPE ? "MLA Latent 与共享 Key（NoPE）" : "MLA 共享 Latent 缓存",
               shapeTex: p.dims.latentCache.shapeTex,
-              detail: "未命中位置仍保存在显存中，但解码主注意力完全跳过读取，直接节省 HBM 带宽。",
+              detail: "未命中位置仍保存在显存中，但 Decode 阶段跳过读取，节省 HBM 带宽。",
             }}
             onInspect={p.onInspect}
           />
@@ -583,7 +583,7 @@ export function ExtendedFlowContent(p: {
               fill={toneStroke("orange")}
               style={svgTextStyle(11.5, 700)}
             >
-              {s().indexSource === null ? "LIGHTNING INDEXER（轻量索引器）" : `索引来源 L${s().indexSource}`}
+              {s().indexSource === null ? "Lightning Indexer" : `索引来源 L${s().indexSource}`}
             </text>
             <SvgMath
               x={601}
@@ -619,7 +619,7 @@ export function ExtendedFlowContent(p: {
             w={118}
             h={80}
             title={`上限 ${s().topK} 位置`}
-            subtitle="多主头共享索引"
+            subtitle="所有 Q 头共享"
             tone="orange"
             drillLabel="展开索引打分"
             onClick={() => p.onDrill("indexer")}
@@ -627,7 +627,7 @@ export function ExtendedFlowContent(p: {
               id: "dsa-topk",
               title: "Top-K 稀疏位置索引",
               shape: `选 Top-${s().topK}`,
-              detail: "索引头与主注意力头相互独立，选出的位置编号由全部主查询头共享。",
+              detail: "索引头与主注意力头相互独立，选出的位置编号由全部注意力头共享。",
             }}
             onInspect={p.onInspect}
           />
@@ -693,7 +693,7 @@ export function ExtendedFlowContent(p: {
             y={122}
             w={242}
             h={214}
-            title={`分块 KV · 每块 ${s().blockSize} 词`}
+            title={`分块 KV · 每块 ${s().blockSize} Token`}
             tone="teal"
             badgeText="K + V"
             rows={[
@@ -705,9 +705,9 @@ export function ExtendedFlowContent(p: {
             footerTex={p.dims.blockCache.tex}
             inspect={{
               id: "blk-cache",
-              title: "块切分长程 KV 缓存",
+              title: "分块 KV 缓存",
               shapeTex: p.dims.blockCache.shapeTex,
-              detail: "先按整块粒度做粗粒度打分，跳过整块无关历史，减少离散随机访存。",
+              detail: "先按整块粒度筛选，跳过无关整块，减少离散随机访存。",
             }}
             onInspect={p.onInspect}
           />
@@ -735,16 +735,16 @@ export function ExtendedFlowContent(p: {
             y={180}
             w={136}
             h={86}
-            title={`块级粗筛 Top-${s().topBlocks}`}
-            subtitle="MSA 块最大 / QSA 块键"
+            title={`块级选择 Top-${s().topBlocks}`}
+            subtitle="MSA Max / QSA Key"
             tone="orange"
             drillLabel="MSA vs QSA 对比"
             onClick={() => p.onDrill("block-cmp")}
             inspect={{
               id: "blk-select",
-              title: "块级粗筛路由",
+              title: "块级筛选路由",
               shape: `选出 Top-${s().topBlocks} 块`,
-              detail: "点击展开对比 MSA（块内取最大分）与 QSA（压缩单块代表键）两种块粗筛策略。",
+              detail: "点击展开对比 MSA（块内取最大值）与 QSA（压缩单块索引 Key）两种块级筛选策略。",
             }}
             onInspect={p.onInspect}
           />
@@ -757,7 +757,7 @@ export function ExtendedFlowContent(p: {
             w={136}
             h={56}
             title="读取所选位置"
-            subtitle={`至多 ${p.dims.read} 词`}
+            subtitle={`至多 ${p.dims.read} Token`}
             tone="slate"
           />
           <FlowWire d="M 864 338 L 884 338 L 884 150 L 896 150" tone="orange" arrow={false} />
@@ -797,8 +797,8 @@ export function ExtendedFlowContent(p: {
             inspect={{
               id: "delta-conv",
               title: "因果短卷积 + SiLU",
-              shape: `核宽 ${s().convKernel} · 通道独立`,
-              detail: "在进入递归状态前补充局部 n-gram 交互特征，弥补纯线性递归的近距建模短板。",
+              shape: `核宽 ${s().convKernel} · Depthwise`,
+              detail: "在进入循环状态前补充局部 n-gram 交互特征，弥补纯线性循环的局部建模短板。",
             }}
             onInspect={p.onInspect}
           />
@@ -838,7 +838,7 @@ export function ExtendedFlowContent(p: {
             w={104}
             h={48}
             titleTex="\alpha_t,\;\beta_t"
-            subtitle="遗忘门与写入步长"
+            subtitle="衰减门与写入步长"
             tone="orange"
           />
         </Reveal>
@@ -849,9 +849,9 @@ export function ExtendedFlowContent(p: {
             onInspect={p.onInspect}
             inspect={{
               id: "delta-state",
-              title: "定长递归状态矩阵 S_t",
+              title: "定长循环状态矩阵 S_t",
               shapeTex: p.dims.state.shapeTex,
-              detail: "递归状态按步更新，存储大小不随上下文长度增长。",
+              detail: "循环状态按步更新，存储大小不随上下文长度增长。",
             }}
           >
             <rect
@@ -880,7 +880,7 @@ export function ExtendedFlowContent(p: {
               fill={toneStroke("teal")}
               style={svgTextStyle(12, 700)}
             >
-              递归状态 · 逐步更新
+              循环状态 · 逐步更新
             </text>
             <SvgMath x={617} y={205} w={230} tex={p.dims.state.tex} color="var(--color-soft)" size={11} />
 
@@ -934,16 +934,16 @@ export function ExtendedFlowContent(p: {
             y={430}
             w={254}
             h={84}
-            title="衰减遗忘 + Delta 精准擦写"
+            title="门控衰减 + Delta 更新"
             subtitleTex="S_t = \hat S_t + \beta_t k_t (v_t - \hat S_t^\top k_t)^\top"
             tone="orange"
             drillLabel="展开 GDN vs KDA 衰减对比"
             onClick={() => p.onDrill("delta-decay")}
             inspect={{
               id: "delta-rule",
-              title: "Gated Delta Rule 更新律",
+              title: "Gated Delta Rule 更新规则",
               shapeTex: "\\Delta = v_t - \\hat S_t^\\top k_t",
-              detail: "先按遗忘门 α 衰减旧状态，再用 k 读出旧值并写入增量误差，避免记忆互相污染。",
+              detail: "先按衰减门 α 缩放旧状态，再用 K 查询旧值并写入增量误差，避免旧状态干扰新写入。",
             }}
             onInspect={p.onInspect}
           />
@@ -1007,7 +1007,7 @@ export function ExtendedFlowContent(p: {
               id: "output",
               title: "注意力输出",
               shapeTex: p.dims.input.shapeTex,
-              detail: "输出投影恢复隐藏宽度 d。",
+              detail: "输出投影恢复隐藏维度 d。",
             }}
             onInspect={p.onInspect}
           />
@@ -1038,7 +1038,7 @@ export function ExtendedFlowContent(p: {
               y={573}
               w={356}
               h={26}
-              tex="\text{常数内存自回归：}\; (x_t, S_{t-1}) \longrightarrow (u_t, S_t)"
+              tex="\text{常数显存自回归：}\; (x_t, S_{t-1}) \longrightarrow (u_t, S_t)"
               color="var(--color-mech-draft)"
               size={12}
             />

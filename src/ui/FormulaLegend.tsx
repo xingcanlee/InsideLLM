@@ -55,7 +55,7 @@ export function FormulaLegend(p: View) {
             {
               symbol: "Conv",
               label: "短卷积",
-              title: "查看扩张卷积的输入与输出",
+              title: "查看空洞卷积的输入与输出",
               action: () => c.update({ op: "ple-conv" }),
             },
           ]
@@ -84,7 +84,7 @@ export function FormulaLegend(p: View) {
             symbol: "W",
             sub: "kv",
             label: `投影 ${(m.streams + 1) * m.dim}`,
-            title: "将查表向量投影为各路残差流的键和一个共享值",
+            title: "将查表向量投影为各路残差流的 Key 和共享 Value",
           },
         ]
       }
@@ -124,7 +124,7 @@ export function FormulaLegend(p: View) {
         return [
           { symbol: "x", label: `残差流 d=${m.dim}`, title: "当前子层输入隐状态" },
           read
-            ? { symbol: "rms", label: "均方根归一化", title: "沿隐藏维度归一化" }
+            ? { symbol: "rms", label: "RMSNorm", title: "沿隐藏维度归一化" }
             : { symbol: "z", label: "子层输出", title: "写回残差流的子层计算结果" },
         ]
       }
@@ -134,7 +134,7 @@ export function FormulaLegend(p: View) {
         if (l.draft && phase === "prefill")
           return [
             { symbol: "x", sub: "main", label: "主干上下文", title: "主干多层输入拼接投影并归一化" },
-            { symbol: "KV", label: "写入缓存", title: "仅投影窗口 KV，不生成草稿查询" },
+            { symbol: "KV", label: "写入缓存", title: "仅投影滑窗 KV，不生成 Draft Q" },
           ]
         if (inLoop(m, l)) {
           return [
@@ -158,15 +158,15 @@ export function FormulaLegend(p: View) {
           return [
             {
               symbol: "W",
-              label: `近距滑窗 ${m.window}`,
-              title: "点击聚焦近距无损滑动窗口分支",
+              label: `局部滑窗 ${m.window}`,
+              title: "点击聚焦局部滑动窗口分支",
               active: r.path === 0,
               action: () => c.show("attn", { path: 0 }),
             },
             {
               symbol: a === "HCA" ? "C" : "I",
-              label: a === "HCA" ? `压缩槽 ${l.ratio}:1` : `长程 Top-${m.budget}`,
-              title: a === "HCA" ? "点击聚焦全部可见压缩槽" : "点击聚焦长程压缩稀疏分支",
+              label: a === "HCA" ? `压缩 KV ${l.ratio}:1` : `全局 Top-${m.budget}`,
+              title: a === "HCA" ? "点击聚焦全部压缩 KV" : "点击聚焦全局压缩稀疏分支",
               active: r.path === 1,
               action: () => c.show("attn", { path: 1 }),
             },
@@ -184,8 +184,8 @@ export function FormulaLegend(p: View) {
             {
               symbol: "c",
               sub: "KV",
-              label: `潜变量 ${m.kvRank}`,
-              title: "点击聚焦 MLA 共享潜变量分支",
+              label: `Latent ${m.kvRank}`,
+              title: "点击聚焦 MLA 共享 Latent 分支",
               active: r.path === 0,
               action: () => c.show("attn", { path: 0 }),
             },
@@ -204,7 +204,7 @@ export function FormulaLegend(p: View) {
               symbol: "S",
               sub: "t",
               label: "定长状态矩阵",
-              title: "查看递归状态的逻辑形状",
+              title: "查看循环状态的逻辑形状",
               action: () => c.update({ op: "state" }),
             },
             {
@@ -232,14 +232,14 @@ export function FormulaLegend(p: View) {
             {
               symbol: "k",
               label: `最多 ${layout.blocks} 块`,
-              title: "查看块级选择预算",
+              title: "查看 Top-K 块数",
               action: () => c.update({ op: "topk" }),
             },
           ]
         if (a === "GQA") {
           const n = m.heads / m.kvHeads
           return [
-            { symbol: "Q", label: `${layout.heads} 查询头`, title: `每 ${n} 个查询头共享 1 组 KV` },
+            { symbol: "Q", label: `${layout.heads} Q 头`, title: `每 ${n} 个 Q 头共享 1 组 KV` },
             {
               symbol: "K,V",
               sub: String(r.group),
@@ -251,11 +251,11 @@ export function FormulaLegend(p: View) {
           ]
         }
         return [
-          { symbol: "Q", label: `${layout.heads} 查询头`, title: "当前层查询投影" },
+          { symbol: "Q", label: `${layout.heads} Q 头`, title: "当前层 Q 投影" },
           {
             symbol: "K,V",
             label: l.draft && phase === "decode" ? `滑窗+${m.spark!.block}` : `上下文缓存`,
-            title: "键与值缓存",
+            title: "KV 缓存",
           },
         ]
       }
@@ -300,7 +300,7 @@ export function FormulaLegend(p: View) {
             : []),
           {
             symbol: "E",
-            label: `池 ${l.experts} 选 ${l.top}`,
+            label: `专家 ${l.experts} 选 ${l.top}`,
             title: `每 Token 从 ${l.experts} 个专家中激活 ${l.top} 个`,
           },
         ]
@@ -320,8 +320,8 @@ export function FormulaLegend(p: View) {
           {
             symbol: "t",
             sub: String(r.slot + 1),
-            label: `草稿位 ${r.slot + 1}/${m.spark!.block} ↻`,
-            title: "点击切换草稿预测位置",
+            label: `Draft 位置 ${r.slot + 1}/${m.spark!.block} ↻`,
+            title: "点击切换 Draft 预测位置",
             active: true,
             action: () => c.show(step.id, { slot: (r.slot + 1) % m.spark!.block }),
           },

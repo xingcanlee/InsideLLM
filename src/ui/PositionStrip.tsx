@@ -54,7 +54,7 @@ function WindowStrip(p: { size: number; token: number; ring: boolean }) {
         {p.ring && (
           <span class="inline-flex items-center gap-1.5 text-primary">
             <span class="h-3 w-1 bg-primary" aria-hidden="true" />
-            环形写入槽 {write()}
+            环形写入 Slot {write()}
           </span>
         )}
         <span class="text-soft">
@@ -62,7 +62,7 @@ function WindowStrip(p: { size: number; token: number; ring: boolean }) {
             ? `位置 ${start() - 1} 移出窗口`
             : count() === p.size
               ? "窗口刚好填满"
-              : `剩余 ${p.size - count()} 个空槽`}
+              : `剩余 ${p.size - count()} 个空位`}
         </span>
       </div>
     </div>
@@ -82,9 +82,9 @@ function ReadStrip(p: { token: number; ratio: number; budget: number }) {
       {count() === 0 ? (
         <>
           <div class="flex flex-wrap justify-between gap-x-3">
-            <span>还没有完整的压缩槽</span>
+            <span>尚无完整的压缩条目</span>
             <span class="text-primary">
-              首槽进度 {p.token + 1} / {p.ratio}
+              首个压缩条目进度 {p.token + 1} / {p.ratio}
             </span>
           </div>
           <div class="h-3 bg-matrix-empty" aria-hidden="true">
@@ -93,13 +93,13 @@ function ReadStrip(p: { token: number; ratio: number; budget: number }) {
               style={{ width: `${((p.token + 1) / p.ratio) * 100}%` }}
             />
           </div>
-          <span class="text-soft">还需 {p.ratio - p.token - 1} 个 Token 才能读取首槽</span>
+          <span class="text-soft">还需 {p.ratio - p.token - 1} 个 Token 才能生成首个压缩条目</span>
         </>
       ) : (
         <>
           <div class="flex flex-wrap justify-between gap-x-3">
             <span>
-              {p.ratio ? `已完成 ${count()} 个槽` : `可见 ${count()} 个位置`}
+              {p.ratio ? `已完成 ${count()} 条` : `可见 ${count()} 个位置`}
               {count() > 1 && <span class="text-soft">（0–{count() - 1}）</span>}
             </span>
             <span class="text-primary">{p.budget ? `Top-K 上限 ${p.budget}` : "全部参与"}</span>
@@ -113,9 +113,9 @@ function ReadStrip(p: { token: number; ratio: number; budget: number }) {
           </div>
           {p.budget > 0 && (
             <div class="flex flex-wrap justify-between gap-x-3">
-              <span class="text-primary">最多选取 {limit()} 个</span>
+              <span class="text-primary">最多选取 {limit()} 条</span>
               <span class={excess() ? "text-hit-edge" : "text-soft"}>
-                {excess() ? `超出上限 ${excess()} 个` : `剩余额度 ${p.budget - count()} 个`}
+                {excess() ? `超出上限 ${excess()} 条` : `剩余配额 ${p.budget - count()} 条`}
               </span>
             </div>
           )}

@@ -183,7 +183,7 @@ export function Inspectable(p: {
       role={enabled() ? "button" : undefined}
       tabindex={enabled() ? 0 : -1}
       data-inspect-id={p.inspect?.id}
-      aria-label={enabled() ? (p.action ?? `检视 ${p.inspect?.title}`) : undefined}
+      aria-label={enabled() ? (p.action ?? `查看 ${p.inspect?.title}`) : undefined}
       onClick={activate}
       onMouseEnter={() => preview(true)}
       onMouseLeave={() => preview(false)}
@@ -577,7 +577,7 @@ export function CacheStack(p: {
           fill="var(--color-soft)"
           style={svgTextStyle(12, 500)}
         >
-          暂无有效位置
+          暂无缓存条目
         </text>
       </Show>
       <For each={Array.from({ length: p.rows.length }, (_, i) => i)}>

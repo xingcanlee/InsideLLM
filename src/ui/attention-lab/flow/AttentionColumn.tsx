@@ -133,7 +133,7 @@ export function RightAttentionColumn(p: {
           style={svgTextStyle(12.5, 700)}
         >
           {isPrefill() ? "因果注意力分数" : "注意力分数"}
-          {p.dims.limited && "（长度上限）"}
+          {p.dims.limited && "（上限）"}
         </text>
         <SvgMath
           x={scoreX + scoreW / 2}
@@ -155,10 +155,10 @@ export function RightAttentionColumn(p: {
             title: isPrefill() ? "因果注意力分数矩阵" : "单步注意力分数向量",
             shapeTex: p.dims.scores.shapeTex,
             detail: p.dims.limited
-              ? "L 是单次查询可读位置数上限。不同位置的有效长度可以不同，图中省略填充与掩码。"
+              ? "L 是单步查询可读位置数上限。不同位置的有效长度可以不同，图中省略填充与掩码。"
               : isPrefill()
-                ? "Prefill 阶段对整段序列并行计算下三角因果点积，未来词元位置掩码为负无穷。"
-                : "Decode 阶段仅用当前单步查询与历史缓存条目点积打分。",
+                ? "Prefill 阶段对整段序列并行计算下三角因果点积，未来 Token 位置掩码为负无穷。"
+                : "Decode 阶段仅用当前单步 Q 与历史缓存条目点积打分。",
           }}
           onInspect={p.onInspect}
         />
@@ -217,7 +217,7 @@ export function RightAttentionColumn(p: {
         <FlowWire d={`M ${mulValCx} ${mulValCy + 17} L ${mulValCx} 382`} tone="slate" />
 
         <text x={1140} y={397} fill="var(--color-soft)" style={svgTextStyle(11, 600)}>
-          {p.inverseRope ? "逆旋转" : "逐头读出"}
+          {p.inverseRope ? "Inv-RoPE" : "各头输出"}
         </text>
         <VectorBar
           x={scoreX + 18}
@@ -229,11 +229,11 @@ export function RightAttentionColumn(p: {
           stacked={2}
           inspect={{
             id: "head-readout",
-            title: p.inverseRope ? "加权读出与逆旋转" : "逐头加权读出",
+            title: p.inverseRope ? "加权输出与 Inverse RoPE" : "各头加权输出",
             shapeTex: p.dims.readout.shapeTex,
             detail: p.inverseRope
-              ? `按概率加权求和，再对 ${s().ropeDim} 维位置通道执行逆旋转。`
-              : "每个查询头分别加权汇总可见位置的 Value。",
+              ? `按概率加权求和，再对 ${s().ropeDim} 维 RoPE 通道执行 Inverse RoPE。`
+              : "每个 Q 头分别加权汇总可见位置的 Value。",
           }}
           onInspect={p.onInspect}
         />
@@ -258,7 +258,7 @@ export function RightAttentionColumn(p: {
             id: "joined-heads",
             title: "多头拼接",
             shapeTex: p.dims.joined.shapeTex,
-            detail: `将 ${s().qHeads} 个查询头的读出结果沿通道拼接，每个头输出 ${s().vHeadDim} 维。`,
+            detail: `将 ${s().qHeads} 个 Q 头的输出沿通道拼接，每个头输出 ${s().vHeadDim} 维。`,
           }}
           onInspect={p.onInspect}
         />
@@ -344,7 +344,7 @@ export function RightAttentionColumn(p: {
             id: "output",
             title: "注意力输出",
             shapeTex: p.dims.input.shapeTex,
-            detail: "输出投影恢复隐藏宽度 d，保留批量与查询长度。",
+            detail: "输出投影恢复隐藏维度 d，保持 Batch 与序列长度不变。",
           }}
           onInspect={p.onInspect}
         />
@@ -366,7 +366,7 @@ export function RightAttentionColumn(p: {
             y={573}
             w={316}
             h={26}
-            tex="\text{自回归生成闭环：}\; u_t \longrightarrow h_{t+1}"
+            tex="\text{自回归生成：}\; u_t \longrightarrow h_{t+1}"
             color="var(--color-mech-draft)"
             size={12}
           />
@@ -387,7 +387,7 @@ export function InputTokenNode(p: {
   return (
     <g>
       <text x={78} y={252} text-anchor="middle" fill="var(--color-ink)" style={svgTextStyle(12.5, 700)}>
-        {isPrefill() ? "序列隐状态" : "当前词隐状态"}
+        {isPrefill() ? "序列隐状态" : "当前 Token 隐状态"}
       </text>
       <SvgMath
         x={78}
@@ -408,11 +408,11 @@ export function InputTokenNode(p: {
         bottomTex={p.dims.input.tex}
         inspect={{
           id: p.extended ? "ext-input" : "input",
-          title: isPrefill() ? "Prefill 并行输入序列" : "Decode 单步词元输入",
+          title: isPrefill() ? "Prefill 并行输入序列" : "Decode 单步 Token 输入",
           shapeTex: p.dims.input.shapeTex,
           detail: isPrefill()
-            ? "每条序列一次输入 N 个词元。叠片表示多个词元位置，片数仅作示意。"
-            : "每条序列只输入当前词元，因此画成一片。历史信息从缓存或递归状态读取。",
+            ? "每条序列一次输入 N 个 Token。堆叠层表示多个 Token 位置，层数仅作示意。"
+            : "每条序列只输入当前 Token，因此画成单层。历史信息从缓存或循环状态读取。",
         }}
         onInspect={p.onInspect}
       />

@@ -51,7 +51,7 @@ function Controls(p: Props) {
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line pb-4">
       <Show when={!["compression", "csa2"].includes(scene())}>
         {choose(
-          scene() === "delta" ? "时间步" : "查询位置",
+          scene() === "delta" ? "时间步" : "Query 位置",
           TOKEN_WORDS,
           () => s().query,
           (query) => p.change({ query }),
@@ -59,7 +59,7 @@ function Controls(p: Props) {
       </Show>
       <Show when={["dense", "heads", "mla", "dsa", "blocks"].includes(scene())}>
         {choose(
-          "查询头",
+          "Q 头",
           ["0", "1"],
           () => s().head,
           (head) => p.change({ head }),
@@ -79,7 +79,7 @@ function Controls(p: Props) {
       </Show>
       <Show when={scene() === "rope"}>
         {choose(
-          "键位置",
+          "Key 位置",
           TOKEN_WORDS,
           () => s().keyPos,
           (keyPos) => p.change({ keyPos }),
@@ -91,7 +91,9 @@ function Controls(p: Props) {
           (freqIdx) => p.change({ freqIdx }),
         )}
       </Show>
-      <Show when={scene() === "mla" && !p.lesson.overlays.noPE}>{toggle("耦合旋转反例", "coupledRope")}</Show>
+      <Show when={scene() === "mla" && !p.lesson.overlays.noPE}>
+        {toggle("耦合 RoPE（反例）", "coupledRope")}
+      </Show>
       <Show when={scene() === "delta"}>
         {choose(
           "衰减",

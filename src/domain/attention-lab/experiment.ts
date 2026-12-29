@@ -48,11 +48,11 @@ function rotatedDot(d: RoPEResult): Cell {
   }
 }
 const error = (v: number) => (v < 1e-12 ? "小于 10⁻¹²" : fmtNum(v, 6))
-function joint(win: Cell[], sink: Cell, long: Cell[] = []) {
+function joint(win: Cell[], sink: Cell, long: Cell[] = [], longLabel = "全局 ") {
   return probabilities(
     "联合概率",
     [...long, ...win, sink],
-    [...long.map((_, i) => "长程 " + (i + 1)), ...win.map((_, i) => "窗口 " + (i + 1)), "Sink"],
+    [...long.map((_, i) => longLabel + (i + 1)), ...win.map((_, i) => "窗口 " + (i + 1)), "Sink"],
   )
 }
 
@@ -75,7 +75,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
         kvGroups: heads && s.sharedKV ? 1 : 2,
       })
       const labels = TOKEN_WORDS.slice(0, d.prob[row].length)
-      const note = `${decode ? "Decode 只计算当前查询" : "Prefill 屏蔽查询右侧的词"}。每头 4 维，${s.scaled ? "点积除以 2" : "直接使用点积"}。`
+      const note = `${decode ? "Decode 只计算当前 Q" : "Prefill 屏蔽当前位置右侧 Token"}。每头 4 维，${s.scaled ? "点积除以 2" : "直接使用点积"}。`
       const scores = series("打分 · 头 " + head, d.score[row], labels)
       const weights = probabilities("概率 · 头 " + head, d.prob[row], labels)
       const output = series("加权输出 · 头 " + head, d.out[row])
@@ -90,7 +90,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
             output,
             series("加权输出 · 头 " + (1 - head), other.out[row]),
           ],
-          conclusion: `2 个查询头使用 ${d.kvGroups} 个 KV 头，每个位置缓存 ${2 * d.kvGroups * 4} 个元素。${s.sharedKV ? "两头共用 K、V，各自的 Q 仍独立。" : ""}`,
+          conclusion: `2 个 Q 头使用 ${d.kvGroups} 个 KV 头，每个位置缓存 ${2 * d.kvGroups * 4} 个元素。${s.sharedKV ? "两头共用 K、V，各自的 Q 仍独立。" : ""}`,
         }
       }
 
@@ -138,8 +138,8 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
       })
       return {
         note: d.coupledRope
-          ? "反例将旋转耦合到内容键。对照展开路径和直接吸收权重的结果。"
-          : "对照展开 K、V 与在潜空间计算的路径。两种次序应得到相同输出。",
+          ? "反例将 RoPE 耦合到内容 Key。对照展开路径和直接吸收权重的结果。"
+          : "对照展开 K、V 与在 Latent 空间计算的路径。两种次序应得到相同输出。",
         rows: [
           probabilities(d.coupledRope ? "展开路径概率" : "两路相同概率", d.prob[row], TOKEN_WORDS),
           series("展开输出", d.outExpand[row]),
@@ -156,7 +156,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
           series("衰减系数", d.decay.flat()),
           series("预测误差", d.err.flat()),
           series("新状态首行", d.state[0]),
-          series("读出向量", d.out.flat()),
+          series("加权输出", d.out.flat()),
         ],
         conclusion: `本步更新率 β = ${fmtNum(d.beta.v)}。${s.channelDecay ? "每个通道有独立的衰减系数。" : "一个衰减系数作用于全部通道。"}`,
       }
@@ -173,13 +173,13 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
       })
       const h = d.heads[head]
       return {
-        note: "基础 DSA 算例。索引器选分数最高的两个可见位置，主查询只对这些位置重新打分。省略跨层复用、池化和循环分支。",
+        note: "基础 DSA 示例。Indexer 选分数最高的两个可见位置，主 Q 只对这些位置重新打分。省略跨层复用、池化和循环分支。",
         rows: [
           series("索引分数", d.scores[0], TOKEN_WORDS),
           probabilities("主注意力", h.prob[0], positions(d.topIds)),
           series("加权输出", h.out[0]),
         ],
-        conclusion: "读取 " + positions(d.topIds).join("、") + "。切换主查询头可保持索引集合不变。",
+        conclusion: "读取 " + positions(d.topIds).join("、") + "。切换主 Q 头可保持索引集合不变。",
       }
     }
     case "blocks": {
@@ -188,8 +188,8 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
       const h = d.heads[head]
       return {
         note: qsa
-          ? "QSA 算例。每两项压缩成一个索引键，最多选两个完整块，尾块直通。"
-          : "MSA 算例。每块两项，取块内最高分，选择一个历史块和当前块。",
+          ? "QSA 示例。每两个 Token 压缩为一个索引 Key，最多选两个完整块，末尾未满块直接保留。"
+          : "MSA 示例。每块两个 Token，取块内最高分，选择一个历史块和当前块。",
         rows: [
           ...(d.blockScores[0].length
             ? [
@@ -209,7 +209,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
     case "swa": {
       const d = computeSWA({ query, contextLen: TOKEN_WORDS.length, windowSize: 4, sinkBias })
       return {
-        note: "四槽窗口从位置 0 开始，写满后循环覆盖。窗口分数是固定示例输入，调整 Sink 偏置可观察概率如何分配。",
+        note: "4-Slot 滑窗从位置 0 开始，写满后循环覆盖。窗口分数是固定示例输入，调整 Sink 偏置可观察权重如何分配。",
         rows: [
           series("示例打分", d.joint.winScores[0], positions(d.joint.tokenIds)),
           probabilities(
@@ -218,7 +218,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
             [...positions(d.joint.tokenIds), "Sink"],
           ),
         ],
-        conclusion: `写入槽 ${d.ringSlot}${d.overwritten === null ? "，尚未覆盖旧位置" : "，覆盖 T" + d.overwritten}。可见 T${d.start} 至 T${d.end}。`,
+        conclusion: `写入 Slot ${d.ringSlot}${d.overwritten === null ? "，尚未覆盖旧位置" : "，覆盖 T" + d.overwritten}。可见 T${d.start} 至 T${d.end}。`,
       }
     }
     case "compression": {
@@ -231,7 +231,7 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
         layerIdx: l.index,
       })
       return {
-        note: `两个独立实验。先对 4 行输入做逐通道池化。再用固定的 4 个长程槽${hca ? "全部参与注意力" : "选出得分最高的两个"}，与窗口和 Sink 联合归一化。`,
+        note: `两个独立实验。先对 4 行输入做逐通道池化。再用固定的 4 个压缩条目${hca ? "全部参与注意力" : "选出得分最高的两个"}，与窗口和 Sink 联合归一化。`,
         rows: [
           probabilities(
             "首通道权重",
@@ -248,10 +248,10 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
                 ),
               ]
             : []),
-          joint(d.joint.winProb[0], d.joint.sinkProb, d.joint.longProb[0]),
+          joint(d.joint.winProb[0], d.joint.sinkProb, d.joint.longProb[0], "压缩 "),
         ],
         conclusion:
-          "长程槽依次为 " +
+          "压缩条目依次为 " +
           d.indexProj.topSlots.map((i) => d.slots[i].label).join("、") +
           "。Sink 占 " +
           fmtNum(100 * d.joint.sinkProb.v, 1) +
@@ -273,14 +273,14 @@ export function experiment(s: LabState, lesson: LabLesson): Result {
         sinkBias,
       })
       return {
-        note: "候选池重筛的独立算例。8 个位置每两个一块，选两个块组成候选池。对比重筛与复用时，同一组位置在不同主查询下的概率。",
+        note: "候选池 Reindex 的独立示例。8 个位置每两个一块，选两个块组成候选池。对比 Reindex 与复用时，同一组位置在不同主 Q 下的概率。",
         rows: [
           series("块内最高分", d.blockMax[0], ["B0", "B1", "B2", "B3"]),
-          probabilities("重筛 · 仅长程", d.reindexMainProb[0], positions(d.reindexTop2)),
-          probabilities("复用 · 仅长程", d.reuseMainProb[0], positions(d.reuseTop2)),
+          probabilities("Reindex · 仅全局", d.reindexMainProb[0], positions(d.reindexTop2)),
+          probabilities("复用 · 仅全局", d.reuseMainProb[0], positions(d.reuseTop2)),
           joint(d.joint.winProb[0], d.joint.sinkProb, d.joint.longProb[0]),
         ],
-        conclusion: `源层选 ${positions(d.ownerTop2).join("、")}，候选池含 ${positions(d.candidatePool).join("、")}，重筛后选 ${positions(d.reindexTop2).join("、")}。`,
+        conclusion: `源层选 ${positions(d.ownerTop2).join("、")}，候选池含 ${positions(d.candidatePool).join("、")}，Reindex 后选 ${positions(d.reindexTop2).join("、")}。`,
       }
     }
   }

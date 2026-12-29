@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | [llm.arch · 识别](https://github.com/nthuat/llm.arch/blob/862b36240ae70bfd2f7b56d1482ad5d943ca70d9/docs/arch.js)与[机制小图](https://github.com/nthuat/llm.arch/blob/862b36240ae70bfd2f7b56d1482ad5d943ca70d9/docs/mechanisms.js) | 浏览器中解释结构，让人从一层直接点到一个权重 | 模型适配器显式声明机制、位置与张量来源。仅按命名猜测容易把 Engram 漏掉，也不能从全局 fp8 推断每个专家权重的逻辑形状。 |
 | [HuggingArch · 加载](https://github.com/shenh10/HuggingArch/blob/66e78066292e3baf9cd4b1626f1602a8848f772b/backend/arch/loader.py)与[计算图](https://github.com/shenh10/HuggingArch/blob/66e78066292e3baf9cd4b1626f1602a8848f772b/backend/rendering/_compute_graph.py) | 显式表达嵌套计算、张量维度与设备实现 | 用 TypeScript 生成有端口的分层图。构建时解引用和校验，同名局部算子独立。设备相关重排、转换和融合放在覆盖层。 |
-| [vLLM 与 Ascend](03-deepseek-v41.md) | 实际模块边界、缓存生产者、执行路径选择 | 固定提交，提取可验证的输入条件、逻辑节点映射及源码位置。分派与运行时命中分开记录。 |
+| [vLLM 与 Ascend](03-deepseek-v41.md) | 实际模块边界、缓存生产者、执行路径选择 | 固定提交，提取可验证的输入条件、逻辑节点映射及源码位置。Dispatch 与运行时命中分开记录。 |
 
 比较只用于确定需求。项目不读取上述两款可视化工具的任何文件或接口，也不依赖 vLLM 安装。模型源码只作事实核对和链接，不在构建时下载执行。发布前核对开源声明、模型资料使用范围和第三方库许可证。
 
@@ -27,15 +27,15 @@
 
 ### 版本与层表
 
-每个版本保留独立的上游配置、提交号、摘要与路由。构建时，[生成器](../scripts/generate.ts)将层号以外的全部层字段作为去重依据，把主干和草稿阶段编码为有序的层类型编号。[目录读取](../src/domain/catalog.ts)按数组下标恢复层号，为每一层创建单独的对象。测试将全部还原结果与直接编译的模型逐项比较，包括共享来源和稠密前缀。
+每个版本保留独立的上游配置、提交号、摘要与路由。构建时，[生成器](../scripts/generate.ts)将层号以外的全部层字段作为去重依据，把主干和 Draft 阶段编码为有序的层类型编号。[目录读取](../src/domain/catalog.ts)按数组下标恢复层号，为每一层创建单独的对象。测试将全部还原结果与直接编译的模型逐项比较，包括共享来源和稠密前缀。
 
 配置缺少 `indexer_types` 且没有跨层共享频率的 GLM-5、5.1 每层独立计算索引。5.2、5.3 使用配置中明确给出的共享表。GLM-4.7-Flash 使用全因果 MLA，算子图没有稀疏索引分支。MiniMax-M3 的 `sparse_attention_freq` 前三项为零，前三层显示 GQA。Qwen3-Next 没有显式层表时按 `full_attention_interval` 展开。
 
 ### 统一规格与跨模型对照
 
-[规格适配](../scripts/spec.ts)保留配置字段的原始路径，兼容顶层配置与文本子配置、不同视觉塔深度字段、压缩分组和专家格式。数值零、布尔值 false 和字段缺失分别处理。跨版本使用[同一组对比字段](../src/domain/comparison.ts)，不对版本号、配置摘要或下载地址做差异高亮。新增规格时需同时验证字段来源、缺失值和同构模型的差异。
+[规格适配](../scripts/spec.ts)保留配置字段的原始路径，兼容顶层配置与文本子配置、不同视觉编码器深度字段、压缩分组和专家格式。数值零、布尔值 false 和字段缺失分别处理。跨版本使用[同一组对比字段](../src/domain/comparison.ts)，不对版本号、配置摘要或下载地址做差异高亮。新增规格时需同时验证字段来源、缺失值和同构模型的差异。
 
-[参数分项](../src/domain/parameters.ts)与模块详情共用[前馈投影定义](../src/domain/mechanisms/ffn.ts)，将专家、外层潜空间投影和共享分支分别计数。主干按物理层计数，执行位置由 [executionSlots](../src/domain/regions.ts) 推导。详见[规格测试](../tests/spec.test.ts)。
+[参数分项](../src/domain/parameters.ts)与模块详情共用[前馈投影定义](../src/domain/mechanisms/ffn.ts)，将专家、外层 Latent 投影和共享分支分别计数。主干按物理层计数，执行位置由 [executionSlots](../src/domain/regions.ts) 推导。详见[规格测试](../tests/spec.test.ts)。
 
 [对比路由](../src/domain/compareRoute.ts)逐项校验模型与物理层，保持选取顺序并剔除重复项。首列为基准，`layers` 与 `models` 按位置对应。选择层和算子时，[依赖比较](../src/domain/operatorColumn.ts)直接使用详情页的图生成器，按节点标识对齐，比较类型、名称、端口形状、上游连接、来源层和重复次数。跳转使用同一套路由，保留浏览器历史。
 
@@ -43,13 +43,13 @@
 
 ### 通用全景布局
 
-[布局计算](../src/domain/overview.ts)只读取有序层、共享关系和草稿分支。连续相同的层按可用列数换行。前馈结构变化时另起一组，跨层共享的 KV 或索引来源变化时另起一行。分组由注意力类型、压缩比例与前馈结构决定。V4.1 全景在这些组之上标明 [CED 分段](03-deepseek-v41.md)和解码器长程 KV 的来源。[主干拓扑](../src/domain/panorama.ts)先生成从嵌入到输出的顺序边及独立的 KV、索引、候选依赖，再根据容器宽度安排等宽节点与回折线。DSpark 从层输入处取样。组件层复用[微缩图形](../src/ui/LayerGlyphs.tsx)、[主干图](../src/ui/Overview.tsx)和[层预览](../src/ui/BackbonePreview.tsx)，模型标识仅用于选择数据。
+[布局计算](../src/domain/overview.ts)只读取有序层、共享关系和 Draft 分支。连续相同的层按可用列数换行。前馈结构变化时另起一组，跨层共享的 KV 或索引来源变化时另起一行。分组由注意力类型、压缩比例与前馈结构决定。V4.1 全景在这些组之上标明 [CED 分段](03-deepseek-v41.md)和解码器全局 KV 的来源。[主干拓扑](../src/domain/panorama.ts)先生成从嵌入到输出的顺序边及独立的 KV、索引、候选依赖，再根据容器宽度安排等宽节点与回折线。DSpark 从层输入处取样。组件层复用[微缩图形](../src/ui/LayerGlyphs.tsx)、[主干图](../src/ui/Overview.tsx)和[层预览](../src/ui/BackbonePreview.tsx)，模型标识仅用于选择数据。
 
 [分组注意力适配器](../scripts/adapters/grouped.ts)将上游不同字段转为统一的归一化范围、投影偏置、专家数和稠密前缀。对照 [MiniMax-M2](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/model_executor/models/minimax_m2.py#L70-L320) 和 [GLM-4.5-Air](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/model_executor/models/glm4_moe.py#L81-L405)，同一种 GQA 可以有不同的 Q/K 归一化路径。新增已有机制的模型时，先接入配置和语义校验，再用同一组布局测试检查层序与边界。新机制需要补充其计算定义与局部绘图。
 
 ### 稀疏注意力与跨层共享
 
-- [GLM-5.3](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/config.json) 按 `indexer_types` 确定来源。`shared` 继承最近的 `full` 层所选位置，每层都生成自己的 MLA 潜变量。全景将只有索引共享的连续组排在同一行，算子图可从引用节点跳回来源。
+- [GLM-5.3](https://huggingface.co/zai-org/GLM-5.3/blob/ba32f8c19c8738e2c57c71798c601d477a7bf844/config.json) 按 `indexer_types` 确定来源。`shared` 继承最近的 `full` 层所选位置，每层都生成自己的 MLA Latent。全景将只有索引共享的连续组排在同一行，算子图可从引用节点跳回来源。
 - [MiniMax-M3.1-Flash](https://huggingface.co/MiniMaxAI/MiniMax-M3.1-Flash/blob/ce7f4df87d2e05262f5775f373dac4772f134041/config.json) 通过 `sparse_attention_freq` 和 `moe_layer_freq` 分别指定注意力与前馈。MSA 的预算单位是块，专家使用带限幅的 SwiGLU-OAI。
 - [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/config.json) 以位置为单位指定 QSA 预算。按 [vLLM 的层编号转换](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/qwen4_exp/nvidia/model.py#L219-L228)，`ple_layer_ids` 中的 2 对应 L1。[门控残差](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/qwen4_exp/common/hyperconnection.py#L213-L255) 单独计算读出与注入，旁路保留原始残差。
 
@@ -149,4 +149,4 @@ type Mapping = {
 
 实现页引用 [SGLang PR #60922](https://github.com/sgl-project/sglang/pull/60922) 的固定提交，收录时该 PR 尚未合并。可以从 [循环层入口](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/models/glm_loop.py#L626-L666) 追到 [首轮位置的保存和复用](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/models/glm_loop.py#L253-L287) 和 [两组 KV 的联合归一化](https://github.com/sgl-project/sglang/blob/d02244e9373bc948a5e4ae218b7f9c2c0b087240/python/sglang/srt/layers/attention/dsa/dsa_loop.py#L1988-L2030)。[来源清单](sources.json) 记录了每个引用文件的 SHA-256。
 
-[Kimi-K2.6](https://huggingface.co/moonshotai/Kimi-K2.6/blob/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/config.json) 走标准 MLA 分支。[Kimi-K3](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/config.json) 与 [Kimi-K3.1-Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享键，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。潜空间路由专家与全宽共享专家分别统计 Gate、Up 和 Down 权重。LatentMoE 的投影参数合计和单 Token 激活数还各计入一次外层降维与升维矩阵 `P_d` 和 `P_u`，不含路由器和归一化权重。Kimi-K3.1-Pro 的 Indexer 使用带偏置的 LayerNorm 归一化键，索引 Q 和 K 均不做旋转。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。
+[Kimi-K2.6](https://huggingface.co/moonshotai/Kimi-K2.6/blob/7eb5002f6aadc958aed6a9177b7ed26bb94011bb/config.json) 走标准 MLA 分支。[Kimi-K3](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/config.json) 与 [Kimi-K3.1-Pro](https://huggingface.co/moonshotai/Kimi-K3.1-Pro/blob/c51ef0766d2cef8b78c972f97710245f9866c939/config.json) 的层表从 1 开始，在构建时统一转为从 0 开始。后两者的全注意力位置以配置中的 DSA 子集区分稀疏和全因果读取。两者均保留额外共享 Key，主注意力不做 RoPE。AttnRes 按块积累前缀，子层读取时跨块打分。Latent 路由专家与全维度共享专家分别统计 Gate、Up 和 Down 权重。LatentMoE 的投影参数合计和单 Token 激活数还各计入一次外层降维与升维矩阵 `P_d` 和 `P_u`，不含路由器和归一化权重。Kimi-K3.1-Pro 的 Indexer 使用带偏置的 LayerNorm 归一化 Key，索引 Q 和 K 均不做 RoPE。参见 [Kimi 参考实现](https://huggingface.co/moonshotai/Kimi-K3/blob/0352df43ab9ad7b90c37b473adbcdda2d4a7a66b/modeling_kimi_linear.py) 和 [vLLM DSA](https://github.com/vllm-project/vllm/blob/9991f6d7a9b0428ed5cb12333b34d72ce546b07f/vllm/models/kimi_k3/nvidia/dsa.py)。

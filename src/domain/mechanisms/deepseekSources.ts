@@ -32,7 +32,7 @@ const locations: Record<StepId | "context" | "draft", Implementation[]> = {
       "partial",
       anchors.vllm["DeepseekV4Model._run_layers"],
       "DeepseekV4Model._run_layers",
-      "主干提取供草稿模型使用的中间表示。",
+      "主干提取供 Draft 模型使用的中间表示。",
     ),
   ],
   context: [
@@ -80,7 +80,7 @@ const locations: Record<StepId | "context" | "draft", Implementation[]> = {
       "partial",
       anchors.ascend["DeepseekV41DSparkModel.compute_logits"],
       "DeepseekV41DSparkModel.compute_logits",
-      "计算草稿词表分数，此处不包含逐步采样。",
+      "计算 Draft Logits，此处不包含逐步采样。",
     ),
   ],
   ffn: [
@@ -88,7 +88,7 @@ const locations: Record<StepId | "context" | "draft", Implementation[]> = {
       "conditional",
       anchors.vllm["DeepseekV4MoE"],
       "DeepseekV4MoE",
-      "V4.1 在此设置是否延迟归约，提供未合并输出分支。",
+      "V4.1 在此设置是否延迟 AllReduce，提供未合并输出分支。",
     ),
     ascend(
       "compute",
@@ -128,7 +128,7 @@ const locations: Record<StepId | "context" | "draft", Implementation[]> = {
       "setup",
       anchors.ascend["init_attention_projections"],
       "init_attention_projections",
-      `TP 切分查询头和输出投影分组，每个分片保留本地头的 ${attentionSink}。`,
+      `TP 切分 Q 头和输出投影分组，每个分片保留本地头的 ${attentionSink}。`,
     ),
   ],
 }
@@ -215,7 +215,7 @@ function deepseekAscend(l: Layer, id: StepId, op?: string) {
         "partial",
         anchors.ascend["Compressor.forward"],
         "Compressor.forward",
-        "根据压缩状态与位置元数据生成 KV 和写入槽位。",
+        "根据压缩状态与位置元数据生成 KV 和写入 Slot。",
       ),
     )
   details.push(
@@ -232,7 +232,7 @@ function deepseekAscend(l: Layer, id: StepId, op?: string) {
         "conditional",
         anchors.ascend["AscendDSAImpl._mla_prolog_single_stream"],
         "AscendDSAImpl._mla_prolog_single_stream",
-        "单流分支准备查询，并按需写入滑窗缓存。",
+        "单 Stream 分支准备 Q，并按需写入滑窗缓存。",
       ),
     )
   return [core, ...details]
@@ -262,7 +262,7 @@ function flashAttention(l: Layer) {
         "partial",
         anchors.ascend["DeepseekV41Indexer.select_projected"],
         "DeepseekV41Indexer.select_projected",
-        "本层产生稀疏位置时，使用已投影的索引查询和键。",
+        "本层产生稀疏位置时，使用已投影的索引 Q 和 Key。",
       ),
     )
   refs.push(
@@ -270,7 +270,7 @@ function flashAttention(l: Layer) {
       "partial",
       anchors.ascend["AscendDSAV41Impl._preprocess"],
       "AscendDSAV41Impl._preprocess",
-      "预处理查询和 KV，并写入滑窗缓存。",
+      "预处理 Q 和 KV，并写入滑窗缓存。",
     ),
   )
   if (l.kv === l.index)
@@ -279,7 +279,7 @@ function flashAttention(l: Layer) {
         "partial",
         anchors.ascend["AscendDSAV41Impl._compress_and_write_caches"],
         "AscendDSAV41Impl._compress_and_write_caches",
-        "仅在长程 KV 来源层执行压缩与缓存写入。",
+        "仅在全局 KV 来源层执行压缩与缓存写入。",
       ),
     )
   return refs
@@ -325,7 +325,7 @@ export function deepseekSources(m: Model, l: Layer, s: Step, phase: Phase, op?: 
             "compute",
             anchors.vllm["DeepseekV4Attention.forward"],
             "DeepseekV4Attention.forward",
-            "草稿解码使用滑窗注意力。",
+            "Draft 解码使用滑窗注意力。",
           ),
         )
       else
@@ -372,7 +372,7 @@ export function deepseekSources(m: Model, l: Layer, s: Step, phase: Phase, op?: 
           "conditional",
           anchors.ascend["DeepseekV41DecoderLayer.hc_pre"],
           "DeepseekV41DecoderLayer.hc_pre",
-          "npu_hc_pre_v3 同时接收上游传入的读出系数。",
+          "npu_hc_pre_v3 同时接收上游传入的 pre 读出系数。",
         ),
       )
     if (s.id === "inject" || s.id === "write")
@@ -392,7 +392,7 @@ export function deepseekSources(m: Model, l: Layer, s: Step, phase: Phase, op?: 
           "partial",
           anchors.vllm["deepseek_v4.DeepseekV4Attention._sparse_indexer_and_attn"],
           "DeepseekV4Attention._sparse_indexer_and_attn",
-          "存在索引器且需要长程选择时调用索引算子，再计算注意力。",
+          "存在 Indexer 且需要稀疏索引选择时调用索引算子，再计算注意力。",
         ),
       )
     if (s.part === "mhc")

@@ -36,7 +36,7 @@ function sfa(l: Layer) {
           "partial",
           anchors.ascend["AscendSFAIndexerBackend.forward"],
           "AscendSFAIndexerBackend.forward",
-          "默认分支将索引查询、权重、键缓存和 Top-K 预算交给设备算子选取位置。",
+          "默认分支将索引 Q、权重、Key 缓存和 Top-K 上限交给设备算子选取位置。",
         ),
     ...(shared
       ? [
@@ -91,7 +91,7 @@ function miniMax(m: Model, l: Layer, id: StepId) {
             "compute",
             anchors.ascend["MiniMaxM3MLP.forward"],
             "MiniMaxM3MLP.forward",
-            "合并 Gate 和 Up 投影。启用序列并行时，先汇集输入，降维后再分片。",
+            "合并 Gate 和 Up 投影。启用序列并行时，先 AllGather 输入，降维后再 ReduceScatter。",
           ),
           source(
             "partial",
@@ -106,7 +106,7 @@ function miniMax(m: Model, l: Layer, id: StepId) {
         "compute",
         anchors.ascend["MiniMaxM3Model.forward"],
         "MiniMaxM3Model.forward",
-        "末层 FFN 输出和残差在最后一个流水段的模型归一化处相加。",
+        "末层 FFN 输出和残差在最后一个 PP Stage 的模型归一化处相加。",
       ),
     ]
   if (id === "read" || id === "inject" || id === "mix" || id === "write")
@@ -119,7 +119,7 @@ function miniMax(m: Model, l: Layer, id: StepId) {
           read:
             l.index === 0
               ? "首层直接归一化输入并保留残差。"
-              : "普通路径先合入上层 FFN 增量，再归一化。序列并行下可以与投影融合。",
+              : "普通路径先累加上层 FFN 增量，再归一化。序列并行下可以与投影融合。",
           inject: "注意力输出与残差相加，保留归一化前的和。",
           mix: "取注意力后融合归一化的结果，送入前馈模块。",
           write: `本层分别返回 FFN 输出和残差，延至 Layer ${l.index + 1} 的输入处理处相加。`,
@@ -142,13 +142,13 @@ function hunyuan(l: Layer, id: StepId) {
         "conditional",
         anchors.ascend["FlashEngram._forward_decode"],
         "FlashEngram._forward_decode",
-        "Ascend 950 的 NPU 解码在 Triton 可用且归一化参数匹配时，融合查表与归一化，再投影并执行门控更新。",
+        "Ascend 950 的 NPU Decode 在 Triton 可用且归一化参数匹配时，融合查表与归一化，再投影并执行门控更新。",
       ),
       source(
         "conditional",
         anchors.ascend["FlashEngram._forward_prefill"],
         "FlashEngram._forward_prefill",
-        "预填充路径也处理未满足专用解码条件的输入。",
+        "Prefill 路径也处理未满足专用 Decode 条件的输入。",
       ),
     ]
   if (id === "attn" && (l.attention === "DSA" || l.attention === "SWA")) {
@@ -157,21 +157,21 @@ function hunyuan(l: Layer, id: StepId) {
         "compute",
         anchors.ascend["AscendHYV4FlashAttention.forward"],
         "AscendHYV4FlashAttention.forward",
-        "从输入构造查询和低秩 KV，调用分页注意力，再执行输出门与投影。",
+        "从输入构造 Q 和低秩 KV，调用 PagedAttention，再执行输出门与投影。",
       ),
       source(
         "dispatch",
         anchors.ascend["FlashAttentionImpl.forward_paged"],
         "FlashAttentionImpl.forward_paged",
-        "写入缓存，根据元数据选择图模式解码或即时执行路径。",
+        "写入缓存，根据元数据选择 Graph 模式 Decode 或 Eager 模式路径。",
       ),
       source(
         "conditional",
         anchors.ascend["_attend_decode_request"],
         "_attend_decode_request",
         l.attention === "DSA"
-          ? "即时解码时，历史组超过预算才做稀疏选择，否则直接构造可见位置。按候选读取缓存并计算上下文。"
-          : "即时解码时，按窗口选取可见位置，从缓存读取对应行并计算上下文。",
+          ? "Eager Decode 时，历史组超过上限才做稀疏选择，否则直接构造可见位置。按候选读取缓存并计算上下文。"
+          : "Eager Decode 时，按窗口选取可见位置，从缓存读取对应行并计算上下文。",
       ),
     ]
     if (l.attention === "DSA")
@@ -180,13 +180,13 @@ function hunyuan(l: Layer, id: StepId) {
           "conditional",
           anchors.ascend["sparse_candidates"],
           "sparse_candidates",
-          "IndexPool 的回退实现按完整历史组打分并展开选中组，再拼接当前组中已可见的位置。",
+          "IndexPool 的 Fallback 实现按完整历史组打分并展开选中组，再拼接当前组中已可见的位置。",
         ),
         source(
           "dispatch",
           anchors.ascend["_score_decode_pool"],
           "_score_decode_pool",
-          "解码时按索引头数、分组比和预算选择原生 IndexPool 或回退实现。",
+          "Decode 时按索引头数、分组比和上限选择原生 IndexPool 或 Fallback 实现。",
         ),
       )
     else
@@ -212,7 +212,7 @@ function hunyuan(l: Layer, id: StepId) {
         "conditional",
         anchors.ascend["FlashHCPreLayer.forward"],
         "FlashHCPreLayer.forward",
-        "根据批次、精度与布局选择预填充融合、解码尾部融合或非融合读出。",
+        "根据批次、精度与布局选择 Prefill 融合、Decode 尾部融合或非融合读出。",
       ),
       source(
         "conditional",
@@ -276,7 +276,7 @@ function normReferences(m: Model, l: Layer, id: "read" | "inject" | "mix" | "wri
     reference("register_ascend_customop", "仅适用于启用对应自定义算子的路径。310P 等设备可能使用其他实现。"),
   ]
   if (final && ["deepseek_v32", "glm_moe_dsa", "kimi_k2"].includes(m.modelType))
-    refs.push(reference("_patched_forward", "若启用 DeepseekV2Model 补丁，最后一个流水段在此传入残差。"))
+    refs.push(reference("_patched_forward", "若启用 DeepseekV2Model 补丁，最后一个 PP Stage 在此传入残差。"))
   return refs
 }
 
@@ -320,7 +320,7 @@ function ffnReferences(m: Model, l: Layer, op?: string) {
       ),
       reference(
         "AscendFusedTopKRouter.is_fused_supported",
-        "按运行时输入宽度、分组数和 Top-K 判断是否支持融合。不满足条件时回退。",
+        "按运行时输入维度、分组数和 Top-K 判断是否支持融合。不满足条件时走 Fallback。",
       ),
     )
   }
@@ -359,7 +359,7 @@ export function ascendSparse(m: Model, l: Layer, id: StepId, op?: string): Imple
         refs.push(
           reference(
             "AscendMLAImpl.forward",
-            "启用普通 MLA 且未使用稀疏或压缩后端时，预填充和解码分别执行。解码可另选外部 FlashMLA。",
+            "启用普通 MLA 且未使用稀疏或压缩后端时，Prefill 和 Decode 分别执行。Decode 可另选外部 FlashMLA。",
           ),
           reference("AscendMultiHeadLatentAttention.forward", "MLA 自定义算子的前向入口。"),
           reference("mla_forward", "从执行上下文取得当前层并调用后端实现。"),
@@ -380,7 +380,7 @@ export function ascendSparse(m: Model, l: Layer, id: StepId, op?: string): Imple
       return [
         reference(
           "AscendAttentionBackendImpl.forward_impl",
-          "普通 GQA 后端仅在无滑窗的纯解码批次中可按配置走分页注意力。其余走融合注意力，不含 QKV 投影或输出投影。",
+          "普通 GQA 后端仅在无滑窗的纯 Decode 批次中可按配置走 PagedAttention。其余走融合注意力，不含 QKV 投影或输出投影。",
         ),
         reference("NPUPlatform._select_attn_backend_cls", "仅对应常规后端。启用其他注意力后端时不适用。"),
         reference("AscendAttentionBackend.get_impl_cls", "开启 QFA INT8 KV 量化时会改用其他实现。"),

@@ -26,7 +26,7 @@ export const SCENES: SceneMeta[] = [
     shortTitle: "SDPA 基础",
     subtitle: "QKV 投影、因果掩码、缩放 Softmax 与 Online Softmax 分块融合",
     badge: "基础",
-    summary: "从最小张量逐元素推演注意力全链路，并演示 FlashAttention 分块 Online Softmax 的数学等价性。",
+    summary: "从最小张量逐步演示注意力计算流程，并验证 FlashAttention 分块 Online Softmax 的数值等价性。",
     attentions: [],
   },
   {
@@ -34,19 +34,19 @@ export const SCENES: SceneMeta[] = [
     group: "foundation",
     title: "RoPE 旋转位置编码",
     shortTitle: "RoPE 几何",
-    subtitle: "二维复平面旋转、相对位置不变性与多频长程衰减",
+    subtitle: "二维复平面旋转、相对位置不变性与多频远程衰减",
     badge: "位置编码",
-    summary: "可视化查询与键向量在不同频率平面上的旋转角度，验证点积仅依赖相对位移 m - n。",
+    summary: "可视化 Q 与 K 向量在不同频率平面上的旋转角度，验证点积仅依赖相对位置 m - n。",
     attentions: [],
   },
   {
     id: "heads",
     group: "foundation",
-    title: "多头分组注意力 (MHA / GQA / MQA)",
+    title: "分组查询注意力 (MHA / GQA / MQA)",
     shortTitle: "MHA / GQA",
-    subtitle: "查询头与键值头分组共享、QK 归一化与输出门控",
+    subtitle: "Q 头与 KV 头分组共享、QK 归一化与输出门控",
     badge: "GQA",
-    summary: "动态切换 KV 分组数，对比 MHA、GQA 与 MQA 的显存占用与各查询头的注意力分化。",
+    summary: "动态切换 KV 分组数，对比 MHA、GQA 与 MQA 的显存占用与各 Q 头的关注分布。",
     attentions: ["GQA"],
   },
   {
@@ -54,19 +54,19 @@ export const SCENES: SceneMeta[] = [
     group: "explicit_kv",
     title: "滑动窗口注意力与 Ring Buffer",
     shortTitle: "SWA / 滑窗",
-    subtitle: "定长因果窗口、环形缓存覆写与 Attention Sink",
+    subtitle: "定长因果窗口、Ring Buffer 覆写与 Attention Sink",
     badge: "SWA",
-    summary: "将显存与读取开销锁定在固定窗口 W 内，借助可学习 Sink 分数稳定局部 Softmax 分布。",
+    summary: "将显存与读取开销锁定在固定窗口 W 内，借助可学习 Sink 偏置稳定局部 Softmax 分布。",
     attentions: ["SWA"],
   },
   {
     id: "mla",
     group: "explicit_kv",
-    title: "多头潜变量注意力 (MLA)",
-    shortTitle: "MLA 潜变量",
-    subtitle: "低秩 KV 压缩缓存、矩阵吸收等价性与解耦位置分支",
+    title: "多头潜在注意力 (MLA)",
+    shortTitle: "MLA Latent",
+    subtitle: "低秩 KV 压缩缓存、矩阵吸收等价性与解耦 RoPE 分支",
     badge: "MLA",
-    summary: "仅缓存低秩压缩潜变量 c_t，推导解码阶段权重吸收的严格等价性及为何必须解耦 RoPE。",
+    summary: "仅缓存低秩 Latent c_t，推导 Decode 阶段矩阵吸收的严格等价性及解耦 RoPE 的原因。",
     attentions: ["MLA"],
   },
   {
@@ -74,10 +74,10 @@ export const SCENES: SceneMeta[] = [
     group: "explicit_kv",
     title: "动态稀疏注意力 (DSA)",
     shortTitle: "DSA 索引",
-    subtitle: "轻量 ReLU 索引器、Top-K 稀疏收集、跨层索引复用与循环双轮",
+    subtitle: "轻量 ReLU Indexer、Top-K 读取、跨层索引复用与双轮循环",
     badge: "DSA",
     summary:
-      "用轻量索引头筛选历史 Top-K 位置，在 MLA 潜变量上执行稀疏主注意力，支持 IndexPool 与双轮联合打分。",
+      "用轻量索引头筛选历史 Top-K 位置，在 MLA Latent 上执行稀疏主注意力，支持 IndexPool 与双轮联合打分。",
     attentions: ["DSA"],
   },
   {
@@ -85,31 +85,32 @@ export const SCENES: SceneMeta[] = [
     group: "explicit_kv",
     title: "块级稀疏注意力 (MSA / QSA)",
     shortTitle: "MSA / QSA",
-    subtitle: "块内最大值打分、压缩索引键与局部尾块展开",
+    subtitle: "块内最大值打分、压缩索引 Key 与末尾未满块保留",
     badge: "块稀疏",
     summary:
-      "以固定块为粒度做稀疏粗筛：MSA 对块内 Token 取最大值，QSA 将完整块压缩为单个索引键并直通未完成尾块。",
+      "以固定块为粒度做块级筛选：MSA 对块内 Token 取最大值，QSA 将完整块压缩为单个索引 Key 并直接保留末尾未满块。",
     attentions: ["MSA", "QSA"],
   },
   {
     id: "compression",
     group: "explicit_kv",
-    title: "压缩与分层长程注意力 (CSA / HCA)",
+    title: "压缩注意力 (CSA / HCA)",
     shortTitle: "CSA / HCA",
-    subtitle: "步长压缩、逐通道门控池化、联合 Softmax 与逆旋转",
+    subtitle: "步长压缩、逐通道门控池化、联合 Softmax 与 Inverse RoPE",
     badge: "CSA / HCA",
     summary:
-      "将历史 Token 压缩为低密度长程槽，配合本地窗口与 Attention Sink 联合归一化，并在输出前执行逆旋转。",
+      "将历史 Token 压缩为低秩压缩条目，配合局部滑窗与 Attention Sink 联合归一化，并在输出前执行 Inverse RoPE。",
     attentions: ["CSA", "HCA"],
   },
   {
     id: "csa2",
     group: "explicit_kv",
-    title: "CSA2 跨层共享与候选池重筛",
+    title: "CSA2 跨层共享与候选池 Reindex",
     shortTitle: "CSA2 候选池",
-    subtitle: "源层长程 KV 发布、块级候选池、重筛层二次 Top-K 与复用层独立主 Q",
+    subtitle: "源层全局 KV 生成、块级候选池、Reindex 层二次 Top-K 与复用层独立主 Q",
     badge: "CSA2",
-    summary: "跨层解耦 KV 生成、索引筛选与主注意力读取：源层生成块级候选池，重筛层仅在候选池内重算 Top-K。",
+    summary:
+      "跨层解耦 KV 生成、索引筛选与主注意力读取：源层生成块级候选池，Reindex 层仅在候选池内重算 Top-K。",
     attentions: ["CSA2"],
   },
   {
@@ -117,9 +118,9 @@ export const SCENES: SceneMeta[] = [
     group: "recurrent_state",
     title: "线性注意力与门控 Delta 规则 (GDN / KDA)",
     shortTitle: "GDN / KDA",
-    subtitle: "矩阵结合律、标量与逐通道遗忘衰减、Delta 误差修正状态机",
+    subtitle: "矩阵结合律、标量与逐通道门控衰减、Delta Rule 状态更新",
     badge: "线性状态",
-    summary: "利用矩阵乘法结合律将 KV 历史折叠为定长递归状态 S_t，对比标量衰减 (GDN) 与逐通道衰减 (KDA)。",
+    summary: "利用矩阵乘法结合律将 KV 历史压缩为定长循环状态 S_t，对比标量衰减 (GDN) 与逐通道衰减 (KDA)。",
     attentions: ["GDN", "KDA"],
   },
 ]
@@ -302,23 +303,23 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
         {
           id: "qkv",
           title: "生成 Q / K / V",
-          subtitle: "将输入隐状态映射为查询、键与值向量",
+          subtitle: "将输入隐状态映射为 Q、K、V 向量",
           formula: "Q = X W_Q,\\quad K = X W_K,\\quad V = X W_V",
           summary:
             "Prefill 阶段对全序列并行投影；Decode 阶段仅对当前新 Token 投影 Q，历史 K/V 直接从 KV Cache 读取。",
           plainHint:
-            "把每个词的向量分别复制并改造成三份角色：用来提问的 Q、贴在身上供检索的标签 K，以及真正要传递的内容 V。",
+            "把每个 Token 的向量分别线性投影为三份：用于查询的 Q、用于匹配的 K，以及用于加权汇总的内容 V。",
           supportsPhase: true,
           opIds: ["norm", "Qproj", "Kproj", "Vproj", "q", "kv", "v"],
         },
         {
           id: "score",
           title: "点积打分与缩放",
-          subtitle: "度量查询与各历史键的相似度并按维度平方根缩放",
+          subtitle: "度量 Q 与各历史 K 的相似度并按维度平方根缩放",
           formula: "S_{ij} = \\frac{q_i \\cdot k_j}{\\sqrt{d_h}}",
           summary: "将点积除以头维度的平方根，避免分数随维度增大而过度分散，使 Softmax 不易饱和。",
           plainHint:
-            "用当前词的 Q 去和前面每个词的 K 做配对打分，再除以维度的平方根，避免分数太大导致后面一家独大。",
+            "用当前 Token 的 Q 与前面各 Token 的 K 做点积并除以维度平方根，防止数值过大导致 Softmax 梯度饱和。",
           supportsPhase: true,
           opIds: ["Qnorm", "Knorm", "attn-score"],
         },
@@ -329,18 +330,17 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           formula: "A_{ij} = \\frac{\\exp(S_{ij} + M_{ij})}{\\sum_{u \\le i} \\exp(S_{iu})}",
           summary:
             "因果掩码将未来位置的分数设为负无穷，使其注意力权重为零。切换缩放可以比较权重分布的集中程度。",
-          plainHint: "先遮住后面的未来词不让偷看，再把所有可见词的打分换算成加起来等于 100% 的注意力比例。",
+          plainHint: "先屏蔽右侧未来位置防止信息泄露，再将可见位置的打分归一化为总和为 100% 的权重。",
           supportsPhase: true,
           opIds: ["softmax"],
         },
         {
           id: "weighted",
           title: "加权融合与输出",
-          subtitle: "按注意力权重聚合值向量并拼接所有头投影回隐藏维",
+          subtitle: "按注意力权重聚合 V 向量并拼接所有头投影回隐藏维度",
           formula: "O = A V,\\quad Y = \\operatorname{Concat}(O_1,\\ldots,O_H) W_O",
-          summary: "每个位置的输出是可见值向量的加权和。将各头的结果拼接后，通过输出投影送回主干。",
-          plainHint:
-            "按刚算出的百分比把前面各词的内容 V 混合起来，再把多个视角的结果拼到一起，形成这个词的新理解。",
+          summary: "每个位置的输出是可见 V 向量的加权和。将各头的结果拼接后，通过输出投影送回主干。",
+          plainHint: "按注意力权重对前面各 Token 的 V 加权求和，再拼接各头结果经输出投影写回残差流。",
           supportsPhase: true,
           opIds: ["reduce", "output-gate", "gate", "out"],
         },
@@ -367,31 +367,28 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "将特征成对视为二维向量按位置角旋转",
           formula:
             "R(\\theta)\\begin{bmatrix}x_0\\\\x_1\\end{bmatrix}=\\begin{bmatrix}x_0\\cos\\theta - x_1\\sin\\theta\\\\x_0\\sin\\theta + x_1\\cos\\theta\\end{bmatrix}",
-          summary: "查询和键分别按各自的位置旋转。旋转角随位置变化，向量长度保持不变。",
-          plainHint:
-            "模型给不同位置的词加上旋转角度——越靠后的词转得越多，就像给每个词戴上一块指针角度不同的手表。",
+          summary: "Q 和 K 分别按各自的位置旋转。旋转角随位置变化，向量长度保持不变。",
+          plainHint: "按 Token 的绝对位置施加二维平面旋转，位置越靠后旋转角越大，但向量模长保持不变。",
           supportsPhase: false,
           opIds: ["q", "kv", "kv-rope"],
         },
         {
           id: "relative",
           title: "相对位置不变性",
-          subtitle: "正交旋转的内积只依赖相对位移 m - n",
+          subtitle: "正交旋转的内积只依赖相对位置 m - n",
           formula: "(R_{m\\theta}q)^\\top (R_{n\\theta}k) = q^\\top R_{(n-m)\\theta} k",
-          summary: "将查询位置与键位置同步平移 +1，绝对旋转角均改变，但夹角与点积严格保持恒等。",
-          plainHint:
-            "同时把两个词往后平移相同步数，它们的夹角和相关性分数纹丝不动——决定注意力的是相对距离，而不是绝对页码。",
+          summary: "将 Query 位置与 Key 位置同步平移 +1，绝对旋转角均改变，但夹角与点积严格保持恒等。",
+          plainHint: "将两个位置同时平移相同步数，夹角与点积结果保持严格不变，注意力只取决于相对距离。",
           supportsPhase: false,
           opIds: ["attn-score"],
         },
         {
           id: "freqs",
-          title: "多频旋转与长程衰减",
-          subtitle: "高频捕捉近距局部语法，低频承载远距语义关联",
+          title: "多频旋转与远程衰减",
+          subtitle: "高频捕捉局部语法，低频承载长距离语义关联",
           formula: "\\theta_k = \\mathrm{base}^{-2k/d},\\quad \\Delta\\phi_k = (m-n)\\theta_k",
-          summary: "切换不同频段观察旋转速率变化；多频分量叠加后自然形成随距离递增的平滑衰减特性。",
-          plainHint:
-            "高频率的指针转得快，专门盯着相邻词的语法关系；低频率的指针转得慢，用来把隔得很远的语义联系起来。",
+          summary: "切换不同频段观察旋转速率变化；多频分量叠加后随相对距离自然呈现远程衰减特性。",
+          plainHint: "高频分量旋转快，适合捕捉局部相邻关系；低频分量旋转慢，适合关联较远位置的语义。",
           supportsPhase: false,
           opIds: ["q-nope"],
         },
@@ -402,11 +399,10 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
         {
           id: "grouping",
           title: "MHA / GQA / MQA 头分组",
-          subtitle: "多个查询头共享同一组 KV 头以成倍压缩 KV Cache",
+          subtitle: "多个 Q 头共享同一组 KV 头以成倍压缩 KV Cache",
           formula: "K_h = K_{\\lfloor h / G \\rfloor},\\quad V_h = V_{\\lfloor h / G \\rfloor}",
-          summary: "同一组的查询头共享 K 和 V，各自使用独立的查询投影。调整 KV 组数可以观察共享范围的变化。",
-          plainHint:
-            "多个提问视角（Q）可以共用同一份档案（K 和 V），既保留不同的关注重点，又能把缓存显存直接省掉好几倍。",
+          summary: "同一组的 Q 头共享 K 和 V，各自使用独立的 Q 投影。调整 KV 组数可以观察共享范围的变化。",
+          plainHint: "多个 Q 头共用同一份 K/V 缓存，在保留各自关注重点的同时成倍降低 KV Cache 显存。",
           supportsPhase: true,
           opIds: ["norm", "Qproj", "Kproj", "Vproj", "q", "kv", "v"],
         },
@@ -416,22 +412,20 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "逐头或跨头 RMSNorm 稳定注意力 Logits 尺度",
           formula:
             "S^{(h)}_{ij} = \\frac{\\operatorname{Norm}(q^{(h)}_i)\\cdot\\operatorname{Norm}(k^{(g)}_j)}{\\sqrt{d_h}}",
-          summary: "即使共享相同的 K/V 缓存，不同查询头仍通过各自的 Q 权重关注完全不同的历史位置。",
-          plainHint:
-            "先给 Q 和 K 做一次长度拉齐，再各自打分——就算共用同一份 K/V，不同注意力头看重的词也完全不同。",
+          summary: "即使共享相同的 K/V 缓存，不同 Q 头仍通过各自的 Q 权重关注完全不同的历史位置。",
+          plainHint: "先对 Q 和 K 执行 RMSNorm 稳定数值尺度，即使共用同一份 K/V，各 Q 头仍可关注不同位置。",
           supportsPhase: true,
           opIds: ["Qnorm", "Knorm", "attn-score", "softmax"],
         },
         {
           id: "out",
           title: "多头拼接、输出门控与投影",
-          subtitle: "汇总各查询头读出结果并可选施加逐通道 Sigmoid 门控",
+          subtitle: "汇总各 Q 头输出并可选施加逐通道 Sigmoid 门控",
           formula: overlays.outputGate
             ? "y_i = W_O\\big(\\sigma(W_g h_i) \\odot \\operatorname{Concat}_h(O^{(h)}_i)\\big)"
             : "y_i = W_O\\operatorname{Concat}_h(O^{(h)}_i)",
-          summary: "多头输出沿特征维拼接；在门控架构中，独立门控分支按通道调制注意力输出后再投影回残差流。",
-          plainHint:
-            "把所有注意力头收集到的信息拼在一起，再按需通过一道开关门过滤掉噪声，最后汇总回模型主干。",
+          summary: "多头输出沿特征维拼接；在门控架构中，独立门控分支按通道加权注意力输出后再投影回残差流。",
+          plainHint: "将各头输出拼接，可选经过 Sigmoid 门控按通道加权过滤后，通过输出投影写回残差流。",
           supportsPhase: true,
           opIds: ["reduce", "output-gate", "gate", "out"],
         },
@@ -441,51 +435,53 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
       return [
         {
           id: "compress",
-          title: "低秩 KV 潜变量压缩",
-          subtitle: "只缓存低秩潜变量 c_t 而非逐头展开的 K / V",
+          title: "低秩 KV Latent 压缩",
+          subtitle: "只缓存低秩 Latent c_t 而非逐头展开的 K / V",
           formula: "c_t = \\operatorname{Norm}(W_{DKV} h_t) \\in \\mathbb{R}^{d_c}",
-          summary: "下投影将历史信息压缩到低维潜空间，减少每个 Token 的 KV 缓存占用。",
+          summary: "下投影将历史信息压缩到低维 Latent 空间，减少每个 Token 的 KV Cache 占用。",
           plainHint:
-            "不再把所有头的 K 和 V 原封不动全存下来，而是先压成一条很短的“浓缩摘要”放进缓存，大幅节省显存。",
+            "不再分别缓存所有头展开后的 K 和 V，而是将其压成一条低秩 Latent 向量存入缓存，大幅节省显存。",
           supportsPhase: true,
           opIds: ["norm", "latent", "kv"],
         },
         {
           id: "absorb",
           title: "矩阵吸收等价性",
-          subtitle: "解码阶段将上投影矩阵吸收到查询侧避免显式还原 K",
+          subtitle: "Decode 阶段将上投影矩阵吸收到 Q 侧避免显式展开 K",
           formula: "q_C (c U_K)^\\top = (q_C U_K^\\top) c^\\top",
-          summary: "对比展开路径与吸收路径：两者输出在数值精度内严格相等，但吸收路径无需在显存中物化高维 K。",
+          summary:
+            "对比展开路径与吸收路径：两者输出在数值精度内严格相等，但吸收路径无需在显存中显式展开高维 K。",
           plainHint:
-            "生成新词时不用把浓缩摘要重新展开成巨大的 K，直接把展开矩阵提前合并进提问向量 Q，算出来的结果完全等价。",
+            "Decode 时无需把低秩缓存重新展开为高维 K，直接把上投影矩阵合并进 Q 即可，数值结果完全等价。",
           supportsPhase: true,
           opIds: ["q", "q-nope", "attn-score", "softmax"],
         },
         {
           id: "decoupled",
-          title: overlays.noPE ? "共享无旋转分支 (NoPE)" : "解耦 RoPE 位置分支",
+          title: overlays.noPE ? "共享 NoPE 分支" : "解耦 RoPE 位置分支",
           subtitle: overlays.noPE
-            ? "以共享无旋转键补充位置容量，保持吸收等价性"
-            : "为何不能把 RoPE 直接耦合到内容键上",
+            ? "以共享 NoPE Key 补充信息，保持矩阵吸收等价性"
+            : "为何不能把 RoPE 直接耦合到内容 Key 上",
           formula: overlays.noPE
             ? "S_{ij} = \\frac{q_{C,i} U_K^\\top c_j^\\top + q_{S,i} k_{S,j}^\\top}{\\sqrt{d}}"
             : "S_{ij} = \\frac{q_{C,i} U_K^\\top c_j^\\top + \\operatorname{RoPE}(q_{R,i})\\cdot\\operatorname{RoPE}(k_{R,j})}{\\sqrt{d_C + d_R}}",
           summary:
-            "在耦合 RoPE 的反例中，旋转取决于历史位置，无法把整个键上投影提前吸收到查询投影中。解耦后，内容分支可以单独吸收。",
+            "在耦合 RoPE 的反例中，旋转取决于历史位置，无法把整个 K 上投影提前吸收到 Q 投影中。解耦后，内容分支可以单独吸收。",
           plainHint: overlays.noPE
-            ? "用一条独立的无旋转共享分支补充位置线索，既不破坏浓缩摘要的数学合并，又能稳定捕捉长距关系。"
-            : "如果直接给内容加上位置旋转，就会挡住矩阵合并；所以必须把位置信息单独拆出来算，再和内容分相加。",
+            ? "用一条独立的 NoPE 共享分支补充信息，既不破坏 Latent 的矩阵吸收等价性，又能维持长上下文表达。"
+            : "若将 RoPE 直接施加在内容 Key 上会阻碍矩阵吸收，因此需要把位置分量拆成独立分支分别打分后相加。",
           supportsPhase: false,
           opIds: ["kv-rope", "q-nope"],
         },
         {
           id: "output",
-          title: "潜变量聚合与值空间恢复",
-          subtitle: "先按注意力权重聚合低秩潜变量，再映射回值空间与残差维",
+          title: "Latent 聚合与 V 上投影",
+          subtitle: "先按注意力权重聚合低秩 Latent，再映射回 V 维度与隐藏维度",
           formula: "O = (A C) U_V = A (C U_V)",
-          summary: "值侧的上投影可以放在加权求和后执行，或与输出投影合并。解码时无需缓存各头展开后的值向量。",
+          summary:
+            "V 侧的上投影可以放在加权求和后执行，或与输出投影合并。Decode 时无需缓存各头展开后的 V 向量。",
           plainHint:
-            "同样地，先按注意力比例把浓缩摘要混好，最后再一次性还原成完整特征，全程都不需要存庞大的 V 缓存。",
+            "同样先在低秩 Latent 空间完成加权聚合，最后再乘上投影矩阵恢复输出维度，避免缓存完整的 V。",
           supportsPhase: true,
           opIds: ["reduce", "output-gate", "gate", "out"],
         },
@@ -499,46 +495,47 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "去掉 Softmax 后可将 (Q K^T) V 重排为 Q (K^T V)",
           formula:
             "(q_t K_{\\le t}^\\top) V_{\\le t} = q_t \\left(\\sum_{j \\le t} k_j v_j^\\top\\right) = q_t S_t",
-          summary: "左侧逐个与历史键计算点积。右侧先把历史键和值累积成固定大小的状态矩阵，再用查询向量读取。",
+          summary:
+            "左侧逐个与历史 K 计算点积。右侧先把历史 K 和 V 累积成固定大小的状态矩阵，再用 Q 向量读取。",
           plainHint:
-            "去掉 Softmax 后改变乘法顺序，就能把无限变长的历史对话，压缩进一张尺寸永远不变的记忆表里。",
+            "去掉 Softmax 后利用结合律调整乘法顺序，就能把不断增长的历史 KV 压缩为固定大小的状态矩阵。",
           supportsPhase: false,
           opIds: ["proj", "conv"],
         },
         {
           id: "decay",
-          title: "门控遗忘衰减 (GDN vs KDA)",
-          subtitle: "标量整体遗忘与逐键通道独立遗忘的显式对比",
+          title: "门控衰减 (GDN vs KDA)",
+          subtitle: "对比标量统一衰减与逐 Key 维度独立衰减",
           formula: overlays.channelDecay
             ? "\\bar{S}_t = \\operatorname{diag}(\\alpha_t) S_{t-1},\\quad \\alpha_t \\in (0,1)^{d_k}"
             : "\\bar{S}_t = \\alpha_t S_{t-1},\\quad \\alpha_t \\in (0,1)",
-          summary: "GDN 在同一头内对整张状态矩阵使用相同的衰减系数。KDA 为每个键通道分别学习衰减系数。",
+          summary: "GDN 在同一头内对整张状态矩阵使用相同的衰减系数。KDA 为每个 Key 维度分别学习衰减系数。",
           plainHint: overlays.channelDecay
-            ? "记新内容之前先按比例忘掉一部分旧记忆：这里给每个特征通道都配了独立的遗忘旋钮，该留的留、该忘的忘。"
-            : "记新内容之前先整体淡化一部分旧记忆，腾出容量给新词；拖动旋钮可以看到旧信息如何随步数衰减。",
+            ? "写入新信息前先按通道衰减旧状态：KDA 为每个 Key 维度学习独立衰减系数，可选择性保留历史特征。"
+            : "写入新信息前先用标量衰减率整体缩放旧状态，为新输入腾出状态容量，可切换步数观察衰减过程。",
           supportsPhase: false,
           opIds: ["gates", "state"],
         },
         {
           id: "delta",
-          title: "Delta 规则误差修正",
-          subtitle: "先从旧状态读出预测值，再仅写入残差误差",
+          title: "Delta Rule 误差修正",
+          subtitle: "先从旧状态查询预测值，再仅写入残差误差",
           formula: "S_t = \\bar{S}_t + \\beta_t k_t (v_t - \\bar{S}_t^\\top k_t)^\\top",
           summary:
-            "先用当前键从衰减后的状态读出预测值，再按步长写入目标值与预测值的差，减少对已有记忆的重复写入。",
+            "先用当前 K 从衰减后的状态查询预测值，再按步长写入目标值与预测值的差，减少对已有记忆的重复写入。",
           plainHint:
-            "写新记忆前先查一下表里原本记着什么，只把“新信息和旧记忆的差值”补写进去，避免重复写入把表塞爆。",
+            "写入新状态前先查询当前 K 对应的旧值，只把目标与预测的差值写回，避免重复写入干扰旧状态。",
           supportsPhase: false,
           opIds: ["delta"],
         },
         {
           id: "readout",
-          title: "状态读出与输出门控",
-          subtitle: "以当前查询读出压缩记忆并经归一化与门控写回",
+          title: "状态查询与输出门控",
+          subtitle: "以当前 Q 读取循环状态并经归一化与门控输出",
           formula:
             "o_t = S_t^\\top q_t,\\quad y_t = W_O\\big(\\operatorname{Gate}(\\operatorname{Norm}(o_t))\\big)",
-          summary: "每步解码仅读写 O(1) 固定大小状态矩阵，显存与单步延迟不再随上下文长度线性膨胀。",
-          plainHint: "每次生成新词只需查询这张固定大小的记忆表，不管对话多长，显存占用和每步耗时都保持不变。",
+          summary: "每步 Decode 仅读写 O(1) 固定大小状态矩阵，显存与单步延迟不随上下文长度线性增长。",
+          plainHint: "每步生成只需读写这张固定大小的状态矩阵，无论上下文多长，显存占用和单步开销都保持恒定。",
           supportsPhase: false,
           opIds: ["gate", "z", "out"],
         },
@@ -548,42 +545,40 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
       const steps: LabStep[] = [
         {
           id: "indexer",
-          title: overlays.indexPool ? "IndexPool 池化与索引打分" : "轻量 ReLU 索引器打分",
+          title: overlays.indexPool ? "IndexPool 池化与索引打分" : "轻量 ReLU Indexer 打分",
           subtitle: "对各索引头的点积应用 ReLU，再按头加权求和",
           formula: "I_j = \\sum_{h=1}^{H_I} w_h \\operatorname{ReLU}(q_h^I \\cdot k_j^I)",
-          summary: "索引器先为候选位置打分并筛选，主注意力再对入选位置独立计算注意力权重。",
-          plainHint:
-            "文章太长全看一遍太慢，先派一个超轻量的快速目录员给每个历史词打个粗分，快速圈出可能相关的位置。",
+          summary: "Indexer 先为候选位置打分并筛选，主注意力再对入选位置独立计算注意力权重。",
+          plainHint: "长上下文全量打分开销高，先用轻量的低维 Indexer 对历史 Token 打分筛选出候选位置。",
           supportsPhase: true,
           opIds: ["index-key", "index-norm", "index-weights", "index-score", "pool"],
         },
         {
           id: "topk",
-          title: "Top-K 稀疏收集与跨层复用",
-          subtitle: "仅收集分数最高的 K 个历史潜变量位置",
+          title: "Top-K 读取与跨层复用",
+          subtitle: "仅读取分数最高的 K 个历史 Latent 位置",
           formula: "\\mathcal{I} = \\operatorname{TopK}(I, K),\\quad C_{\\mathcal{I}} = C[\\mathcal{I}]",
           summary:
             overlays.reuseIndex !== null
-              ? `本层跳过重复索引打分，直接复用 L${overlays.reuseIndex} 选出的 Top-K 索引集合，再结合本层独立 KV 潜变量计算。`
-              : "所有主注意力头共享同一组稀疏索引位置，只需从 MLA 潜变量缓存中收集至多 K 个槽位。",
+              ? `本层跳过重复索引打分，直接复用 L${overlays.reuseIndex} 选出的 Top-K 索引集合，再结合本层独立 KV Latent 计算。`
+              : "所有主注意力头共享同一组稀疏索引位置，只需从 MLA Latent 缓存中读取至多 K 条。",
           plainHint:
             overlays.reuseIndex !== null
-              ? "这一层直接借用前面层挑好的重点位置清单，省去重复翻目录的开销，再读取本层自己的浓缩缓存。"
-              : "只从成千上万个历史词里挑出分数最高的 K 个重点位置，剩下的直接跳过不读，大幅减少计算量。",
+              ? "本层直接复用上游层选出的 Top-K 索引，省去索引打分开销，再读取本层自己的 KV Latent 缓存。"
+              : "仅保留得分最高的 K 个历史位置，其余位置跳过不参与主注意力计算，显著降低访存与计算量。",
           supportsPhase: true,
           opIds: ["topk", "expand", "saved"],
         },
         {
           id: "main",
-          title: "稀疏主注意力与多头分化",
-          subtitle: "共享同一稀疏集合但各主头计算截然不同的注意力权重",
+          title: "稀疏主注意力与多头关注差异",
+          subtitle: "共享同一稀疏集合，各主 Q 头独立计算注意力权重",
           formula: overlays.gatedMLA
             ? "y = W_O\\big(\\sigma(W_g h) \\odot \\operatorname{MLA}_{\\mathcal{I}, b}(Q, C_{\\mathcal{I}})\\big)"
             : "O^{(h)} = \\operatorname{softmax}\\!\\left(\\frac{q^{(h)} K_{\\mathcal{I}}^\\top}{\\sqrt{d}}\\right) V_{\\mathcal{I}}",
           summary:
-            "索引集合跨头共享，但每个主头拥有独立的 Q 投影，因而在同一组稀疏位置上产生完全不同的概率分布。",
-          plainHint:
-            "所有注意力头都只看挑出来的这几个重点词，但每个头有自己的提问方式，所以对同一个词给出的权重各不相同。",
+            "索引集合跨头共享，但每个主头拥有独立的 Q 投影，因而在同一组稀疏位置上产生不同的权重分布。",
+          plainHint: "虽然所有头共享相同的 Top-K 位置集合，但各自使用独立的 Q 投影，因此关注重点仍不相同。",
           supportsPhase: true,
           opIds: ["q", "q-nope", "kv", "attn-score", "softmax", "sink", "reduce", "output-gate", "out"],
         },
@@ -591,14 +586,13 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
       if (overlays.inLoop) {
         steps.push({
           id: "loop",
-          title: "双轮循环联合打分",
+          title: "两轮循环联合打分",
           subtitle: "第二轮复用首轮 Top-K 稀疏 KV 并与本轮局部滑窗联合归一化",
           formula:
             "y_2 = \\operatorname{Attn}\\big(Q_2, [K_1[\\mathcal{I}]; K_{2,W}], [V_1[\\mathcal{I}]; V_{2,W}]\\big)",
           summary:
-            "循环块第二轮不重算索引器，而是用新查询同时对首轮稀疏位置和本轮局部窗口做单次联合 Softmax。",
-          plainHint:
-            "第二轮思考时不用再翻一遍目录，而是把第一轮挑出的远距重点和刚刚读到的近处窗口合在一起做一次打分。",
+            "循环块第二轮不重算 Indexer，而是用新 Q 同时对首轮稀疏位置和本轮局部滑窗做单次联合 Softmax。",
+          plainHint: "第二轮跳过索引打分，直接将首轮选中的稀疏 KV 与本轮局部滑窗拼接后做一次联合 Softmax。",
           supportsPhase: false,
           opIds: [
             "pass-input",
@@ -619,33 +613,33 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
       return [
         {
           id: "block-score",
-          title: overlays.mode === "qsa" ? "块压缩索引键与块打分 (QSA)" : "逐 Token 打分与块内最大值 (MSA)",
+          title:
+            overlays.mode === "qsa" ? "块压缩索引 Key 与块打分 (QSA)" : "逐 Token 打分与块内最大值 (MSA)",
           subtitle:
             overlays.mode === "qsa"
-              ? "将每个完整历史块压缩为单个索引键再打分"
+              ? "将每个完整历史块压缩为单个索引 Key 再打分"
               : "每个块取块内最大相关性分数作为块级评分",
           formula:
             overlays.mode === "qsa"
               ? "k_b^I = \\operatorname{Compress}(k_{t \\in b}^I),\\quad s_b = \\operatorname{ReLU}(q^I \\cdot k_b^I)"
               : "s_b = \\max_{t \\in b} \\operatorname{ReLU}(q^I \\cdot k_t^I)",
           summary:
-            "通过切换 MSA 与 QSA 模式对比两种块级索引策略：MSA 取块内最大值，QSA 先压缩块键减少索引比对次数。",
+            "通过切换 MSA 与 QSA 模式对比两种块级索引策略：MSA 取块内最大值，QSA 先压缩块 Key 减少索引比对次数。",
           plainHint:
             overlays.mode === "qsa"
-              ? "先把连续的词打包成一个个小块并提炼出块标签，直接拿当前词和块标签比对，一次就能筛选一整段。"
-              : "把历史分成连续的小块，先给每个词打分，再挑出每块里的最高分当代表，快速找出最值得细看的段落。",
+              ? "把完整块压缩为单条索引 Key，一次点积即可为整个块打分，降低索引阶段计算量。"
+              : "按固定大小分块，先对块内 Token 逐一打分，再取每块最大值代表该块的相关程度。",
           supportsPhase: true,
           opIds: ["index-q", "index-key", "index-score"],
         },
         {
           id: "block-select",
-          title: "Top-B 块选择与局部展开",
-          subtitle: "选中最高分历史块并强制保留当前局部/未完成尾块",
+          title: "Top-B 块选择与局部保留",
+          subtitle: "选中最高分历史块并保留当前局部/末尾未满块",
           formula: "\\mathcal{I} = \\bigcup_{b \\in \\operatorname{TopB}(s)} b \\cup T_{\\mathrm{local}}",
           summary:
-            "块级预算控制读取的连续内存块数量，同时将当前局部块或未填满尾块直接并入可见集合以保证近距完整度。",
-          plainHint:
-            "选出得分最高的几个历史块，同时强行把眼前刚刚读过的局部内容也留下来，保证远近上下文都不丢。",
+            "Top-K 块数控制读取的连续内存块数量，同时将当前局部块或末尾未满块直接并入可见集合，保留局部上下文。",
+          plainHint: "选取分数最高的若干历史块，同时保留当前局部块或末尾未满块，确保近期上下文不丢失。",
           supportsPhase: true,
           opIds: ["topk", "visible"],
         },
@@ -656,9 +650,8 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           formula: overlays.outputGate
             ? "y = W_O\\big(\\sigma(g) \\odot \\operatorname{Attn}_{\\mathcal{I}}(Q, K, V)\\big)"
             : "y = W_O\\operatorname{Attn}_{\\mathcal{I}}(Q, K, V)",
-          summary:
-            "主注意力在选中的连续块上保持硬件友好的访存局部性，各查询头共享 KV 分组并输出差异化聚合结果。",
-          plainHint: "把选中的连续块展开后做正式注意力计算——因为数据是按块连续存放的，硬件读取起来非常高效。",
+          summary: "主注意力在选中的连续块上保持连续访存局部性，各 Q 头共享 KV 分组并独立聚合结果。",
+          plainHint: "对选中的连续块执行注意力计算，块内连续布局对硬件访存更友好。",
           supportsPhase: true,
           opIds: ["q", "kv", "v", "attn-score", "softmax", "reduce", "output-gate", "out"],
         },
@@ -672,52 +665,52 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
           subtitle: "用逐通道门控权重替代均匀平均池化，保留关键 Token 特征",
           formula: "z_c = \\sum_{t \\in G} \\operatorname{softmax}_t(g_{t,c}) \\cdot x_{t,c}",
           summary:
-            "对比门控池化与均值池化：每个特征通道独立分配 Softmax 权重，避免重要信息被组内噪声 token 稀释。",
-          plainHint:
-            "把较早的历史词分成小组，由门控自动决定每个词该保留多少权重，把一大段旧内容浓缩成一个精华槽位。",
+            "对比门控池化与均值池化：每个特征通道独立分配 Softmax 权重，避免重要信息被组内噪声 Token 稀释。",
+          plainHint: "将较早的历史 Token 分组，由门控为各通道分配权重，把一组历史内容压缩为单条压缩 KV。",
           supportsPhase: true,
           opIds: ["compress", "cache"],
         },
         {
           id: "index",
-          title: overlays.mode === "hca" ? "全槽直接可见（无索引器）" : "独立索引投影与稀疏槽选择",
+          title: overlays.mode === "hca" ? "全部压缩 KV 直接可见（无 Indexer）" : "独立索引投影与稀疏筛选",
           subtitle:
             overlays.mode === "hca"
-              ? "分层大步长压缩槽数量已足够精简，主注意力直接读取全部槽"
-              : "从压缩潜变量独立投影索引键并挑选 Top-K 长程槽",
+              ? "大步长压缩条目数量足够少，主注意力直接读取全部压缩 KV"
+              : "从压缩 Latent 独立投影索引 Key 并挑选 Top-K 条目",
           formula:
             overlays.mode === "hca"
               ? "\\mathrm{KV} = [\\mathrm{KV}_{\\mathrm{win}}, \\mathrm{KV}_{\\mathrm{all}}]"
               : "k_I = W_k Z,\\quad \\mathcal{I} = \\operatorname{TopK}(s)",
           summary:
-            "CSA 通过独立索引分支筛选高价值压缩槽；HCA 以更大步长压缩后直接开放全部历史槽免去索引计算。",
+            "CSA 通过独立索引分支筛选相关压缩条目；HCA 以更大步长压缩后直接读取全部压缩 KV，省去索引计算。",
           plainHint:
             overlays.mode === "hca"
-              ? "经过大步长分层压缩后，剩下的精华槽已经足够少，模型可以直接全部看一遍，连筛选目录都省了。"
-              : "给每个浓缩精华槽配上专属索引标签，快速挑出最相关的 Top-K 个远距槽位交给主注意力读取。",
+              ? "经过大步长分层压缩后，剩余条目数已足够少，主注意力可直接读取全部条目而无需 Indexer。"
+              : "为每条压缩 KV 投影独立索引 Key，快速选出最相关的 Top-K 条目送入主注意力。",
           supportsPhase: true,
           opIds: ["index-key", "index-score", "topk", "visible"],
         },
         {
           id: "joint",
-          title: "窗口 + 长程槽 + Sink 联合 Softmax",
-          subtitle: "将局部精细窗口、压缩长程槽与可学习 Sink 纳入统一归一化",
+          title: "局部滑窗 + 压缩 KV + Sink 联合 Softmax",
+          subtitle: "将局部滑窗、压缩 KV 与可学习 Attention Sink 纳入统一归一化",
           formula:
             "a_{ij} = \\frac{\\exp(s_{ij})}{\\exp(b_i) + \\sum_{u \\in W \\cup \\mathcal{I}} \\exp(s_{iu})}",
-          summary: "调节 Sink 偏置观察概率质量如何在本地窗口、长程压缩槽和无值 Sink 之间动态再分配。",
-          plainHint:
-            "把眼前的清晰近距词、远处的浓缩精华槽，以及专门吸收多余注意力的“空槽 Sink”放在一起统一分配权重。",
+          summary:
+            "调节 Sink 偏置观察注意力权重如何在局部滑窗、压缩 KV 与无对应 Value 的 Sink 之间重新分配。",
+          plainHint: "将局部滑窗 KV、压缩 KV 与可学习的 Attention Sink 放在同一次 Softmax 中统一归一化。",
           supportsPhase: true,
           opIds: ["kv", "attn-score", "sink", "softmax", "reduce"],
         },
         {
           id: "inverse",
-          title: "逆旋转 (Inverse RoPE) 与输出投影",
-          subtitle: "对合并 KV 中的旋转维施加逆旋转 R_t^{-1} 还原内容坐标",
+          title: "Inverse RoPE 与输出投影",
+          subtitle: "对合并 KV 中的 RoPE 维度施加 R_t^{-1} 还原内容坐标",
           formula: "O = R_t^{-1}(A V),\\quad y = W_O O",
-          summary: "当键与值共享带旋转的槽表示时，注意力加权后需仅对旋转维度施加反向旋转，非旋转维保持不变。",
+          summary:
+            "当 K 与 V 共享带 RoPE 的压缩表示时，注意力加权后仅对 RoPE 维度执行 Inverse RoPE，其余维度保持不变。",
           plainHint:
-            "因为共享缓存里带着位置旋转，融合完内容后需要把旋转角度反向转回去，才能恢复成干净的语义表示。",
+            "由于共享缓存携带了 RoPE 位置旋转，加权聚合后需对 RoPE 维度施加 Inverse RoPE 还原坐标系。",
           supportsPhase: false,
           opIds: ["inverse", "wo-a", "out"],
         },
@@ -728,34 +721,33 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
         {
           id: "window",
           title: "因果滑动窗口与有效视野",
-          subtitle: "每个查询仅关注最近 W 个因果可见位置",
+          subtitle: "每个 Q 仅关注最近 W 个因果可见位置",
           formula: "W_t = [\\max(0, t - W + 1),\\; t]",
-          summary: "无论上下文增长到多长，单层只保留和读取长度不超过 W 的最近历史，打破 O(N) 显存瓶颈。",
-          plainHint:
-            "只回头看最近 W 个词，更早的历史直接忽略——不管对话写到几万字，每一步要看的内容始终是固定长度。",
+          summary:
+            "无论上下文增长到多长，单层只保留和读取长度不超过 W 的最近历史，KV Cache 复杂度保持 O(W)。",
+          plainHint: "只读取最近 W 个 Token，更早历史不再保留，因此单层读取长度与显存上限保持固定。",
           supportsPhase: true,
           opIds: ["window", "kv", "kvproj", "kvnorm", "kv-rope"],
         },
         {
           id: "ring",
           title: "定长 Ring Buffer 循环覆写",
-          subtitle: "物理槽位按 t mod W 循环复用，旧 Token t - W 被原地替换",
+          subtitle: "Slot 按 t mod W 循环复用，旧 Token t - W 被原地覆盖",
           formula: "\\mathrm{slot}(t) = t \\bmod W,\\quad \\mathrm{evict}(t) = t - W",
-          summary: "拖动当前位置跨越窗口边界 W，直观看清环形缓冲区如何在 O(W) 定长空间内滚动淘汰最旧历史。",
-          plainHint:
-            "用一个首尾相连的定长环形格子存最近 W 个词，每来一个新词就原地覆盖掉最老的那个，显存永远不会涨。",
+          summary: "切换当前位置跨越窗口边界 W，查看 Ring Buffer 如何在 O(W) 定长空间内覆写最旧历史。",
+          plainHint: "使用长度为 W 的 Ring Buffer 存储最近 KV，每写入一个新 Token 即覆盖最旧 Slot。",
           supportsPhase: false,
           opIds: ["cache", "context"],
         },
         {
           id: "sink",
           title: "Window + Attention Sink 联合归一化",
-          subtitle: "当窗口内无强相关词元时由可学习 Sink 吸收多余概率质量",
+          subtitle: "当窗口内缺少强相关 Token 时由可学习 Sink 吸收多余权重",
           formula: "p_j = \\frac{\\exp(s_j)}{\\exp(b) + \\sum_{u \\in W_t} \\exp(s_u)}",
           summary:
-            "Sink 参与 Softmax 分母归一化但不贡献 Value，避免窗口滑出起始 Token 后注意力被迫过度集中于噪声词。",
+            "Sink 参与 Softmax 分母归一化但不贡献 Value，避免窗口滑出起始 Token 后注意力被迫过度集中于噪声 Token。",
           plainHint:
-            "当眼前窗口里没有特别相关的词时，让可学习的“注意力水槽（Sink）”把多余权重吸走，防止模型乱盯无关词。",
+            "当窗口内没有明显相关 Token 时，可学习的 Attention Sink 会吸收多余权重，避免权重集中到无关 Token。",
           supportsPhase: true,
           opIds: ["attn-score", "sink", "softmax", "reduce", "inverse", "wo-a", "out"],
         },
@@ -765,14 +757,13 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
       return [
         {
           id: "owner",
-          title: "源层长程 KV 与块级候选池",
-          subtitle: "源层执行全量长程打分、自身 Top-K 并按块最大值发布候选池",
+          title: "源层全局 KV 与块级候选池",
+          subtitle: "源层执行全量打分、自身 Top-K 并按块最大值生成候选池",
           formula:
             "m_b = \\max_{j \\in B_b} s_j^{(\\mathrm{owner})},\\quad P = \\bigcup_{b \\in \\operatorname{TopB}(m)} B_b",
           summary:
-            "源层不仅产出可供后续层复用的长程 KV，还将高分块打包为候选池，使未被源层选中的块内邻居得以保留。",
-          plainHint:
-            "由“源层”负责干最重的活：算好长程压缩内容并给全历史打分，顺手把高分块打包成候选池共享给后面的层。",
+            "源层不仅产出可供后续层复用的全局 KV，还将高分块作为候选池，使未被源层选中的同块位置得以保留。",
+          plainHint: "源层负责计算全局 KV 并完成全量打分，同时将高分块组成候选池供后续层复用与 Reindex。",
           supportsPhase: false,
           opIds: [
             "compress",
@@ -787,50 +778,50 @@ function stepsForScene(scene: SceneId, overlays: LabOverlays): LabStep[] {
         },
         {
           id: "reindex",
-          title: "重筛层在候选池内重算 Top-K",
-          subtitle: "仅对候选池内少量位置重算索引分数，挖掘本层专属高相关位置",
+          title: "Reindex 层在候选池内重算 Top-K",
+          subtitle: "仅对候选池内位置重算索引分数，选出本层专属的高相关位置",
           formula: "\\mathcal{I}^{(\\mathrm{re})} = \\operatorname{TopK}_{j \\in P}(s_j^{(\\mathrm{re})})",
           summary:
-            "无需重扫全历史，重筛层只对候选池内位置重新打分，即可选中源层 Top-K 未包含但对本层至关重要的邻居位置。",
+            "无需重扫全历史，Reindex 层只对候选池内位置重新打分，即可选中源层 Top-K 未包含但对本层重要的同块位置。",
           plainHint:
-            "“重筛层”不必重扫整篇文章，只在候选池里重新打分挑 Top-K，就能捞回源层漏掉但对本层很关键的邻居词。",
+            "Reindex 层无需重新扫描全部历史，只在候选池内重新打分，即可重新选中对本层重要的同块位置。",
           supportsPhase: false,
           opIds: ["candidates", "topk"],
         },
         {
           id: "reuse",
           title: "复用层共享 KV / 索引与独立主 Q",
-          subtitle: "零索引开销继承上游位置集合，但用独立主 Q 计算全新注意力权重",
+          subtitle: "零索引开销复用上游位置集合，但用独立主 Q 计算全新注意力权重",
           formula:
             "\\mathcal{I}^{(\\mathrm{reuse})} = \\mathcal{I}^{(\\mathrm{re})},\\quad A^{(\\mathrm{reuse})} = \\operatorname{softmax}(Q^{(\\mathrm{reuse})} K_{\\mathcal{I}}^\\top)",
           summary:
-            "对比重筛层与复用层：两者读取完全相同的稀疏索引与共享长程 KV，但因主 Q 权重独立而产生截然不同的权重分布。",
+            "对比 Reindex 层与复用层：两者读取相同的稀疏索引与共享全局 KV，但因主 Q 权重独立而产生不同的权重分布。",
           plainHint:
-            "“复用层”连重筛都省了，直接沿用上游挑好的位置和缓存，只用自己的提问向量 Q 算出全新的注意力分配。",
+            "复用层跳过索引计算，直接沿用上游位置集合和共享 KV，再用本层独立的 Q 算出新的注意力权重。",
           supportsPhase: false,
           opIds: ["visible", "latent", "qnorm", "qproj", "q"],
         },
         {
           id: "joint",
-          title: "窗口 + 稀疏长程 + Sink 联合注意力",
-          subtitle: "本层私有滑动窗口与共享长程稀疏槽经单次联合 Softmax 融合",
+          title: "局部滑窗 + 全局稀疏 + Sink 联合注意力",
+          subtitle: "本层独立滑窗与共享全局 KV 经单次联合 Softmax 融合",
           formula:
             "a_{ij} = \\frac{\\exp(s_{ij})}{\\exp(b_i) + \\sum_{u \\in W \\cup \\mathcal{I}} \\exp(s_{iu})}",
           summary:
-            "每层保留各自独立的本地滑动窗口 KV，与共享长程稀疏 KV 及 Attention Sink 在同一次 Softmax 中联合竞争。",
-          plainHint:
-            "每一层仍然保留自己独享的清晰近距滑窗，再和大家共享的远距稀疏内容以及 Sink 放在一起联合打分。",
+            "每层保留各自独立的局部滑窗 KV，与共享全局 KV 及 Attention Sink 在同一次 Softmax 中联合竞争。",
+          plainHint: "每层保留各自的局部滑窗 KV，与跨层共享的全局 KV 及 Attention Sink 一起做联合 Softmax。",
           supportsPhase: true,
           opIds: ["kv", "attn-score", "sink", "softmax", "reduce"],
         },
         {
           id: "inverse",
-          title: "逆旋转与分组低秩输出投影",
-          subtitle: "对共享 KV 输出执行逆旋转并经分组 W_{o,a} / W_{o,b} 投影回主干",
+          title: "Inverse RoPE 与分组低秩输出投影",
+          subtitle: "对共享 KV 输出执行 Inverse RoPE 并经分组 W_{o,a} / W_{o,b} 投影回主干",
           formula:
             "O = R_t^{-1}(A V),\\quad u_g = W_{o,a}^{(g)}\\operatorname{vec}(O_g),\\quad y = W_{o,b}[u_1;\\ldots;u_G]",
-          summary: "在输出端先对旋转维施加逆旋转还原语义空间，再通过分组低秩输出矩阵高效映射回隐藏维度。",
-          plainHint: "最后把旋转维度反向转回原始坐标系，再通过分组低秩矩阵把多头结果高效投影回模型主干。",
+          summary:
+            "在输出端先对 RoPE 维度施加 Inverse RoPE 还原坐标系，再通过分组低秩输出矩阵映射回隐藏维度。",
+          plainHint: "输出前对 RoPE 维度执行 Inverse RoPE 还原坐标系，再经分组低秩输出投影回到隐藏维度。",
           supportsPhase: false,
           opIds: ["inverse", "wo-a", "out"],
         },

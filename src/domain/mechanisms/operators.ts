@@ -23,7 +23,7 @@ export const categories = {
   cache: "缓存",
   coefficient: "混合系数",
   convolution: "卷积",
-  recurrent: "递归更新",
+  recurrent: "循环更新",
   hash: "哈希",
   expert: "专家计算",
   attention: "注意力评分",
@@ -179,18 +179,18 @@ const roles: Record<string, string> = {
   routed: "路由分支",
   residual: "残差",
   update: "更新量",
-  q: "查询",
-  k: "键",
-  v: "值",
-  kv: "键值",
-  cache: "长程缓存",
+  q: "Q",
+  k: "K",
+  v: "V",
+  kv: "KV",
+  cache: "共享 KV 缓存",
   context: "上下文缓存",
-  gate: "门值",
+  gate: "门控值",
   channel: "通道权重",
   pre: "读出系数",
   comb: "混合矩阵",
-  indexQ: "索引查询",
-  key: "索引键",
+  indexQ: "索引 Q",
+  key: "索引 Key",
   prob: "注意力权重",
   candidates: "候选块",
   sink: attentionSink,
@@ -200,23 +200,25 @@ export function inputRole(op: Op, key: string, port: Port) {
   if (key === "h") return op.id === "dot" || op.id === "update" ? "残差输入" : "隐藏状态"
   if (key === "indices" && (op.id === "dispatch" || op.id === "weights")) return "专家索引"
   if (op.id === "aggregate" && key === "weights") return "路由权重"
-  if (op.id === "dot" && key === "key") return "记忆键"
+  if (op.id === "dot" && key === "key") return "Memory Key"
   if (op.id === "mul") return key === "a" ? "门控分支" : "上投影分支"
-  if (op.id === "visible" && key === "kv") return op.inputs.context ? "草稿块" : "局部窗口"
+  if (op.id === "visible" && key === "kv") return op.inputs.context ? "Draft 块" : "局部滑窗"
   if (key === "scores" && op.id === "softmax") return "注意力分数"
-  if (port.node.startsWith("mean")) return "层前残差均值"
+  if (port.node.startsWith("mean")) return "层输入残差均值"
   return roles[key]
 }
 
 const axes: Record<string, string> = {
-  N: "历史位置或缓存槽数",
-  H: "查询头数",
-  W: "窗口内有效位置数",
-  K: "可见键数",
+  N: "历史 Token 或压缩条目数",
+  H: "Q 头数",
+  W: "滑窗内有效 Token 数",
+  K: "可见 Key 数",
   B: "候选块数",
   k: "每个索引头选中的块数",
 }
 
 export function shapeSymbols(shape: string) {
-  return [...new Set(shape.match(/\b[HKNWBk]\b/g))].map((key) => key + " 为" + axes[key]).join("，")
+  return [...new Set(shape.match(/\b[HKNWBk]\b/g))]
+    .map((key) => `${key} 为${/^[A-Za-z]/.test(axes[key]) ? " " : ""}${axes[key]}`)
+    .join("，")
 }

@@ -21,13 +21,13 @@ function ScoreBound(p: View) {
   const bounds = createMemo(() => queryBounds({ scene: sceneForLayer(l), m, l }, p.c.route.token + 1))
   const breakdown = createMemo(() => {
     const { windowEntries, mainReadUpperBound } = bounds().budget
-    if (loop) return `第二轮可见键上限 · 首轮稀疏 ${bounds().first} + 本轮滑窗 ${windowEntries}`
-    if (l.draft) return `可见键 · 上下文滑窗 ${windowEntries} + 草稿 ${m.spark!.block}`
-    if (l.ratio) return `可见键上限 · 滑窗 ${windowEntries} + 长程 ${mainReadUpperBound - windowEntries}`
+    if (loop) return `第二轮可见 KV 上限 · 首轮稀疏 ${bounds().first} + 本轮滑窗 ${windowEntries}`
+    if (l.draft) return `可见 KV · 上下文滑窗 ${windowEntries} + Draft ${m.spark!.block}`
+    if (l.ratio) return `可见 KV 上限 · 滑窗 ${windowEntries} + 全局 ${mainReadUpperBound - windowEntries}`
     if (l.attention === "MSA")
-      return `可见键上限 · 历史块内 ${mainReadUpperBound - windowEntries} + 当前块内 ${windowEntries}`
+      return `可见 KV 上限 · 历史块内 ${mainReadUpperBound - windowEntries} + 当前块内 ${windowEntries}`
     if (l.attention === "QSA")
-      return `可见键上限 · 完整块内 ${mainReadUpperBound - windowEntries} + 未完成块内 ${windowEntries}`
+      return `可见 KV 上限 · 完整块内 ${mainReadUpperBound - windowEntries} + 未完成块内 ${windowEntries}`
     if (l.attention === "GQA") {
       const group = p.c.route.group
       return `KV 组 ${group} 对应 ${groupQueries(m, group)}`
@@ -36,7 +36,7 @@ function ScoreBound(p: View) {
   })
   return (
     <div class="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-ui text-body">
-      <span>单次查询的打分形状上限</span>
+      <span>单步注意力打分形状上限</span>
       <For each={loop ? ["attn-score", "pass-score"] : ["attn-score"]}>
         {(op, i) => (
           <button
@@ -64,8 +64,8 @@ export function TensorPanel(p: View & { step: Step }) {
   const origins = {
     input: "输入",
     cache: "缓存",
-    carried: "沿用",
-    boundary: "交接",
+    carried: "复用",
+    boundary: "跨层传递",
     reference: "引用",
     hash: "",
     reshape: "",
@@ -79,7 +79,7 @@ export function TensorPanel(p: View & { step: Step }) {
         <h4 class={sectionHeading}>算子与输出形状</h4>
         <span class="text-caption text-soft">点击行查看算子图与公式</span>
       </div>
-      <p class="mb-2 text-caption leading-relaxed text-soft">省略批次轴。{symbols && symbols + "。"}</p>
+      <p class="mb-2 text-caption leading-relaxed text-soft">省略 Batch 维度。{symbols && symbols + "。"}</p>
       <For each={ops}>
         {(op) => (
           <button

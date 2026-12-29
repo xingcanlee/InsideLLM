@@ -118,7 +118,7 @@ export function LayerPicker(p: View) {
             type="search"
             aria-label="搜索层或机制"
             value={query()}
-            placeholder="搜索层号、机制、角色"
+            placeholder="搜索层号、机制或复用类型"
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
           <div class="filterList flex flex-wrap gap-1.5">
@@ -167,7 +167,7 @@ export function LayerPicker(p: View) {
                     <section class="mb-3">
                       <div class="mb-1 flex h-8 items-center justify-between">
                         <h2 class="text-caption font-semibold text-soft tabular-nums" aria-live="polite">
-                          {draft ? "DSpark 草稿阶段" : "主干层"} {group().length}
+                          {draft ? "DSpark Draft 阶段" : "主干层"} {group().length}
                         </h2>
                         {filter() !== "全部" && group()[0] === matches()[0] && (
                           <button

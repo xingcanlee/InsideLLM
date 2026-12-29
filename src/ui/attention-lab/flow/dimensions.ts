@@ -47,22 +47,24 @@ export function flowDimensions(
   const indexHeads: Axis = ["H_I", s.indexHeads]
   const indexWidth: Axis = ["d_I", s.indexWidth]
   const legend: [Axis, string][] = [[batch, "批量大小"]]
-  if (s.arch !== "rope") legend.push([context, "含当前词的上下文长度"])
-  legend.push([hidden, "隐藏宽度"])
-  if (s.arch !== "rope") legend.push([qHeads, "查询头数"])
+  if (s.arch !== "rope") legend.push([context, "含当前 Token 的上下文长度"])
+  legend.push([hidden, "隐藏维度"])
+  if (s.arch !== "rope") legend.push([qHeads, "Q 头数"])
   if (["gqa", "swa", "blocks"].includes(s.arch)) legend.push([kvHeads, "KV 头数"])
-  if (s.arch === "delta") legend.push([vHeads, "值头与状态头数"])
-  legend.push([key, "每个查询头与键头的宽度"], [value, "每个值头的宽度"])
+  if (s.arch === "delta") legend.push([vHeads, "V 头与状态头数"])
+  legend.push([key, "每个 Q / K 头的 head_dim"], [value, "每个 V 头的 head_dim"])
   if (["mla", "dsa", "csa", "csa2"].includes(s.arch))
-    legend.push([qRank, "查询秩"], [latent, "KV 潜变量宽度"])
-  if (s.arch === "mla" || s.arch === "dsa") legend.push([sharedKey, "共享键宽度"], [content, "内容键宽度"])
-  if (s.arch === "csa" || s.arch === "csa2") legend.push([compressed, "已完成的长程槽数"])
-  if (s.arch === "swa" || s.arch === "csa" || s.arch === "csa2") legend.push([window, "窗口内的有效位置数"])
-  if (s.swaShared) legend.push([sharedWidth, "每个位置共享的缓存宽度"])
+    legend.push([qRank, "Q 低秩维度"], [latent, "KV Latent 维度"])
+  if (s.arch === "mla" || s.arch === "dsa")
+    legend.push([sharedKey, "共享 Key 维度"], [content, "内容 Key 维度"])
+  if (s.arch === "csa" || s.arch === "csa2") legend.push([compressed, "已完成的压缩条目数"])
+  if (s.arch === "swa" || s.arch === "csa" || s.arch === "csa2")
+    legend.push([window, "滑窗内的有效 Token 数"])
+  if (s.swaShared) legend.push([sharedWidth, "每个位置共享的缓存维度"])
   if (s.arch === "blocks") legend.push([blockWindow, "当前局部块内的有效位置数"])
-  if (limited) legend.push([keys, "单次查询读取的位置数上限"])
+  if (limited) legend.push([keys, "单步查询读取的位置数上限"])
   if (s.arch === "dsa" || (s.arch === "csa" && !s.hca))
-    legend.push([indexHeads, "索引头数"], [indexWidth, "索引头宽度"])
+    legend.push([indexHeads, "索引头数"], [indexWidth, "索引头维度"])
   return {
     n,
     // Only the hidden-state bars use depth for token positions. Cap the two backing sheets.
