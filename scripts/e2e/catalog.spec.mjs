@@ -79,3 +79,45 @@ test("模型选择器支持键盘、系列和机制搜索", async ({ page }) => 
   await expect(el('[data-role="复用 KV+Top-K"] text')).toHaveCount(30)
   await expect(el(".paper")).not.toContainText(/每 6 层一组|每 4 层重算/)
 })
+
+test("斜移到预览保留目标，键盘立即切换，DSpark 图例随结果更新", async ({ page, settle }) => {
+  await page.goto("#/")
+  const preview = page.getByLabel("模型架构预览")
+  const first = page.locator('[data-home-model="dsv41"]')
+  const next = page.locator('[data-home-model="dsv41-1017"]')
+  const selected = page.locator("[data-home-model][data-selected]")
+  const submit = page.getByRole("button", { name: "进入模型全景" })
+  const open = preview.getByRole("button", { name: "查看全景图" })
+  const background = (button) => button.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(open).toBeVisible()
+  await settle()
+  assert.notEqual(await background(open), await background(submit))
+  await next.hover()
+  await expect(selected).toHaveAttribute("data-home-model", "dsv41-1017")
+  await first.hover({ position: { x: 80, y: 20 } })
+  await expect(selected).toHaveAttribute("data-home-model", "dsv41")
+  for (const action of [
+    open,
+    preview.getByRole("button", { name: /进入 L/ }),
+    preview.getByRole("button", { name: "原理推演" }),
+  ]) {
+    await first.hover({ position: { x: 80, y: 20 } })
+    const box = await action.boundingBox()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 18 })
+    await settle()
+    await expect(selected).toHaveAttribute("data-home-model", "dsv41")
+  }
+  await first.press("ArrowDown")
+  await expect(next).toBeFocused()
+  await expect(selected).toHaveAttribute("data-home-model", "dsv41-1017")
+  await open.click()
+  await expect(page).toHaveURL(/#\/dsv41-1017$/)
+  await page.goBack()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const legend = page.getByText("DSpark", { exact: true })
+  await expect(legend).toBeVisible()
+  await page.getByRole("button", { name: "GLM", exact: true }).click()
+  await expect(legend).not.toBeVisible()
+  await page.getByRole("button", { name: "重置筛选" }).click()
+  await expect(legend).toBeVisible()
+})

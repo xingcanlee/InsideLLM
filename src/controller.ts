@@ -17,6 +17,11 @@ import { stepsFor, type StepId } from "./domain/steps"
 export { models }
 export function createExplorer() {
   const [route, change] = createStore(parseRoute(models, location.hash))
+  // The entry point belongs to the history entry, independent of the current baseline.
+  const [comparisonBack, setComparisonBack] = createSignal<string | null>(
+    history.state?.comparisonBack ?? null,
+  )
+  const comparisonModel = createMemo(() => models.find((m) => m.id === comparisonBack()))
   const [expanded, setExpanded] = createSignal(false)
   const [highlight, setHighlight] = createSignal("全部")
   const [status, message] = createSignal("")
@@ -109,7 +114,13 @@ export function createExplorer() {
       message("")
     if (next.view !== "module" || route.model !== next.model) setExpanded(false)
     if (route.view !== next.view) window.scrollTo(0, 0)
-    if (push && href(route) !== href(next)) history.pushState(null, "", href(next))
+    if (push && href(route) !== href(next)) {
+      if (next.comparison) {
+        const back = route.comparison || origin ? comparisonBack() : (reference()?.m.id ?? null)
+        setComparisonBack(back)
+        history.pushState({ comparisonBack: back }, "", href(next))
+      } else history.pushState(null, "", href(next))
+    }
     change((r) => {
       if (!r.lab || !next.lab) return next
       // Keep subscribers to unchanged lesson controls intact on rebind and history restore.
@@ -220,7 +231,9 @@ export function createExplorer() {
   }
   function restore() {
     setHighlight("全部")
-    apply(parseRoute(models, location.hash))
+    const next = parseRoute(models, location.hash)
+    if (next.comparison) setComparisonBack(history.state?.comparisonBack ?? null)
+    apply(next)
   }
   window.addEventListener("hashchange", restore)
   onCleanup(() => window.removeEventListener("hashchange", restore))
@@ -276,6 +289,7 @@ export function createExplorer() {
     overview,
     jump,
     compare,
+    comparisonModel,
     comparisonOrigin,
     setComparisonOrigin,
     resumeComparison,

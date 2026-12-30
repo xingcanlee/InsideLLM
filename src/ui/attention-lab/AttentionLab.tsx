@@ -23,6 +23,7 @@ const EXTRA_SHORT: Partial<Record<SceneId, string>> = {
 
 export function AttentionLab(p: { c: Controller }) {
   const c = p.c
+  const [captionVisible, setCaptionVisible] = createSignal(true)
   const [mapOpen, setMapOpen] = createSignal(false)
   const [drawerOpen, setDrawerOpen] = createSignal(false)
   const [fullscreen, setFullscreen] = createSignal(false)
@@ -222,6 +223,7 @@ export function AttentionLab(p: { c: Controller }) {
             stage={activeFlowStage()}
             queryNote={queryNote()}
             paused={(!docked() && showDetails()) || mapOpen() || !!c.route.op}
+            onCaptionVisible={setCaptionVisible}
             registerStageSelect={(select) => (selectStage = select)}
             phase={phase()}
             onPhaseChange={setPhase}
@@ -242,6 +244,7 @@ export function AttentionLab(p: { c: Controller }) {
             dims={dims()}
             spec={spec()}
             docked={docked()}
+            captionVisible={docked() && captionVisible()}
             onStageChange={(stage) => selectStage(stage)}
             activeFlowStage={activeFlowStage()}
             queryNote={queryNote()}

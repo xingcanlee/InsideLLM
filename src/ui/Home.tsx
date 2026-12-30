@@ -1,5 +1,5 @@
 import { Popover } from "@kobalte/core/popover"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js"
 import type { Controller } from "../controller"
 import { contextLabel, entryById, filterModels, groups, type Entry } from "../domain/catalog"
 import { Icon } from "../visuals"
@@ -90,7 +90,6 @@ function ModelRow(p: { e: Entry; active: boolean; c: Controller; onPreview: (id:
       href={"#/" + m().id}
       data-home-model={m().id}
       data-selected={p.active ? "true" : undefined}
-      onPointerEnter={() => p.onPreview(m().id)}
       onFocus={() => p.onPreview(m().id)}
       onClick={(ev) => {
         if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
@@ -141,6 +140,20 @@ export function Home(p: { c: Controller }) {
     return (id ? list.find((e) => e.m.id === id) : undefined) ?? list[0]
   })
 
+  // Wait for the pointer to settle so crossing rows en route to the preview
+  // cannot redirect its actions. Keyboard focus still selects immediately.
+  let pending: ReturnType<typeof setTimeout> | undefined
+  function cancelPreview() {
+    clearTimeout(pending)
+  }
+  function previewWhenStill(event: PointerEvent) {
+    cancelPreview()
+    if (event.pointerType === "touch" || !(event.target instanceof Element)) return
+    const id = event.target.closest<HTMLElement>("[data-home-model]")?.dataset.homeModel
+    if (id && id !== activeEntry()?.m.id) pending = setTimeout(() => setPreviewId(id), 150)
+  }
+  onCleanup(cancelPreview)
+
   function handleListKeyDown(ev: KeyboardEvent) {
     if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return
     const current = (ev.target as HTMLElement | null)?.closest<HTMLAnchorElement>("[data-home-model]")
@@ -190,7 +203,11 @@ export function Home(p: { c: Controller }) {
           </label>
           <button
             type="submit"
-            class={cn(primaryButton, actionSize)}
+            class={cn(
+              primaryButton,
+              actionSize,
+              "xl:border-line xl:bg-paper xl:text-primary xl:hover:border-line-strong xl:hover:bg-surface-hover",
+            )}
             disabled={!filtered().length}
             title={activeEntry() ? `进入 ${activeEntry()!.label}` : undefined}
           >
@@ -229,11 +246,25 @@ export function Home(p: { c: Controller }) {
             <span class="size-1.5 bg-mech-engram" aria-hidden="true" />
             Engram / PLE
           </span>
+          <Show when={filtered().some((entry) => entry.m.draft.length)}>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="h-2.5 w-1.5 bg-mech-draft" aria-hidden="true" />
+              DSpark
+            </span>
+          </Show>
         </div>
       </div>
 
       <div class="mt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_384px] xl:items-start xl:gap-10">
-        <section aria-label="模型索引" class="min-w-0" onKeyDown={handleListKeyDown}>
+        <section
+          aria-label="模型索引"
+          class="min-w-0"
+          onKeyDown={handleListKeyDown}
+          onPointerMove={previewWhenStill}
+          onPointerLeave={cancelPreview}
+          onPointerCancel={cancelPreview}
+          onFocusIn={cancelPreview}
+        >
           <Show
             when={filtered().length}
             fallback={<p class="py-12 text-center text-ui text-soft">未找到匹配的模型</p>}

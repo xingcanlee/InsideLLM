@@ -247,8 +247,11 @@
       font-size: var(--text-caption);
     }
     .matrixTable th:first-child {
-      width: 134px;
-      overflow-wrap: anywhere;
+      width: 156px;
+      min-width: 156px;
+      padding-inline: 8px;
+      overflow-wrap: break-word;
+      text-wrap: wrap;
     }
     .compareTable {
       min-width: calc(96px + var(--models) * 184px);

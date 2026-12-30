@@ -115,6 +115,10 @@ export function Operators(p: View) {
       (e.clientX < b.left || e.clientX >= b.right || e.clientY < b.top || e.clientY >= b.bottom)
     )
   }
+  function focusActive() {
+    const { x, y, width, height } = box(ops.indexOf(active()))
+    controls?.focusBox(x, y, width, height)
+  }
   function reveal(id: string) {
     const { x, y, width, height } = box(ops.findIndex((n) => n.id === id))
     controls?.reveal(x, y, width, height)
@@ -210,6 +214,11 @@ export function Operators(p: View) {
         <div class="graphSurface relative flex min-h-0 min-w-0 flex-col bg-graph-bg">
           <DiagramCanvas
             label="算子依赖图"
+            viewKey="operators"
+            onInitialFit={(width) => {
+              // Only explicit operator links start zoomed. Generic entry keeps the overview.
+              if (width < 640 && !readout && c.route.op === active().id) focusActive()
+            }}
             width={readout ? 584 : layout.width}
             height={readout ? (multi ? 382 : 210) : layout.height}
             controls={(v) => (controls = v)}
@@ -220,10 +229,7 @@ export function Operators(p: View) {
                   class={cn(button, "h-8 border-0 px-2 text-primary")}
                   aria-label="聚焦当前算子"
                   title="聚焦当前算子"
-                  onClick={() => {
-                    const { x, y, width, height } = box(ops.indexOf(active()))
-                    controls?.focusBox(x, y, width, height)
-                  }}
+                  onClick={focusActive}
                 >
                   聚焦
                 </button>

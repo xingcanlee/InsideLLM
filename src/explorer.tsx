@@ -158,10 +158,10 @@ function Switcher(p: { c: Controller }) {
                 button,
                 "ml-4 h-[34px] shrink-0 bg-surface-subtle px-2.5 text-caption max-sm:ml-1 max-sm:px-2",
               )}
-              onClick={() => (c.reference() ? c.overview() : c.home())}
+              onClick={() => (c.comparisonModel() ? c.overview(c.comparisonModel()) : c.home())}
             >
               <Icon name="back" />
-              {c.reference() ? "返回模型全景" : "返回首页"}
+              {c.comparisonModel() ? "返回模型全景" : "返回首页"}
             </button>
           }
         >

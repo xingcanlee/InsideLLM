@@ -182,6 +182,7 @@ export function Inspectable(p: {
       }
       role={enabled() ? "button" : undefined}
       tabindex={enabled() ? 0 : -1}
+      data-flow-operation=""
       data-inspect-id={p.inspect?.id}
       aria-label={enabled() ? (p.action ?? `查看 ${p.inspect?.title}`) : undefined}
       onClick={activate}
@@ -671,7 +672,7 @@ export function OpCircle(p: {
   const r = () => p.r ?? 15
   const tone = () => p.tone ?? "slate"
   return (
-    <g>
+    <g data-flow-operation="">
       <circle
         cx={p.cx}
         cy={p.cy}

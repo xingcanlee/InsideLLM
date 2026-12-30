@@ -1,3 +1,4 @@
+import { Popover } from "@kobalte/core/popover"
 import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
 import type { Controller } from "../controller"
 import { entryById, filterModels, contextLabel, type Entry } from "../domain/catalog"
@@ -26,6 +27,62 @@ const presets = [
   { label: "长上下文架构", ids: ["dsv41", "kimi-k31-pro", "glm54", "hy41-flash"] },
   { label: "Qwen 27B", ids: ["qwen35-27b", "qwen36-27b", "qwen38-27b"] },
 ]
+
+function MatrixSelection(p: { entries: Entry[]; remove: (id: string) => void }) {
+  const [open, setOpen] = createSignal(false)
+  const count = () => (
+    <span aria-live="polite" class="text-caption font-medium whitespace-nowrap tabular-nums">
+      已选 <b class="font-semibold text-ink">{p.entries.length}</b> / 4
+    </span>
+  )
+  const items = () => (
+    <For each={p.entries}>
+      {(entry, i) => (
+        <button
+          type="button"
+          onClick={() => {
+            if (p.entries.length === 1) setOpen(false)
+            p.remove(entry.m.id)
+          }}
+          class={cn(
+            button,
+            "shrink-0 justify-start gap-1 px-2 py-1 text-ink max-sm:min-h-10 max-sm:border-transparent",
+          )}
+          aria-label={"移除 " + entry.label}
+        >
+          {i() === 0 && <Icon name="pin" />}
+          <span class="min-w-0 flex-1 text-left max-sm:wrap-anywhere">{entry.label}</span>
+          <Icon name="close" />
+        </button>
+      )}
+    </For>
+  )
+  return (
+    <>
+      <div class="flex min-w-0 items-center gap-2 text-soft max-sm:hidden">
+        {count()}
+        <div class="flex min-w-0 gap-1.5 overflow-x-auto whitespace-nowrap empty:hidden">{items()}</div>
+      </div>
+      <Popover open={open()} onOpenChange={setOpen} placement="bottom-start" gutter={6}>
+        <Popover.Trigger
+          class="inline-flex min-h-8 items-center gap-1 text-primary disabled:text-soft sm:hidden"
+          disabled={!p.entries.length}
+        >
+          {count()}
+          <Icon name="chevronDown" />
+        </Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content
+            aria-label="已选模型"
+            class="choicePopup z-50 grid max-h-[60dvh] w-[min(320px,92vw)] overflow-y-auto rounded-lg border border-line bg-paper p-1.5 shadow-lg"
+          >
+            {items()}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover>
+    </>
+  )
+}
 
 export function Compare(p: { c: Controller }) {
   const state = () => p.c.route.comparison ?? initial
@@ -159,24 +216,7 @@ export function Compare(p: { c: Controller }) {
             />
           </div>
           <div class="flex flex-wrap items-center gap-2 border-b border-line bg-surface-subtle px-3.5 py-2.5">
-            <span class="text-caption font-medium text-soft tabular-nums" aria-live="polite">
-              已选 <b class="font-semibold text-ink">{entries().length}</b> / 4
-            </span>
-            <div class="flex min-w-0 gap-1.5 overflow-x-auto whitespace-nowrap empty:hidden max-sm:order-last max-sm:w-full [&_button]:shrink-0">
-              <For each={entries()}>
-                {(e, i) => (
-                  <button
-                    onClick={() => toggle(e.m.id)}
-                    class="inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-1 text-caption font-medium text-ink shadow-2xs hover:border-line-strong hover:bg-surface-hover"
-                    aria-label={"移除 " + e.label}
-                  >
-                    {i() === 0 && <Icon name="pin" />}
-                    {e.label}
-                    <Icon name="close" />
-                  </button>
-                )}
-              </For>
-            </div>
+            <MatrixSelection entries={entries()} remove={toggle} />
             <button
               class="ml-auto text-caption font-medium text-soft enabled:hover:text-ink"
               disabled={!entries().length}
@@ -429,7 +469,7 @@ function Matrix(p: {
                   }}
                 >
                   <th scope="row">
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex items-center gap-2.5 max-sm:gap-2">
                       <input
                         type="checkbox"
                         class="matrixCheck"
@@ -440,7 +480,15 @@ function Matrix(p: {
                         data-model={m.id}
                       />
                       <a href={"#/" + m.id} title={"查看全景 · " + e.label}>
-                        {e.label}
+                        {/* Firefox can keep a hyphen and following digits on the same line. */}
+                        <For each={e.label.split(/(?<=-)(?=\d)/)}>
+                          {(part, i) => (
+                            <>
+                              {i() > 0 && <wbr />}
+                              {part}
+                            </>
+                          )}
+                        </For>
                       </a>
                     </div>
                   </th>

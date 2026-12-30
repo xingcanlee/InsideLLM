@@ -18,6 +18,7 @@ export function ArchitectureFlowView(p: {
   stage: number
   queryNote?: string
   paused: boolean
+  onCaptionVisible: (visible: boolean) => void
   phase: Phase
   onPhaseChange: (ph: Phase) => void
   onStageChange: (stage: number) => void
@@ -54,6 +55,13 @@ export function ArchitectureFlowView(p: {
 
   const activeInspect = createMemo(() => pinnedInspect() ?? hoverInspect())
 
+  createEffect(
+    () => !drill() && !activeInspect(),
+    (visible) => {
+      p.onCaptionVisible(visible)
+    },
+  )
+
   function handleInspect(info: NodeInspectInfo | null, pin?: boolean) {
     if (pin && info) {
       setPlaying(false)
@@ -88,19 +96,43 @@ export function ArchitectureFlowView(p: {
   // newest visible group while stepping, then show the completed diagram.
   const [availableWidth, setAvailableWidth] = createSignal(0)
   const compactRail = createMemo(() => availableWidth() < 200 + spec().steps.length * 172)
+  const narrow = () => availableWidth() > 0 && availableWidth() < 640
   let following = false
+  function focusStep(manual = false) {
+    if (!controls) return
+    // Wires often span the entire diagram. Frame the actual operations and
+    // tensors, skipping trailing annotations such as the low-rank footnote.
+    const groups = Array.from(surface.querySelectorAll<SVGGElement>("g[data-flow-focus]"))
+    const targets = "[data-flow-operation]"
+    const group = groups.findLast((g) => g.querySelector(targets))
+    const inverse = group?.getScreenCTM()?.inverse()
+    if (!group || !inverse) return
+    const boxes = Array.from(group.querySelectorAll(targets), (node) => node.getBoundingClientRect())
+    const start = new DOMPoint(
+      Math.min(...boxes.map((b) => b.left)),
+      Math.min(...boxes.map((b) => b.top)),
+    ).matrixTransform(inverse)
+    const end = new DOMPoint(
+      Math.max(...boxes.map((b) => b.right)),
+      Math.max(...boxes.map((b) => b.bottom)),
+    ).matrixTransform(inverse)
+    if (manual) setPlaying(false)
+    if (following) controls.fit()
+    const pad = manual ? 0 : 14
+    const width = end.x - start.x
+    const height = end.y - start.y
+    const target = group.querySelector<SVGGElement>("[data-inspect-id]")
+    if (manual && width > availableWidth() && target) positionNode(target, true)
+    else controls.focusBox(start.x - pad, start.y - flowOriginY - pad, width + pad * 2, height + pad * 2)
+    following = true
+  }
   function followStep(complete: boolean) {
-    if (complete || stage() === 0 || surface.clientWidth >= 640) {
+    if (complete || stage() === 0 || !narrow()) {
       if (following) controls?.fit()
       following = false
       return
     }
-    const groups = surface.querySelectorAll<SVGGElement>("g[data-flow-focus]")
-    const box = groups[groups.length - 1]?.getBBox()
-    if (!box?.width || !box.height || !controls) return
-    if (following) controls.fit()
-    controls.focusBox(box.x, box.y - flowOriginY, box.width, box.height)
-    following = true
+    focusStep()
   }
 
   createEffect(
@@ -409,6 +441,16 @@ export function ArchitectureFlowView(p: {
                       )}
                     </Show>
                   </p>
+                  <Show when={narrow()}>
+                    <button
+                      type="button"
+                      aria-label="聚焦当前步骤"
+                      class="min-h-7 shrink-0 text-caption font-medium text-primary hover:underline"
+                      onClick={() => focusStep(true)}
+                    >
+                      聚焦
+                    </button>
+                  </Show>
                 </div>
               }
             >

@@ -50,6 +50,7 @@ export function DiagramCanvas(p: {
   fullscreen?: boolean
   onFullscreen?: () => void
   onViewport?: (availableWidth: number) => void
+  onInitialFit?: (width: number) => void
   controls?: (c: CanvasControls) => void
 }) {
   const [scale, setScale] = createSignal(1)
@@ -146,6 +147,7 @@ export function DiagramCanvas(p: {
       behavior.transform,
       zoomIdentity.translate(x / 2 - centerX * k, y / 2 - centerY * k).scale(k),
     )
+    if (!prev) p.onInitialFit?.(x)
   }
   function reveal(x: number, y: number, w: number, h: number) {
     const { clientWidth: width, clientHeight: height } = surface

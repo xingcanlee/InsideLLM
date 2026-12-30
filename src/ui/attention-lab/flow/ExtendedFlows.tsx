@@ -210,7 +210,7 @@ export function ExtendedFlowContent(p: {
         </Reveal>
 
         <Reveal show={st() >= 3}>
-          <g>
+          <g data-flow-operation="">
             <rect
               x={44}
               y={434}
@@ -556,7 +556,7 @@ export function ExtendedFlowContent(p: {
           <Show when={s().indexSource === null}>
             <FlowWire d="M 269 185 L 269 240 L 484 240" tone="orange" dashed />
           </Show>
-          <g transform="translate(0 16)">
+          <g data-flow-operation="" transform="translate(0 16)">
             <rect
               x={488}
               y={170}

@@ -50,6 +50,7 @@ export function DetailDrawer(p: {
   dims: Dimensions
   spec: ArchSpec
   docked: boolean
+  captionVisible: boolean
   onStageChange: (stage: number) => void
   activeFlowStage: number
   queryNote?: string
@@ -345,10 +346,12 @@ export function DetailDrawer(p: {
                       <div class="mb-1 scroll-surface overflow-x-auto overflow-y-hidden py-1.5 text-ink">
                         <Formula tex={fs.formulaTex} />
                       </div>
-                      <p class="text-ui leading-relaxed text-body">{fs.caption}</p>
+                      <Show when={!current() || !p.captionVisible}>
+                        <p class="text-ui leading-relaxed text-body">{fs.caption}</p>
+                      </Show>
                       <Show when={current()}>
                         <div class="mt-2">
-                          <Show when={p.queryNote}>
+                          <Show when={!p.captionVisible && p.queryNote}>
                             {(note) => <p class="mb-2 text-caption text-primary tabular-nums">{note()}</p>}
                           </Show>
                           <Show
